@@ -8,10 +8,13 @@ import { BmadRecipe } from "../src/recipes/BmadRecipe";
 import { RecipeRegistry } from "../src/recipes/registry";
 import { NotebookRecipe } from "../src/recipes/NotebookRecipe";
 import { snapshotTree } from "../src/utils/tree-diff";
-import { createG33CompanionCheck, enrollG33Companion, g33Enrollability, G33_BRIDGE_ADAPTER, G33_SKILL } from "../src/bmad/companion";
+import { createG33CompanionCheck, enrollG33Companion, g33Enrollability, G33_BRIDGE_ADAPTER, G33_OPT_IN_REASON, G33_SKILL } from "../src/bmad/companion";
 import type { ProjectInitPlan } from "../src/project/index";
 
-// PJAN-177: a fresh, linked 33god project is enrolled in the g33 companion (skill
+// g33 is OPT-IN ONLY (2026-11-28): a linked 33god board alone enrolls nothing. A project opts in with
+// bmad.companion.enabled: true (OPT_IN below); an adapter written by an earlier enrollment keeps the
+// companion running but is never re-enrolled. Linked-only projects are asserted as skipped/disabled.
+// PJAN-177: an opted-in, linked 33god project is enrolled in the g33 companion (skill
 // activated, adapter block written) before the companion runs. The real
 // ProjectRecipe/BmadRecipe topology and the REAL bundled skillex core run over a
 // scratch catalog; only the board/registry/BMAD-installer boundaries are
@@ -68,6 +71,7 @@ export function custom(req){ const result=(status)=>({schemaVersion:1,status,sum
   if(req.operation==='plan')return result('planned');
   mkdirSync(join(req.projectRoot,'_bmad','g33'),{recursive:true}); writeFileSync(file,'custom'); globalThis.__x=true; return result('changed'); }`);
 
+const OPT_IN = { enabled: true };
 const outcome = (id: string) => ({ recipeId: id, ok: true, dryRun: false, changedFiles: [], logs: [], errors: [], phases: [] });
 const noop = (id: string, dependencies: string[] = []) => ({ metadata: { id, name: id, description: "isolated topology", dependencies, commands: [], publicRuleIds: [] }, checks: [],
   init: async () => outcome(id), audit: async () => [], migrate: async () => [] });
@@ -138,29 +142,22 @@ const order = (r: Awaited<ReturnType<typeof topology>>, ...ids: string[]) => {
 
 try {
   {
-    const r = await topology({ name: "enroll" });
+    // An opted-in project whose board is only planned at init: g33 is already "enabled", so the deferred
+    // (post-link) enrollment of the old auto-enroll flow no longer exists. Nothing is enrolled at init, and the
+    // project stays enrollable later (pj migrate bmad.g33-companion, covered below).
+    const r = await topology({ name: "enroll", companion: OPT_IN });
     assert.equal(r.result.ok, true, JSON.stringify(r.result.errors));
-    assert.equal(r.enrollment?.status, "changed", JSON.stringify({ phases: r.result.phases, logs: r.result.logs, errors: r.result.errors }));
-    assert.ok(lstatSync(linkPath(r.target)).isSymbolicLink(), "the skill is a real activation link");
-    assert.equal(realpathSync(linkPath(r.target)), realpathSync(join(process.env.PJ_SKILLS_REGISTRY_ROOT!, "all-skills", G33_SKILL)), "the link resolves into the scratch catalog");
-    assert.ok(r.skills.skills.includes(G33_SKILL), "skills.json selects the g33 skill");
-    assert.deepEqual(r.parsed.bmad.companion.adapter, G33_BRIDGE_ADAPTER);
-    assert.deepEqual(r.parsed.custom_key, { keep: ["me"] }, "every other manifest key is preserved");
+    assert.equal(r.enrollment, undefined, "no enrollment phase runs for a board that is only planned");
+    assert.equal(existsSync(linkPath(r.target)), false, "nothing is activated while the board is only planned");
     assert.equal(r.parsed.ticket_provider.state, "linked");
-    assert.equal(r.manifestText, `${JSON.stringify(r.parsed, null, 2)}\n`, "manifest keeps the write-manifest formatting convention");
-    assert.equal(r.companion?.status, "changed", JSON.stringify(r.companion));
-    assert.ok(existsSync(join(r.target, "_bmad", "g33", "companion.md")), "the companion installed through the adapter");
-    assert.equal(r.linkAtFinalizer, true);
-    order(r, "project.optional:g33-enrollment", "project.optional:g33-companion", "project.registry:finalizer");
-    for (const path of [linkPath(r.target), join(r.target, ".project.json"), join(r.target, ".agents", "skills.json")]) {
-      assert.ok(r.enrollment!.changedFiles.includes(path) && r.result.changedFiles.includes(path), `enrollment records ${path}`);
-    }
-    assert.ok(r.result.logs.some((line) => line === `g33 enrollment: activated ${G33_SKILL} and wrote bmad.companion.adapter`), r.result.logs.join("\n"));
-    assert.ok(!r.result.logs.some((line) => line.includes("not configured")));
-    console.log("PASS enroll: eligible, unconfigured project is activated, wired and installed");
+    assert.deepEqual(r.parsed.bmad, { companion: OPT_IN }, "no adapter written; the opt-in is preserved");
+    assert.equal(r.companion, undefined);
+    assert.equal(r.result.phases.find((entry) => entry.id === "bmad.g33-companion")?.status, "skipped");
+    assert.equal((await g33Enrollability({ repoRoot: r.target, dryRun: false, pjanglerRoot: root, homeDir: home })).enrollable, true, "still enrollable afterwards");
+    console.log("PASS enroll: opted-in project with a planned board is not enrolled at init and stays enrollable");
   }
   {
-    const r = await topology({ name: "prelinked", prelinked: true });
+    const r = await topology({ name: "prelinked", prelinked: true, companion: OPT_IN });
     assert.equal(r.result.ok, true, JSON.stringify(r.result.errors));
     assert.equal(r.enrollment?.status, "changed", JSON.stringify({ phases: r.result.phases, logs: r.result.logs }));
     assert.deepEqual(r.parsed.bmad.companion.adapter, G33_BRIDGE_ADAPTER);
@@ -168,13 +165,24 @@ try {
     assert.ok(existsSync(join(r.target, "_bmad", "g33", "companion.md")));
     assert.ok(!r.result.logs.some((line) => line.includes("not configured")), "no premature 'not configured' from the BMAD pass");
     assert.equal(r.result.phases.filter((entry) => entry.id === "project.optional:g33-enrollment").length, 1, "enrolled exactly once");
+    assert.ok(lstatSync(linkPath(r.target)).isSymbolicLink(), "the skill is a real activation link");
+    assert.equal(realpathSync(linkPath(r.target)), realpathSync(join(process.env.PJ_SKILLS_REGISTRY_ROOT!, "all-skills", G33_SKILL)), "the link resolves into the scratch catalog");
+    assert.ok(r.skills.skills.includes(G33_SKILL), "skills.json selects the g33 skill");
+    assert.deepEqual(r.parsed.bmad.companion, { ...OPT_IN, adapter: G33_BRIDGE_ADAPTER }, "opt-in kept, adapter added");
+    assert.deepEqual(r.parsed.custom_key, { keep: ["me"] }, "every other manifest key is preserved");
+    assert.equal(r.parsed.ticket_provider.state, "linked");
+    assert.equal(r.manifestText, `${JSON.stringify(r.parsed, null, 2)}\n`, "manifest keeps the write-manifest formatting convention");
+    for (const path of [linkPath(r.target), join(r.target, ".project.json"), join(r.target, ".agents", "skills.json")]) {
+      assert.ok(r.enrollment!.changedFiles.includes(path) && r.result.changedFiles.includes(path), `enrollment records ${path}`);
+    }
+    assert.ok(r.result.logs.some((line) => line === `g33 enrollment: activated ${G33_SKILL} and wrote bmad.companion.adapter`), r.result.logs.join("\n"));
     console.log("PASS prelinked: a board linked at plan time is enrolled before the BMAD pass");
   }
   {
-    const r = await topology({ name: "options-only", companion: { adapter: { options: { keep: "me" } } } });
+    const r = await topology({ name: "options-only", prelinked: true, companion: { ...OPT_IN, adapter: { options: { keep: "me" } } } });
     assert.equal(r.enrollment?.status, "changed");
     assert.deepEqual(r.parsed.bmad.companion.adapter, { options: { keep: "me" }, ...G33_BRIDGE_ADAPTER }, "adapter.options survive enrollment");
-    assert.equal(r.companion?.status, "changed");
+    assert.equal(r.result.phases.find((entry) => entry.id === "bmad.g33-companion")?.status, "changed");
     console.log("PASS options-only: adapter.options preserved");
   }
   {
@@ -190,26 +198,57 @@ try {
   }
   {
     const adapter = { module: preconfigured, exportName: "custom", options: { n: 1 } };
-    const r = await topology({ name: "preconfigured", companion: { adapter } });
+    const r = await topology({ name: "preconfigured", prelinked: true, companion: { ...OPT_IN, adapter } });
     assert.equal(r.result.ok, true);
     assert.equal(r.enrollment?.status, "unchanged", "a configured adapter is recognised, not re-enrolled");
     assert.deepEqual(r.enrollment?.changedFiles, []);
-    assert.equal(r.companion?.status, "changed", "the owner's own adapter still runs");
+    assert.equal(r.result.phases.find((entry) => entry.id === "bmad.g33-companion")?.status, "changed", "the owner's own adapter still runs");
     assert.ok(existsSync(join(r.target, "_bmad", "g33", "custom.md")));
     assert.deepEqual(r.parsed.bmad.companion.adapter, adapter, "a configured adapter is not overwritten");
     assert.equal(existsSync(linkPath(r.target)), false);
     console.log("PASS preconfigured: existing adapter not overwritten");
   }
   {
-    const r = await topology({ name: "catalog-missing", catalog: "empty" });
+    // An adapter from an earlier enrollment keeps the companion running without enabled:true, and is never re-enrolled.
+    const adapter = { module: preconfigured, exportName: "custom", options: { n: 1 } };
+    const r = await topology({ name: "adapter-only", prelinked: true, companion: { adapter } });
+    assert.equal(r.result.ok, true);
+    assert.equal(r.enrollment?.status, "skipped", "an adapter without enabled:true is not enrollable");
+    assert.deepEqual(r.enrollment?.changedFiles, []);
+    assert.equal(r.result.phases.find((entry) => entry.id === "bmad.g33-companion")?.status, "changed", "the already-enrolled project's own adapter still runs");
+    assert.ok(existsSync(join(r.target, "_bmad", "g33", "custom.md")));
+    assert.deepEqual(r.parsed.bmad.companion.adapter, adapter, "the adapter is untouched");
+    assert.equal(existsSync(linkPath(r.target)), false, "no skill activation");
+    console.log("PASS adapter-only: an earlier enrollment keeps working, is never re-enrolled");
+  }
+  for (const prelinked of [false, true]) {
+    // The opt-in contract: a registered project with a linked 33god board is NOT enrolled by being linked.
+    const r = await topology({ name: `linked-only-${prelinked ? "prelinked" : "planned"}`, prelinked });
+    assert.equal(r.result.ok, true, JSON.stringify(r.result.errors));
+    assert.equal(r.parsed.ticket_provider.state, "linked");
+    assert.equal(r.enrollment?.status, "skipped", JSON.stringify(r.enrollment));
+    assert.match(r.enrollment!.message!, /enrollment \(skipped\): skipped: g33 is opt-in/);
+    assert.ok(r.enrollment!.message!.includes(G33_OPT_IN_REASON));
+    assert.deepEqual(r.enrollment?.changedFiles, []);
+    assert.equal(existsSync(linkPath(r.target)), false, "no skill activation");
+    assert.deepEqual(r.skills.skills, [], "skills.json does not select g33");
+    assert.equal(r.parsed.bmad, undefined, "no adapter or companion block is written");
+    assert.deepEqual(r.parsed.custom_key, { keep: ["me"] });
+    assert.equal(r.companion?.status, "disabled", JSON.stringify(r.companion));
+    assert.equal(existsSync(join(r.target, "_bmad", "g33")), false, "nothing installed");
+    assert.ok(r.result.phases.every((entry) => entry.status !== "failed"), "no phase fails");
+    assert.ok(!r.result.logs.some((line) => line.includes("not configured")), "no 'adapter not configured' noise for a project that never opted in");
+  }
+  console.log("PASS linked-only: a linked board alone enrolls nothing (opt-in contract)");
+  {
+    const r = await topology({ name: "catalog-missing", prelinked: true, catalog: "empty", companion: OPT_IN });
     assert.equal(r.result.ok, true, `init stays ok: ${JSON.stringify(r.result.errors)}`);
     assert.deepEqual(r.result.errors, []);
     assert.equal(r.enrollment?.status, "skipped");
     assert.match(r.enrollment!.message!, /Optional g33 enrollment \(error\)/);
-    assert.equal(r.parsed.bmad, undefined, "no adapter is written for a skill that did not activate");
+    assert.deepEqual(r.parsed.bmad, { companion: OPT_IN }, "no adapter is written for a skill that did not activate");
     assert.equal(existsSync(linkPath(r.target)), false);
-    assert.equal(r.companion?.status, "unavailable");
-    assert.equal(r.companion?.summary, "Optional g33 installer is not configured");
+    assert.match(r.result.phases.find((entry) => entry.id === "bmad.g33-companion")?.message ?? "", /unavailable.*installer is not configured/);
     const log = r.result.logs.join("\n");
     assert.match(log, /g33 enrollment \(error\): could not activate/);
     assert.match(log, new RegExp(`pj skills enable skill ${G33_SKILL}`));
@@ -218,25 +257,24 @@ try {
     console.log("PASS catalog-missing: advisory only, companion reports not configured");
   }
   {
-    const r = await topology({ name: "nobridge", catalog: "nobridge" });
+    const r = await topology({ name: "nobridge", prelinked: true, catalog: "nobridge", companion: OPT_IN });
     assert.equal(r.result.ok, true, JSON.stringify(r.result.errors));
     assert.equal(r.enrollment?.status, "skipped");
     assert.ok(lstatSync(linkPath(r.target)).isSymbolicLink(), "the skill did activate");
     assert.ok(r.enrollment!.changedFiles.includes(linkPath(r.target)), "the partial activation is still inventoried");
-    assert.equal(r.parsed.bmad, undefined, "an adapter pointing at a bridge that is not there is never written");
+    assert.deepEqual(r.parsed.bmad, { companion: OPT_IN }, "an adapter pointing at a bridge that is not there is never written");
     assert.match(r.result.logs.join("\n"), /bridge is not in the project/);
-    assert.equal(r.companion?.summary, "Optional g33 installer is not configured");
+    assert.match(r.result.phases.find((entry) => entry.id === "bmad.g33-companion")?.message ?? "", /installer is not configured/);
     console.log("PASS nobridge: activation without a bridge writes no adapter");
   }
   {
-    const r = await topology({ name: "ineligible", workspace: "another-workspace" });
+    const r = await topology({ name: "ineligible", prelinked: true, workspace: "another-workspace", companion: OPT_IN });
     assert.equal(r.result.ok, true);
     assert.match(r.enrollment!.message!, /enrollment \(skipped\): skipped: not a registered linked 33god project/);
     assert.equal(existsSync(linkPath(r.target)), false);
-    assert.equal(r.parsed.bmad, undefined);
+    assert.deepEqual(r.parsed.bmad, { companion: OPT_IN }, "opted in but not linked to 33god: no adapter is written");
     assert.deepEqual(r.skills.skills, []);
-    assert.equal(r.companion?.status, "disabled");
-    console.log("PASS ineligible: non-33god workspace enrolls nothing");
+    console.log("PASS ineligible: an opt-in on a non-33god workspace still enrolls nothing");
   }
 
   // Direct contract: dry run, env-configured adapter, malformed manifest.
@@ -246,7 +284,9 @@ try {
     put(join(dir, ".agents", "skills.json"), '{"inherit_global":false,"skills":[]}');
     return { dir, ctx: { repoRoot: dir, dryRun: false, pjanglerRoot: root, homeDir: home } };
   };
-  const linked = { project_id: "direct", ticket_provider: { type: "plane", workspace: "33god", state: "linked", board_id: "b" } };
+  const board = { type: "plane", workspace: "33god", state: "linked", board_id: "b" };
+  const linkedOnly = { project_id: "direct", ticket_provider: board };
+  const linked = { ...linkedOnly, bmad: { companion: { ...OPT_IN } } };
   process.env.PJ_SKILLS_REGISTRY_ROOT = catalog("full");
   {
     const { dir, ctx } = direct("dry", linked);
@@ -264,6 +304,25 @@ try {
     console.log("PASS direct: dry run writes nothing, apply enrolls once");
   }
   {
+    // Opt-in contract, direct: a linked project that never opted in is skipped for every adapter shape, untouched.
+    const withAdapter = { ...linkedOnly, bmad: { companion: { adapter: { module: "./owner.mjs", exportName: "owner" } } } };
+    for (const [name, manifest, env] of [["linked", linkedOnly, {}], ["adapter-only", withAdapter, {}], ["env-only", linkedOnly, { PJ_G33_ADAPTER_MODULE: "some-owner-package", PJ_G33_ADAPTER_EXPORT: "owner" }]] as const) {
+      const { dir, ctx } = direct(`optin-${name}`, manifest);
+      Object.assign(process.env, env);
+      try {
+        const before = snapshotTree(dir);
+        const verdict = await g33Enrollability(ctx);
+        assert.equal(verdict.enrollable, false, name);
+        const result = await enrollG33Companion(ctx);
+        assert.equal(result.status, "skipped", `${name}: ${JSON.stringify(result)}`);
+        assert.ok(result.summary.includes(G33_OPT_IN_REASON), `${name}: ${result.summary}`);
+        assert.deepEqual(snapshotTree(dir), before, `${name}: nothing written`);
+        assert.equal(existsSync(linkPath(dir)), false, name);
+      } finally { process.env.PJ_G33_ADAPTER_MODULE = ""; process.env.PJ_G33_ADAPTER_EXPORT = ""; }
+    }
+    console.log("PASS direct: without enabled:true a linked project is skipped with the opt-in reason (env-only adapter included)");
+  }
+  {
     const { dir, ctx } = direct("env", linked);
     process.env.PJ_G33_ADAPTER_MODULE = "some-owner-package";
     process.env.PJ_G33_ADAPTER_EXPORT = "owner";
@@ -272,10 +331,10 @@ try {
       assert.equal((await enrollG33Companion(ctx)).status, "already-configured");
       assert.deepEqual(snapshotTree(dir), before);
     } finally { process.env.PJ_G33_ADAPTER_MODULE = ""; process.env.PJ_G33_ADAPTER_EXPORT = ""; }
-    console.log("PASS direct: PJ_G33_ADAPTER_* counts as configured");
+    console.log("PASS direct: PJ_G33_ADAPTER_* counts as configured for an opted-in project");
   }
   for (const [name, adapter, env] of [["module", { module: "./owner.mjs" }, {}], ["export", { exportName: "owner" }, {}], ["env-module", {}, { PJ_G33_ADAPTER_MODULE: "pkg" }]] as const) {
-    const { dir, ctx } = direct(`half-${name}`, { ...linked, bmad: { companion: { adapter } } });
+    const { dir, ctx } = direct(`half-${name}`, { ...linked, bmad: { companion: { ...OPT_IN, adapter } } });
     Object.assign(process.env, env);
     try {
       const before = snapshotTree(dir);
@@ -317,7 +376,7 @@ try {
   // pj migrate bmad.g33-companion: the audit reports the enrollable project as a fixable
   // warn without writing, and migrate enrolls, installs and re-audits to pass.
   const check = createG33CompanionCheck();
-  const migrateProject = (name: string, extra: Record<string, unknown> = {}, id = linked) => {
+  const migrateProject = (name: string, extra: Record<string, unknown> = {}, id: Record<string, unknown> = linked) => {
     const made = direct(name, { ...id, ...extra });
     return { ...made, dry: { ...made.ctx, dryRun: true } };
   };
@@ -361,8 +420,13 @@ try {
       ["optout", { bmad: { companion: { enabled: false } } }, linked],
       ["configured", { bmad: { companion: { adapter: { module: preconfigured, exportName: "custom" } } } }, linked],
       ["ineligible", {}, { project_id: "direct", ticket_provider: { type: "plane", workspace: "other", state: "linked", board_id: "b" } }],
+      ["linked-only", { bmad: undefined }, linkedOnly],
+      ["env-only", { bmad: undefined }, linkedOnly],
     ];
     for (const [name, extra, id] of cases) {
+      const envOnly = name === "env-only";
+      if (envOnly) { process.env.PJ_G33_ADAPTER_MODULE = "some-owner-package"; process.env.PJ_G33_ADAPTER_EXPORT = "owner"; }
+      try {
       const { dir, ctx, dry } = migrateProject(`not-${name}`, extra, id as typeof linked);
       const before = snapshotTree(dir);
       assert.equal((await g33Enrollability(ctx)).enrollable, false, name);
@@ -377,8 +441,10 @@ try {
       const real = await check.migrate(ctx, audited);
       assert.doesNotMatch(real.details.join("\n"), /g33 enrollment: activated/, `${name}: nothing enrolled`);
       assert.equal(existsSync(linkPath(dir)), false, `${name}: nothing enrolled`);
+      if (name === "linked-only" || envOnly) { assert.equal(audited.status, "skip", `${name}: ${JSON.stringify(audited)}`); assert.equal(audited.fixable, false, name); }
+      } finally { if (envOnly) { process.env.PJ_G33_ADAPTER_MODULE = ""; process.env.PJ_G33_ADAPTER_EXPORT = ""; } }
     }
-    console.log("PASS migrate: opted-out, configured and ineligible projects keep their audit and are never enrolled");
+    console.log("PASS migrate: opted-out, configured, ineligible, linked-only and env-only projects keep their audit and are never enrolled");
   }
   {
     // Host-state rule: a missing catalog skill is an advisory result, not a crash or a fail.
@@ -473,5 +539,28 @@ try {
     }
     console.log("PASS migrate: one migrate --all enrolls then upgrades BMAD (no second pass)");
   }
-  console.log("PJAN-177 g33 enrollment: 8 topology scenarios, 6 direct checks and 7 migrate checks passed; live board and the real skillex catalog remain unverified here.");
+  {
+    // Opt-in contract at the registry: a merely linked repo is not fixable-warned, is not enrolled by migrate --all,
+    // and its BMAD update is NOT withheld by the g33 "adapter not configured" gate.
+    const { dir, ctx } = migrateProject("converge-linked-only", { bmad: undefined }, linkedOnly);
+    execFileSync(process.env.PJ_BMAD_INSTALLER!, ["install", "--directory", dir, "--modules", "core", "--yes"], { stdio: "pipe", env: hermeticEnv() });
+    const installedManifest = join(dir, "_bmad", "_config", "manifest.yaml");
+    writeFileSync(installedManifest, readFileSync(installedManifest, "utf8").replace(/(installation:\s*\n\s*version:)\s*\S+/, "$1 6.0.0"));
+    const registry = new RecipeRegistry([noop("mise"), noop("agent-hooks", ["mise"]), new BmadRecipe()]);
+    const audit = await registry.auditRecipes(ctx);
+    const g33 = audit.rules.find((rule) => rule.id === "bmad.g33-companion");
+    assert.ok(g33 && !g33.fixable && !g33.summary.startsWith("g33 enrollable"), JSON.stringify(g33));
+    const version = audit.rules.find((rule) => rule.id === "bmad.version");
+    assert.ok(version?.fixable && version.status === "warn", JSON.stringify(version));
+    const report = await registry.migrateAll(ctx);
+    const versionResult = report.results.find((result) => result.id === "bmad.version");
+    assert.doesNotMatch(JSON.stringify(versionResult), /withheld|adapter/, `bmad.version is not gated for a linked-only repo: ${JSON.stringify(versionResult)}`);
+    assert.equal(versionResult?.status, "applied", JSON.stringify(versionResult));
+    assert.notEqual(report.results.find((result) => result.id === "bmad.g33-companion")?.status, "applied", "migrate --all does not enroll a linked-only repo");
+    assert.equal(existsSync(linkPath(dir)), false, "nothing activated");
+    assert.equal(JSON.parse(readFileSync(join(dir, ".project.json"), "utf8")).bmad, undefined, "no adapter written");
+    assert.equal((await registry.auditRecipes(ctx)).rules.find((rule) => rule.id === "bmad.version")?.status, "pass");
+    console.log("PASS migrate: a linked-only repo is not enrolled by migrate --all and its BMAD update is not gated");
+  }
+  console.log("PJAN-177 g33 enrollment: 9 topology scenarios, 8 direct checks and 8 migrate checks passed; live board and the real skillex catalog remain unverified here.");
 } finally { rmSync(scratch, { recursive: true, force: true }); }
