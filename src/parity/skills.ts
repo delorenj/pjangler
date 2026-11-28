@@ -387,14 +387,26 @@ async function receiptOwnedLinks(ctx: Context): Promise<Set<string>> {
  * The project's current skillex activations: the paths its activation receipt
  * owns and the physical paths of the selected catalog skills. Other rules use
  * it to tell a live activation from retired state (never evict the former).
+ *
+ * `inherited` maps each selected name that only inheritance selects (the
+ * project never asked for it explicitly) to the physical catalog path it
+ * resolves to. Such an activation is a projection skillex recreates on its
+ * next sync, so the BMAD installer may take its name (PJAN-176 then excludes
+ * it); an explicit project selection is the operator's and never makes way.
  */
-export async function currentSkillActivations(ctx: Context): Promise<{ owned: string[]; targets: string[] }> {
+export async function currentSkillActivations(ctx: Context): Promise<{ owned: string[]; targets: string[]; inherited: Record<string, string> }> {
   const owned = [...await receiptOwnedLinks(ctx)];
   let targets: string[] = [];
+  const inherited: Record<string, string> = {};
   try {
-    targets = (await projectBindings(ctx)).flatMap((binding) => [binding.path, realpathOf(binding.path)].filter((path): path is string => Boolean(path)));
+    const bindings = await projectBindings(ctx);
+    targets = bindings.flatMap((binding) => [binding.path, realpathOf(binding.path)].filter((path): path is string => Boolean(path)));
+    for (const binding of bindings) {
+      const real = realpathOf(binding.path);
+      if (real && !explicitlySelected(binding)) inherited[binding.name] = real;
+    }
   } catch { /* no resolvable selection: nothing is selected */ }
-  return { owned, targets };
+  return { owned, targets, inherited };
 }
 
 function realpathOf(path: string): string | undefined {

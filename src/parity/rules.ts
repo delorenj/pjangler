@@ -2093,7 +2093,7 @@ function bmadProjectNameIssues(repoRoot: string): { paths: string[]; details: st
 
 
 /** The project's current skillex activations: receipt-owned paths and selected catalog skill targets. */
-interface SkillActivations { owned: Set<string>; targets: Set<string> }
+interface SkillActivations { owned: Set<string>; targets: Set<string>; inherited: Map<string, string> }
 
 function isCurrentActivation(path: string, activations: SkillActivations): boolean {
   if (activations.owned.has(path)) return true;
@@ -2105,9 +2105,25 @@ function isCurrentActivation(path: string, activations: SkillActivations): boole
   }
 }
 
+/**
+ * A current activation that only inheritance selected and that resolves to
+ * exactly its own catalog skill: skillex's projection of the global selection
+ * (`pj init` links the inherited bmad pack before bmad.scaffold runs). Its link
+ * can make way for the installer: unlinking never touches the catalog bytes,
+ * the installer then writes a real directory at the name, PJAN-176 excludes it,
+ * and skillex re-links every name the installer does not provide. Explicit
+ * project selections, dangling links and links to any other target do not
+ * qualify and keep refusing (PJAN-76).
+ */
+function inheritedActivationLink(path: string, name: string, activations: SkillActivations): boolean {
+  const catalog = activations.inherited.get(name);
+  if (!catalog) return false;
+  try { return realpathSync(path) === catalog; } catch { return false; }
+}
+
 async function skillActivations(ctx: Context): Promise<SkillActivations> {
   const found = await currentSkillActivations(ctx);
-  return { owned: new Set(found.owned), targets: new Set(found.targets) };
+  return { owned: new Set(found.owned), targets: new Set(found.targets), inherited: new Map(Object.entries(found.inherited)) };
 }
 
 
@@ -2155,11 +2171,17 @@ function retiredBmadPackLink(path: string, name: string, ctx: Context): boolean 
   });
 }
 
-interface RetiredBmadLinkPlan { paths: string[]; conflicts: string[] }
+interface RetiredBmadLinkPlan {
+  paths: string[];
+  /** Inherited Skillex activation links that make way for the installer (restorable from their text). */
+  inherited: { path: string; text: string }[];
+  conflicts: string[];
+}
 
 /** Inspect all supported physical roots before any unlink or installer invocation. */
 function planRetiredBmadLinks(ctx: Context, activations: SkillActivations): RetiredBmadLinkPlan {
   const paths: string[] = [], conflicts: string[] = [];
+  const inherited: RetiredBmadLinkPlan["inherited"] = [];
   for (const root of [".agents", ...SUPPORTED_CLI_ROOTS]) {
     const parent = join(ctx.repoRoot, root);
     const parentStat = lstatIfPresent(parent);
@@ -2191,6 +2213,12 @@ function planRetiredBmadLinks(ctx: Context, activations: SkillActivations): Reti
       const path = join(dir, name);
       if (!lstatIfPresent(path)?.isSymbolicLink()) continue;
       if (isCurrentActivation(path, activations)) {
+        // Only the canonical root holds skillex projections; a physical CLI
+        // root's copy of one is not skillex's to recreate.
+        if (root === ".agents" && inheritedActivationLink(path, name, activations)) {
+          inherited.push({ path, text: readlinkSync(path) });
+          continue;
+        }
         conflicts.push(`${relative(ctx.repoRoot, path)} is a current skill activation; refusing installer collision; review and relocate this activation link before retrying`);
         continue;
       }
@@ -2198,12 +2226,34 @@ function planRetiredBmadLinks(ctx: Context, activations: SkillActivations): Reti
       else conflicts.push(`${relative(ctx.repoRoot, path)} has unknown BMAD skill link provenance; review and relocate this link before retrying`);
     }
   }
-  return { paths, conflicts };
+  return { paths, inherited, conflicts };
+}
+
+/**
+ * Put back the inherited activations a failed install no longer needs out of
+ * its way. skillex recreates them itself (a link pjangler recreated would not
+ * carry the receipt's recorded identity, and skillex would then refuse it as
+ * foreign). Whatever the installer left at a name is skillex's to report.
+ */
+async function restoreInheritedActivationLinks(ctx: Context, plan: RetiredBmadLinkPlan): Promise<string[]> {
+  if (ctx.dryRun || !plan.inherited.some(({ path }) => !lstatIfPresent(path))) return [];
+  let synced;
+  try { synced = await synchronizeProjectSkills(ctx); }
+  catch (error) { synced = { ok: false, changedFiles: [], details: [error instanceof Error ? error.message : String(error)] }; }
+  const missing = plan.inherited.filter(({ path }) => !lstatIfPresent(path)).map(({ path }) => relative(ctx.repoRoot, path));
+  return missing.length
+    ? [`could not relink ${missing.length} inherited Skillex activation(s) after the failed install (${missing.join(", ")}); run pj migrate skills.project-manifest`, ...synced.details]
+    : [`relinked ${plan.inherited.length} inherited Skillex activation(s) after the failed install`];
 }
 
 /** Only unlink proven links; the plan is fully validated before any write. */
 function evictLegacyBmadPackState(ctx: Context, changedFiles: string[], plan: RetiredBmadLinkPlan): string[] {
   const details: string[] = [];
+  for (const { path } of plan.inherited) {
+    changedFiles.push(path);
+    details.push(`${ctx.dryRun ? "would unlink" : "unlinked"} inherited Skillex activation ${relative(ctx.repoRoot, path)} so the installer writes its own copy (catalog untouched; skillex relinks it if the installer does not provide it)`);
+    if (!ctx.dryRun) unlinkSync(path);
+  }
   for (const path of plan.paths) {
     changedFiles.push(path);
     details.push(`${ctx.dryRun ? "would remove" : "removed"} retired BMAD pack symlink ${relative(ctx.repoRoot, path)}`);
@@ -4769,7 +4819,7 @@ return ([
             status: "blocked",
             summary: update.error ?? "Failed to run bmad-method install",
             changedFiles: update.changedFiles,
-            details: update.details,
+            details: [...update.details, ...await restoreInheritedActivationLinks(ctx, linkPlan)],
             bmadCompanion: update.companion,
           };
         }
@@ -4813,7 +4863,7 @@ return ([
           status: changedFiles.length ? "partial" : "blocked",
           summary: `Failed to run bmad-method install`,
           changedFiles: [...changedFiles],
-          details: [...evicted, install.error ?? "Unknown error"],
+          details: [...evicted, install.error ?? "Unknown error", ...await restoreInheritedActivationLinks(ctx, linkPlan)],
         };
       }
 
@@ -5121,7 +5171,7 @@ return ([
             status: "blocked",
             summary: update.error ?? "Failed to upgrade BMAD via installer",
             changedFiles: update.changedFiles,
-            details: update.details,
+            details: [...update.details, ...await restoreInheritedActivationLinks(ctx, linkPlan)],
             bmadCompanion: update.companion,
           };
         }
@@ -5169,6 +5219,7 @@ return ([
             ...evicted,
             ...(reserved.original !== undefined ? [...reserved.details, "restored _bmad/_config/manifest.yaml after the failed install"] : []),
             install.error ?? "Unknown error",
+            ...await restoreInheritedActivationLinks(ctx, linkPlan),
             ...(damaged.length ? [`left changed by the failed installer: ${damaged.slice(0, 10).join(", ")}${damaged.length > 10 ? `, … ${damaged.length - 10} more` : ""}`] : []),
           ],
           ...(damaged.length || evictedChanges.length ? {} : { wroteNothing: true }),
