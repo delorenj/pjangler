@@ -228,6 +228,8 @@ try {
     const { target } = oldEnrolledProject("boundary-unconfigured", "gap");
     const manifest = JSON.parse(readFileSync(join(target, ".project.json"), "utf8"));
     delete manifest.bmad.companion.adapter;
+    // g33 is opt-in only: the unconfigured-adapter gate applies to an explicit opt-in.
+    manifest.bmad.companion.enabled = true;
     put(join(target, ".project.json"), JSON.stringify(manifest));
     const before = snapshot(target);
     const blocked = run(target, ["migrate", "bmad.version"], 1, updateEnv);
@@ -235,6 +237,38 @@ try {
     assert.match(blocked.results[0].summary, /adapter is not configured/);
     assertUntouched(target, before, "adapter not configured");
     assert.equal(existsSync(reached), false);
+  }
+  {
+    // Opt-in contract: a merely linked repo (no enabled: true, no adapter) is not enrolled,
+    // so the "adapter not configured" gate must not withhold its BMAD update.
+    const { target, manifestPath } = oldEnrolledProject("boundary-linked-only", "gap");
+    const manifest = JSON.parse(readFileSync(join(target, ".project.json"), "utf8"));
+    delete manifest.bmad.companion;
+    put(join(target, ".project.json"), JSON.stringify(manifest));
+    // No retained g33 state: a repo that never enrolled (retained state is a separate preservation gate).
+    rmSync(join(target, "_bmad", "g33"), { recursive: true, force: true });
+    rmSync(join(target, "_bmad", "_config", "g33-mapping.json"), { force: true });
+    put(manifestPath, readFileSync(manifestPath, "utf8").replace(/\n\s*- name: g33\n?/, "\n"));
+    const result = run(target, ["migrate", "bmad.version"], 0, updateEnv).results[0];
+    assert.doesNotMatch(result.summary ?? "", /adapter is not configured/);
+    assert.notEqual(result.status, "blocked", `linked-only update must not be gated: ${result.summary}`);
+    assert.equal(existsSync(reached), true, "the installer ran for the linked-only repo");
+    rmSync(reached);
+    assert.match(readFileSync(manifestPath, "utf8"), /version:\s*6\.12\.1/);
+    assert.equal(JSON.parse(readFileSync(join(target, ".project.json"), "utf8")).bmad?.companion?.adapter, undefined, "no adapter was auto-written");
+  }
+  {
+    // Trap case: linked-only (never opted in, adapter lost) but g33 traces remain.
+    // Still withheld, by the retained-state preservation gate, with a way out named.
+    const { target } = oldEnrolledProject("boundary-linked-retained", "gap");
+    const manifest = JSON.parse(readFileSync(join(target, ".project.json"), "utf8"));
+    delete manifest.bmad.companion;
+    put(join(target, ".project.json"), JSON.stringify(manifest));
+    const result = run(target, ["migrate", "bmad.version"], 1, updateEnv).results[0];
+    const text = JSON.stringify(result);
+    assert.match(text, /pre-update preservation contract/, `retained g33 state must stay withheld: ${text}`);
+    assert.match(text, /set bmad\.companion\.enabled: true with an adapter, or remove the retained g33 state/);
+    assert.equal(existsSync(reached), false, "the installer must not run while retained g33 state is unpreserved");
   }
   checkpoint("g33BmadUpdateBoundary still blocks opt-out-with-retained-state and unconfigured adapter");
 

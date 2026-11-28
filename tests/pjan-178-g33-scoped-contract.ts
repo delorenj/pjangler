@@ -49,9 +49,11 @@ process.env.PJ_SKILLS_REGISTRY_ROOT = catalog;
 
 const linked = { ticket_provider: { type: "plane", workspace: "33god", state: "linked", board_id: "fixture-board" } };
 let seq = 0;
-function project(name: string, adapter?: { module: string; exportName: string }): string {
+// g33 is opt-in only: a linked board alone neither enables nor enrolls it, so the
+// fixture opts in explicitly (`optIn: false` builds the linked-only shape).
+function project(name: string, adapter?: { module: string; exportName: string }, optIn = true): string {
   const dir = join(scratch, name);
-  put(join(dir, ".project.json"), `${JSON.stringify({ project_id: name, ...linked, ...(adapter ? { bmad: { companion: { adapter } } } : {}) }, null, 2)}\n`);
+  put(join(dir, ".project.json"), `${JSON.stringify({ project_id: name, ...linked, ...(optIn || adapter ? { bmad: { companion: { ...(optIn ? { enabled: true } : {}), ...(adapter ? { adapter } : {}) } } } : {}) }, null, 2)}\n`);
   put(join(dir, ".agents", "skills.json"), '{"inherit_global":false,"skills":[]}');
   put(join(dir, ".agents", "skills", "bmad-fixture", "SKILL.md"), "Native BMAD fixture\n");
   put(join(dir, "experiments", "meter-llm-ab", "score.py"), "print('baseline')\n");
@@ -259,6 +261,21 @@ export function companion(req){ if(req.operation==='plan'&&${mutate})chmodSync(j
     } finally { writer.kill("SIGKILL"); }
     assert.ok(existsSync(join(dir, "_bmad", "g33", "companion.md")));
   }
+  // 6. Opt-in contract: a merely linked project is neither enrollable nor enrolled, and nothing is written.
+  {
+    const dir = project("linked-only", undefined, false);
+    const before = readFileSync(join(dir, ".project.json"), "utf8");
+    const check = createG33CompanionCheck();
+    const audited = await check.audit(ctx(dir));
+    assert.equal(audited.status, "skip", JSON.stringify(audited));
+    assert.equal(audited.fixable, false, JSON.stringify(audited));
+    assert.match(audited.summary, /opt-in/);
+    const enrolled = await enrollG33Companion(ctx(dir));
+    assert.notEqual(enrolled.status, "enrolled", JSON.stringify(enrolled));
+    assert.equal(readFileSync(join(dir, ".project.json"), "utf8"), before, "no adapter written for a linked-only project");
+    assert.ok(!existsSync(join(dir, ".agents", "skills", G33_SKILL)), "no g33 skill enrolled for a linked-only project");
+  }
+  console.log("PASS opt-in: a linked-only project is skipped and never enrolled; explicit enabled: true enrolls");
   console.log("PASS concurrent: a live writer outside scope during enrollment and companion is ignored; g33's own writes are recorded");
 } finally {
   rmSync(scratch, { recursive: true, force: true });

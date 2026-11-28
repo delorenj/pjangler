@@ -54,6 +54,13 @@ function optionalObject(parent: Record<string, unknown>, key: string, label: str
   return value as Record<string, unknown>;
 }
 
+/**
+ * Why g33 is off for a project that has not opted in. g33 is no longer enrolled
+ * automatically: its preflight/route output was constant or stale, and its
+ * update boundary withheld BMAD updates from every unenrolled linked repo.
+ */
+export const G33_OPT_IN_REASON = "g33 is opt-in: set bmad.companion.enabled: true in .project.json to enroll";
+
 /** The one eligibility rule: a registered project with a linked 33god Plane board. */
 function linkedG33Project(manifest: Record<string, unknown>): boolean {
   const binding = record(manifest.ticket_provider);
@@ -74,14 +81,17 @@ function select(projectRoot: string): Selection {
   // A project opt-out always wins, including over host adapter configuration.
   if (config.enabled === false) return { enabled: false, reason: "g33 explicitly disabled in .project.json", options: {} };
   if (config.enabled !== undefined && config.enabled !== true) throw new Error("bmad.companion.enabled must be boolean");
-  const eligible = linkedG33Project(manifest);
-  if (!eligible && config.enabled !== true) return { enabled: false, reason: "g33 defaults off without a registered linked 33god project or explicit opt-in", options: {} };
+  // Opt-in only (2026-11-28 adversarial review): a linked 33god board no longer
+  // enables g33. Only an explicit `enabled: true`, or an adapter an earlier
+  // enrollment already wrote, keeps a project on the companion path.
+  const enrolled = adapter.module !== undefined || adapter.exportName !== undefined;
+  if (config.enabled !== true && !enrolled) return { enabled: false, reason: G33_OPT_IN_REASON, options: {} };
   const module = adapter.module ?? (process.env.PJ_G33_ADAPTER_MODULE?.trim() || undefined);
   const exportName = adapter.exportName ?? (process.env.PJ_G33_ADAPTER_EXPORT?.trim() || undefined);
   if (module !== undefined && (typeof module !== "string" || !module.trim())) throw new Error("g33 adapter.module must be a non-empty package specifier or source path");
   if (exportName !== undefined && (typeof exportName !== "string" || !exportName.trim())) throw new Error("g33 adapter.exportName must name the supported callable export");
   return {
-    enabled: true, reason: eligible ? "Registered linked 33god project" : "Explicit g33 opt-in",
+    enabled: true, reason: config.enabled === true ? "Explicit g33 opt-in" : "g33 adapter configured by an earlier enrollment",
     module: module as string | undefined, exportName: exportName as string | undefined, options,
   };
 }
@@ -311,8 +321,9 @@ export type G33Enrollability =
 
 /**
  * The ONE rule for "would enrollment act on this project": read-only, shared by
- * the audit (which must not write) and enrollG33Companion (which does). Eligible,
- * not opted out, no adapter half configured (manifest or PJ_G33_ADAPTER_* env),
+ * the audit (which must not write) and enrollG33Companion (which does). Opted in
+ * (bmad.companion.enabled: true; g33 is opt-in only), eligible, no adapter half
+ * configured (manifest or PJ_G33_ADAPTER_* env),
  * and skills.json not selecting a set. Throws on a malformed manifest; callers
  * decide whether that is an advisory (enroll) or a fall-through (audit).
  */
@@ -328,6 +339,11 @@ export async function g33Enrollability(ctx: Context): Promise<G33Enrollability> 
   optionalObject(adapter, "options", "bmad.companion.adapter.options");
   if (config.enabled === false) return skipped("skipped: g33 explicitly disabled in .project.json");
   if (config.enabled !== undefined && config.enabled !== true) throw new Error("bmad.companion.enabled must be boolean");
+  // An adapter written by an earlier enrollment keeps g33 on (see select()); it is
+  // already enrolled, so do not tell it to opt in.
+  if (config.enabled !== true && adapter.module !== undefined && adapter.exportName !== undefined)
+    return { enrollable: false, status: "already-configured", summary: "g33 adapter already configured by an earlier enrollment; enrollment not needed", details: [] };
+  if (config.enabled !== true) return skipped(`skipped: ${G33_OPT_IN_REASON}`);
   if (!linkedG33Project(manifest)) return skipped("skipped: not a registered linked 33god project");
   // Same merge as select(): each half comes from the manifest or its env var.
   const hasModule = adapter.module !== undefined || Boolean(process.env.PJ_G33_ADAPTER_MODULE?.trim());
@@ -488,7 +504,8 @@ export function g33BmadUpdateBoundary(projectRoot: string, retainedG33Declaratio
     const selection = select(projectRoot);
     if (!selection.enabled && !retainedG33) return undefined;
     if (!selection.enabled && retainedG33) {
-      result.details.unshift("Retained g33 tree or module declaration requires preservation, including after opt-out.");
+      result.details.unshift("Retained g33 tree or module declaration requires preservation, including after opt-out.",
+        `g33 is not enabled for this project (${selection.reason}). Either set bmad.companion.enabled: true with an adapter, or remove the retained g33 state (_bmad/g33, _bmad/_config/g33-mapping.json, the g33 module declaration).`);
       return result;
     }
     if (!selection.module || !selection.exportName) {

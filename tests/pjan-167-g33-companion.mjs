@@ -251,18 +251,35 @@ try {
   }
   checkpoint("20 TOML-only, YAML/TOML, custom-TOML, and config.yaml retained-declaration repair/update preview/apply preservation cases; no updater/import/eviction");
 
+  // g33 is opt-in only: neither a linked board nor a host (env) adapter enables it.
   const ordinary = project("ordinary-33GOD-path", configured(), false);
-  assert.equal(run(ordinary, [...recipe, "--dry-run"]).bmadCompanion.status, "disabled");
+  assert.equal(run(ordinary, [...recipe, "--dry-run"]).bmadCompanion.status, "planned", "an adapter written by an earlier enrollment keeps the companion on");
+  const unlinkedBare = project("unlinked-bare", {}, false);
+  assert.equal(run(unlinkedBare, [...recipe, "--dry-run"], 0, { PJ_G33_ADAPTER_MODULE: adapter, PJ_G33_ADAPTER_EXPORT: "companion" }).bmadCompanion.status, "disabled");
+  const linkedOnly = project("linked-only", {});
+  const linkedOnlyPreview = run(linkedOnly, [...recipe, "--dry-run"], 0, { PJ_G33_ADAPTER_MODULE: adapter, PJ_G33_ADAPTER_EXPORT: "companion" });
+  assert.equal(linkedOnlyPreview.bmadCompanion.status, "disabled", "a linked board alone no longer enables g33, even with a host env adapter");
+  assert.match(linkedOnlyPreview.bmadCompanion.summary + (linkedOnlyPreview.bmadCompanion.details ?? []).join("\n"), /g33 is opt-in/);
+  const linkedOnlyBefore = snapshot(linkedOnly);
+  assert.deepEqual(run(linkedOnly, [...recipe, "--dry-run"]).changedFiles?.filter((f) => /g33/.test(f)) ?? [], []);
+  assert.deepEqual(snapshot(linkedOnly), linkedOnlyBefore, "linked-only preview writes nothing");
+  const linkedOnlyApplied = run(linkedOnly, recipe, 0, { PJ_G33_ADAPTER_MODULE: adapter, PJ_G33_ADAPTER_EXPORT: "companion" });
+  assert.equal(linkedOnlyApplied.bmadCompanion.status, "disabled");
+  assert.equal(linkedOnlyApplied.changedFiles.some((f) => /g33/.test(f)), false, "linked-only apply (BMAD scaffold itself still runs) writes no g33 file");
+  assert.equal(existsSync(join(linkedOnly, "_bmad", "g33")), false, "no companion tree is written for a linked-only project");
+  assert.equal(JSON.parse(readFileSync(join(linkedOnly, ".project.json"), "utf8")).bmad.companion.adapter, undefined, "no adapter is written for a linked-only project");
   const optedIn = project("optin", { ...configured(), enabled: true }, false);
   assert.equal(run(optedIn, [...recipe, "--dry-run"]).bmadCompanion.status, "planned");
-  const impostor = project("impostor", configured());
+  const optedInEnv = project("optin-env", { enabled: true }, false);
+  assert.equal(run(optedInEnv, [...recipe, "--dry-run"], 0, { PJ_G33_ADAPTER_MODULE: adapter, PJ_G33_ADAPTER_EXPORT: "companion" }).bmadCompanion.status, "planned", "env adapter fills in for an opted-in project");
+  const impostor = project("impostor", {});
   const impostorManifest = JSON.parse(readFileSync(join(impostor, ".project.json"), "utf8"));
   delete impostorManifest.project_id;
   put(join(impostor, ".project.json"), JSON.stringify(impostorManifest));
-  assert.equal(run(impostor, [...recipe, "--dry-run"]).bmadCompanion.status, "disabled");
-  checkpoint("non33god default off, explicit opt-in, real identity required");
+  assert.equal(run(impostor, [...recipe, "--dry-run"], 0, { PJ_G33_ADAPTER_MODULE: adapter, PJ_G33_ADAPTER_EXPORT: "companion" }).bmadCompanion.status, "disabled");
+  checkpoint("g33 opt-in only: linked-only and env-only stay disabled, explicit opt-in or earlier enrollment enables");
 
-  const unavailable = project("unavailable", {});
+  const unavailable = project("unavailable", { enabled: true });
   const fresh = run(unavailable, recipe);
   assert.equal(fresh.ok, true, "missing optional installer must not fail fresh required BMAD initialization");
   assert.equal(fresh.bmadCompanion.status, "unavailable");
@@ -369,7 +386,12 @@ try {
   const absent = project("absent-containers", configured());
   const absentManifest=JSON.parse(readFileSync(join(absent,".project.json"),"utf8"));
   delete absentManifest.bmad; put(join(absent,".project.json"),JSON.stringify(absentManifest));
-  assert.equal(run(absent,[...recipe,"--dry-run"],0,{PJ_G33_ADAPTER_MODULE:adapter,PJ_G33_ADAPTER_EXPORT:"companion"}).bmadCompanion.status,"planned"); // defaults supplied below
+  const envAdapter={PJ_G33_ADAPTER_MODULE:adapter,PJ_G33_ADAPTER_EXPORT:"companion"};
+  // Absent containers are valid, not malformed: a linked project that never opted in is simply disabled.
+  assert.equal(run(absent,[...recipe,"--dry-run"],0,envAdapter).bmadCompanion.status,"disabled");
+  // An explicit opt-in with no adapter/options containers takes the env adapter (defaults supplied below).
+  const absentOptIn = project("absent-containers-optin", { enabled: true });
+  assert.equal(run(absentOptIn,[...recipe,"--dry-run"],0,envAdapter).bmadCompanion.status,"planned");
   checkpoint("all 16 malformed container variants rejected before import, absent optional containers valid");
 
   for (const [operation, mutation] of [["import","link"],["import","mode"],["plan","link"],["plan","mode"],["apply","link"]]) {

@@ -213,7 +213,7 @@ try {
     const adapter = { module: preconfigured, exportName: "custom", options: { n: 1 } };
     const r = await topology({ name: "adapter-only", prelinked: true, companion: { adapter } });
     assert.equal(r.result.ok, true);
-    assert.equal(r.enrollment?.status, "skipped", "an adapter without enabled:true is not enrollable");
+    assert.ok(["unchanged", "already-configured"].includes(r.enrollment?.status ?? ""), `an earlier enrollment is already configured, not told to opt in: ${r.enrollment?.status}`);
     assert.deepEqual(r.enrollment?.changedFiles, []);
     assert.equal(r.result.phases.find((entry) => entry.id === "bmad.g33-companion")?.status, "changed", "the already-enrolled project's own adapter still runs");
     assert.ok(existsSync(join(r.target, "_bmad", "g33", "custom.md")));
@@ -314,8 +314,13 @@ try {
         const verdict = await g33Enrollability(ctx);
         assert.equal(verdict.enrollable, false, name);
         const result = await enrollG33Companion(ctx);
-        assert.equal(result.status, "skipped", `${name}: ${JSON.stringify(result)}`);
-        assert.ok(result.summary.includes(G33_OPT_IN_REASON), `${name}: ${result.summary}`);
+        if (name === "adapter-only") {
+          // Already enrolled by an earlier run: reported as configured, never re-enrolled.
+          assert.equal(result.status, "already-configured", `${name}: ${JSON.stringify(result)}`);
+        } else {
+          assert.equal(result.status, "skipped", `${name}: ${JSON.stringify(result)}`);
+          assert.ok(result.summary.includes(G33_OPT_IN_REASON), `${name}: ${result.summary}`);
+        }
         assert.deepEqual(snapshotTree(dir), before, `${name}: nothing written`);
         assert.equal(existsSync(linkPath(dir)), false, name);
       } finally { process.env.PJ_G33_ADAPTER_MODULE = ""; process.env.PJ_G33_ADAPTER_EXPORT = ""; }

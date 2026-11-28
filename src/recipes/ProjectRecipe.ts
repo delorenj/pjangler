@@ -377,8 +377,9 @@ export class ProjectRecipe extends Recipe<ProjectRecipeInput | ProjectInitPlan> 
       });
 
       if (errors.length === 0 && executed.ok && mode === "create") {
-        // Record policy before dependencies. Only automatic enrollment that was
-        // disabled here gets a later attempt; explicit opt-ins/linked projects
+        // Record policy before dependencies. g33 is opt-in only, so a project that
+        // is disabled here (no enabled: true, no adapter) stays disabled: the late
+        // finalizer attempt below only reports the opt-in skip. Opted-in projects
         // already ran their optional owner, including any failed partial apply.
         try {
           g33DeferredForEnrollment = !g33CompanionEnabled(targetDir);
@@ -651,9 +652,9 @@ export class ProjectRecipe extends Recipe<ProjectRecipeInput | ProjectInitPlan> 
       // into required transaction failures or a fresh-target rollback.
       if (errors.length === 0 && registryFinalizerEligible && mode === "create" && g33DeferredForEnrollment
         && plan.project.ticket_provider.state === "linked") {
-        // A linked project with no adapter is enrolled first (skill + adapter
-        // block). Optional like the companion: a failure is an advisory, and the
-        // companion still runs so its own "not configured" message stays truthful.
+        // Deferred means not opted in, so enrollment reports the opt-in skip and
+        // writes nothing. Optional like the companion: a failure is an advisory, and
+        // the companion still runs so its own "disabled" message stays truthful.
         await enrollG33();
         bmadCompanion = await runG33Companion(targetDir, ctx.dryRun);
         logs.push(...companionDetails(bmadCompanion));

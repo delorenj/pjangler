@@ -143,6 +143,18 @@ function fallBehind(target) {
   const manifest = join(target, "_bmad", "_config", "manifest.yaml");
   writeFileSync(manifest, readFileSync(manifest, "utf8").replace(/(installation:\s*\n\s*version:)\s*\S+/, `$1 ${OLDER_THAN_PIN}`));
 }
+
+/**
+ * g33 is opt-in only: a merely linked repo is never enrolled and never gated. The "update withheld:
+ * g33 companion adapter not configured" shape therefore needs an explicit `bmad.companion.enabled:
+ * true` with no adapter, which is the one state where the BMAD update boundary still refuses.
+ */
+function optIntoG33(target) {
+  const path = join(target, ".project.json");
+  const manifest = JSON.parse(readFileSync(path, "utf8"));
+  manifest.bmad = { ...manifest.bmad, companion: { ...manifest.bmad?.companion, enabled: true } };
+  writeFileSync(path, `${JSON.stringify(manifest, null, 2)}\n`);
+}
 const PATH_ARTIFACT = "/tmp/pjtest-211/transcripts/spec.md";
 
 console.log("pjan-211 init preflight");
@@ -237,6 +249,7 @@ try {
   });
 
   check("the rule that could not finish is reported as a warning, not an error", () => {
+    optIntoG33(legacyTarget);
     fallBehind(legacyTarget);
     const again = apply(legacy, "Badshape", legacyTarget, ["--json"]);
     assert.equal(again.result.status, 0, `a warn-only rule must not fail init:\n${again.text}`);
@@ -256,6 +269,21 @@ try {
     assert.match(again.text, /Migration complete\s+·\s+1 warning/);
     assert.match(again.text, /bmad\.version/);
     assert.doesNotMatch(again.text, /Migration finished with blockers|Migration incomplete|still failing/);
+  });
+
+  check("a merely linked repo (no g33 opt-in) is never gated: the BMAD update lands, nothing is withheld", () => {
+    const m = machine();
+    const target = repo(m, "linkedonly", { project_name: "Linkedonly", project_id: "linkedonly", status: "active" });
+    const first = apply(m, "Linkedonly", target, ["--json"]);
+    assert.equal(first.result.status, 0, first.text);
+    assert.equal(adapterCalls(m).length, 1, "the fixture must be a linked project");
+    fallBehind(target);
+    const again = apply(m, "Linkedonly", target, ["--json"]);
+    assert.equal(again.result.status, 0, again.text);
+    const report = JSON.parse(again.result.stdout);
+    const unfinished = report.migrationReport.results.filter((entry) => entry.status === "blocked" || entry.status === "partial");
+    assert.deepEqual(unfinished, [], "linked-only must not leave bmad.version withheld on the g33 adapter gate");
+    assert.equal(manifestOf(target).bmad?.companion?.adapter, undefined, "no adapter may be written for a repo that did not opt in");
   });
 
   check("a re-apply registers a project the registry lost, even with a rule that only warns", () => {

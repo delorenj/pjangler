@@ -4,7 +4,8 @@
 g33 companion through its owner's callable adapter. `pj add bmad` uses the same
 recipe. Repeat runs observe and plan again; a converged owner plan applies
 nothing. `--force` retains its existing recipe meaning and does not force a
-companion overwrite. Fresh `pj init` reconciles automatic eligibility after
+companion overwrite. g33 is opt-in only: fresh `pj init` enrolls a project
+only when its `.project.json` sets `bmad.companion.enabled: true`, after
 provider linking and before the final Registry mutation. Only read-only audits
 follow that finalizer. Optional failures retain partial-write evidence and do
 not fail required fresh initialization. An owner already attempted through an
@@ -51,12 +52,17 @@ required BMAD installs remain available even when the optional owner is
 unavailable. PJangler does not copy module content or fabricate skills from a
 reference-only pack.
 
-The default is enabled only when the target `.project.json` has a valid
-`project_id` and a linked Plane binding with workspace `33god` and a board ID.
-Path names and execution mode do not enroll projects. Other projects default
-off. Set `bmad.companion.enabled` to `true` to opt in, or `false` to opt out;
-`false` wins over automatic eligibility and host adapter selection. Opt-out
-preserves any previously installed content.
+g33 is **opt-in only** (2026-11-28). It is enabled when `.project.json` sets
+`bmad.companion.enabled: true`, or when `bmad.companion.adapter` (module and/or
+exportName) was already written by an earlier enrollment. A linked 33god board,
+a path name, execution mode or a `PJ_G33_ADAPTER_*` env adapter never enables it
+on its own; such projects report "g33 is opt-in: set bmad.companion.enabled:
+true in .project.json to enroll" and their BMAD updates are not gated on g33.
+Set `false` to opt out; `false` wins over an adapter and host adapter selection.
+Opt-out preserves any previously installed content. A project that is not
+enabled but still carries retained g33 state (`_bmad/g33`, `g33-mapping.json`,
+a g33 module declaration) keeps its BMAD update withheld by the preservation
+gate until it opts in with an adapter or the retained state is removed.
 
 ```json
 {
@@ -95,18 +101,20 @@ pj migrate bmad.g33-companion --json
 
 ## Enrollment (init and migrate)
 
-An eligible project (above), not opted out, with no adapter configured (manifest
-or `PJ_G33_ADAPTER_*`) and `.agents/skills.json` not selecting a set, is
+An opted-in project (`enabled: true`) with a valid `project_id` and a linked
+Plane binding in workspace `33god`, with no adapter configured (manifest or
+`PJ_G33_ADAPTER_*`) and `.agents/skills.json` not selecting a set, is
 *enrollable*: PJangler activates the `g33-33god-integration` catalog skill through
 Skillex and writes `bmad.companion.adapter` into `.project.json` (other keys and
 `adapter.options` preserved; an existing adapter or `enabled: false` is never
 touched). One read-only rule, `g33Enrollability`, decides this for every caller.
 
-- **`pj init`**: enrollment runs after the board links, before the companion.
+- **`pj init`**: for an opted-in project, enrollment runs after the board links,
+  before the companion. Projects that did not opt in are never enrolled.
   Failures are advisories and never fail or roll back init.
 - **`pj migrate bmad.g33-companion`** (and `migrate --all`): `pj audit` reports an
-  enrollable project as a fixable warn, "g33 enrollable: eligible 33god project
-  has no companion adapter", without writing. Migrate enrolls, then reconciles
+  enrollable (opted-in) project as a fixable warn, "g33 enrollable: eligible
+  33god project has no companion adapter", without writing. Migrate enrolls, then reconciles
   the companion, and reports `applied` only when the owner proves installation
   (else `partial`). A failed enrollment is `blocked` (nothing written) or
   `partial` (some writes), with the `pj skills enable skill ...` hint. A missing
@@ -115,7 +123,8 @@ touched). One read-only rule, `g33Enrollability`, decides this for every caller.
   The audit advertises the fix only when this host's catalog resolves the skill
   and its bridge; otherwise it is a non-fixable warn naming the catalog problem.
   The rule is ordered before `bmad.version`, whose update is withheld until an
-  adapter exists, so one `migrate --all` enrolls and then upgrades BMAD.
+  adapter exists for an opted-in project, so one `migrate --all` enrolls and
+  then upgrades BMAD. A project that did not opt in is not gated at all.
 
 Recipe JSON includes `bmadCompanion`, separate from required BMAD success.
 Missing configuration/source and owner conflicts/errors remain actionable
