@@ -179,7 +179,7 @@ publishes it.
 - **`copier`** (Python) on `PATH` for any scaffolding/apply operation — `uv tool install copier`. Missing copier is handled gracefully (surfaced as an actionable error, not a crash) but blocks the `copier.copy.commonproject` action.
 - **`git`** for repo-root detection and submodule operations.
 - **PostgreSQL** + **`systemctl --user`** for the project registry service.
-- Optional: **`op`** (1Password CLI) for `.env.op` injection.
+- Optional: **`op`** (`op` CLI) for `.env.op` injection.
 
 ## The registry service
 

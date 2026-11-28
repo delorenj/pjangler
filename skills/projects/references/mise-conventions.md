@@ -6,7 +6,7 @@ pipeline-status:
 
 mise is the mandatory, uniform tooling/env layer. Every repo carries the same contract:
 a `mise.toml` and a `.mise/scripts/` directory, AGENTS.md→CLAUDE.md/GEMINI.md linking, and
-1Password-injected env on directory enter.
+DeLoSecrets-injected env on directory enter.
 
 ## The standard `mise.toml`
 
@@ -20,7 +20,7 @@ _.file = [".env"]                                 # load .env (produced by op in
 [hooks]
 enter = [
   "{{config_root}}/.mise/scripts/link-agentfiles.sh",   # refresh AGENTS.md symlinks
-  "op inject -i .env.op > .env",                        # materialize secrets from 1Password
+  "op inject -i .env.op > .env",                        # materialize secrets from DeLoSecrets
 ]
 
 [[watch_files]]
@@ -61,7 +61,7 @@ Runs on `enter` and whenever `AGENTS.md` changes (the `watch_files` trigger). Ed
 
 ## Secrets: `.env.op` → `op inject` → `.env`
 
-- `.env.op` is committed and holds **only 1Password references**, e.g.
+- `.env.op` is committed and holds **only DeLoSecrets references**, e.g.
   `PLANE_33GOD_API_KEY=op://DeLoSecrets/Plane33God/api_key`.
 - On directory enter, mise runs `op inject -i .env.op > .env`, materializing real values into
   `.env` (gitignored). `_.file = [".env"]` then loads them into the environment.

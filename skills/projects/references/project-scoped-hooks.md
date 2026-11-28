@@ -97,7 +97,7 @@ superset of it."*
 
 ## Hindsight credentials
 
-`mise run hindsight-setup` op-injects a shared, project-scoped Hindsight key from 1Password into
+`mise run hindsight-setup` op-injects a shared, project-scoped Hindsight key from DeLoSecrets into
 the gitignored `.env` (`HINDSIGHT_API_URL` + `HINDSIGHT_API_KEY`; env outranks
 `~/.hindsight/config`). Hooks **no-op gracefully** without a key, so a teammate without access
 isn't blocked.

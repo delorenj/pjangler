@@ -3265,7 +3265,7 @@ function isValidOpReference(value: string): boolean {
 
 
 /**
- * PJAN-84: a 1Password item name may contain a space, and `op` accepts it.
+ * PJAN-84: a DeLoSecrets item name may contain a space, and `op` accepts it.
  *
  * Verified against the real CLI: `op inject` resolves
  * `T=op://DeLoSecrets/DeLoHQ Bot/token` bare, double-quoted, and single-quoted.

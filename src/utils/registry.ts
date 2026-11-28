@@ -126,7 +126,7 @@ export const COMMAND_REGISTRY: Record<string, CommandInfo> = {
   },
   WireMiseOpInject: {
     name: "WireMiseOpInject",
-    description: "Wire up op-inject script to mise.toml for 1Password secret resolution",
+    description: "Wire up op-inject script to mise.toml for DeLoSecrets secret resolution",
     group: "mise",
     class: WireMiseOpInject
   }

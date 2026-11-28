@@ -87,7 +87,7 @@ PJangler provides a command-pattern CLI that composes atomic, idempotent "comman
 - **FR-10: Environment Files**
   - AddDotenv: .env.example template
   - Environment-specific templates (.env.local, .env.production)
-  - 1Password integration hints for secret management
+  - DeLoSecrets integration hints for secret management
 
 ### Out of Scope
 

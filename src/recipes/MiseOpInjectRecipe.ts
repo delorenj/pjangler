@@ -24,7 +24,7 @@ export class MiseOpInjectRecipe extends Recipe {
   }
 
   protected printNextSteps(): void {
-    console.log("🎉 Wired up .env.op 1Password resolution via mise!");
+    console.log("🎉 Wired up .env.op DeLoSecrets resolution via mise!");
     console.log("   Next steps:");
     console.log("   1. Create .env.op with your op:// secret references");
     console.log("   2. Re-enter the project to run the managed materialization hook");

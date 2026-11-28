@@ -238,7 +238,7 @@ try {
     assert.equal(migrationResult(migrated, "secrets.env-op").status, "applied");
     const content = readFileSync(join(repo, ".env.op"), "utf8");
     assert.doesNotMatch(content, /op:\/\/Vault\/Item/);
-    assert.match(content, /invalid 1Password reference removed by pjangler/);
+    assert.match(content, /invalid DeLoSecrets reference removed by pjangler/);
     assert.match(content, new RegExp(validLine.replaceAll("/", "\\/")));
     const current = jsonCommand(["audit", repo, "--json"], { home }).json;
     assert.equal(finding(current, "secrets.env-op").status, "pass", JSON.stringify(finding(current, "secrets.env-op")));

@@ -75,7 +75,7 @@ Two commands, two tools. pjangler owns the repo; Flume owns who works in it.
 ## Cross-cutting rules
 
 - `AGENTS.md` is the source of truth; `CLAUDE.md` and `GEMINI.md` are symlinks to it.
-- Secrets live in `.env.op` (1Password references); `mise enter` runs `op inject -i .env.op > .env`. Never commit `.env`.
+- Secrets live in `.env.op` (DeLoSecrets references); `mise enter` runs `op inject -i .env.op > .env`. Never commit `.env`.
 - Client-specific roots such as `.claude/` and `.codex/` are generated local
   projections, not canonical project state. Never add repo unignore rules for
   them; edit `.agents/` and regenerate.

@@ -189,7 +189,7 @@ export class WireMiseAgentHooks extends Command {
       `run = "${cr}/.agents/hooks/sync.py --uninstall"`,
       "",
       '[tasks."hindsight:setup"]',
-      'description = "Provision this dev\'s shared project Hindsight key from 1Password into .env"',
+      'description = "Provision this dev\'s shared project Hindsight key from DeLoSecrets into .env"',
       `run = "${cr}/.mise/scripts/hindsight-setup.sh"`,
       "",
       WireMiseAgentHooks.MARKER + ":end",

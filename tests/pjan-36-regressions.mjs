@@ -59,7 +59,7 @@ const RULES = [
   },
   { id: "mise.versioning", title: "managed mise versioning block", status: "pass", summary: "mise versioning parity verified", details: [], fixable: true },
   { id: "skills.project-manifest", title: "Skillex project skills manifest", status: "warn", summary: "1 advisory raised", details: ["pack is pinned to a prerelease"], fixable: true },
-  { id: "secrets.env-op", title: ".env.op + gitignore secrets contract", status: "skip", summary: "1Password CLI unavailable", details: [], fixable: true },
+  { id: "secrets.env-op", title: ".env.op + gitignore secrets contract", status: "skip", summary: "`op` CLI unavailable", details: [], fixable: true },
 ];
 
 const TITLE_WIDTH = Math.min(TITLE_COLUMN_CAP, RULES.reduce((width, rule) => Math.max(width, rule.title.length), 0));

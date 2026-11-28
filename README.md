@@ -207,7 +207,7 @@ After the mode and age comes the project's PM, when `.project.json`
 it (`flume identity manifest <pm> --json`, run by the background refresher):
 
 - `id v1 5/6` — the identity-manifest version the PM is judged against, and how
-  many of that manifest's required points it holds (v1: 1Password Identity item,
+  many of that manifest's required points it holds (v1: DeLoSecrets Identity item,
   own AAI gateway key, native Plane identity, private inbox, voice, avatar;
   Telegram is optional and not counted). `flume identity manifest <pm>` lists
   which point is missing. A PM that is not `active` gets its status appended

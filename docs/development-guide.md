@@ -10,7 +10,7 @@
 | npm | any recent | **npm-only** (PJAN-2) — there is a `bun.lock` in the tree; ignore it |
 | `mise` | recent | Dev env + tasks; `mise trust` on first entry |
 | `copier` | Python tool | Required at runtime for scaffolding: `uv tool install copier` (or `pip install copier`) |
-| 1Password CLI (`op`) | optional | For `.env.op` → `.env` injection on `mise` enter |
+| `op` CLI | optional | For `.env.op` → `.env` injection on `mise` enter |
 
 ## Setup
 

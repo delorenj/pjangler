@@ -237,7 +237,7 @@ const CONFIG_FILES: readonly ConfigFileSpec[] = [
   { path: "mise.toml", purpose: "Task runner, env, and enter/leave hooks", subsystem: "mise" },
   { path: ".mise/tasks", purpose: "File-based mise tasks", subsystem: "mise" },
   { path: ".mise/scripts", purpose: "Repo tooling on PATH", subsystem: "mise" },
-  { path: ".env.op", purpose: "1Password secret references (materialized to .env)", subsystem: "mise-op-inject" },
+  { path: ".env.op", purpose: "DeLoSecrets secret references (materialized to .env)", subsystem: "mise-op-inject" },
   { path: ".env.example", purpose: "Documented environment contract", subsystem: "mise-op-inject" },
   { path: ".agents/skills.json", purpose: "Skillex skill/pack manifest", subsystem: "agent-hooks" },
   { path: ".agents/hooks", purpose: "Project-scoped agent hooks SSOT", subsystem: "agent-hooks" },

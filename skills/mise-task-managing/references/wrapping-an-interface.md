@@ -436,11 +436,11 @@ Mise skips execution if outputs are newer than sources.
 
 ```bash
 #!/usr/bin/env bash
-#MISE description="Deploy with 1Password secrets"
+#MISE description="Deploy with DeLoSecrets secrets"
 
 set -euo pipefail
 
-# Inject secrets from 1Password
+# Inject secrets from DeLoSecrets
 export AWS_ACCESS_KEY_ID=$(op read "op://vault/aws/access-key")
 export AWS_SECRET_ACCESS_KEY=$(op read "op://vault/aws/secret-key")
 
