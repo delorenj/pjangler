@@ -1,4 +1,10 @@
-# PJAN-17 — provider removal and fail-closed regression evidence
+# PJAN-17 — supported-project bootstrap/guidance (belsky-doctrine)
+
+## Recovery candidate boundary (2026-11-29)
+
+The immediately neighboring level is supported-project bootstrap/guidance, not a new workflow or provider abstraction. Recover only skipped-binding preservation, canonical Flume input refusal, provider-scoped current PM/review guidance, and the supported Plane adapter mirror. Global owner publication authority was verified independently for pjangler, Flume and Hermes. This phase publishes `PJAN-17-recovery` task branches for independent review; no main landing, Plane mutation, live rollout, configuration or credential changes.
+
+Baselines: pjangler `ed80fff3953c0fa81dc1788a697f030be8fc22f7`; Flume `c3851872c687c63b022717e910b29c3adb9163d2`; Hermes `228edf107bac8a2f5c6969828f88cda306e98260`. Existing recovery branches and unrelated dirty main files remain untouched. The sections below are historical evidence, not current full-gate claims.
 
 ## Change boundary
 

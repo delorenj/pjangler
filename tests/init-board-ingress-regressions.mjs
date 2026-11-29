@@ -173,6 +173,36 @@ try {
     }
   });
 
+  check("adoption preserves no-provider/skipped intent without an implicit board request", () => {
+    for (const [label, binding] of [["none", { type: "none", state: "skipped" }],
+      ["plane-skipped", { type: "plane", state: "skipped", board_id: "", workspace: "33god", identifier: "SKIP" }],
+      ["trello-skipped", { type: "trello", state: "skipped", board_id: "", workspace: "", identifier: "SKIP" }],
+      ["absent", undefined]]) {
+      const name = `Preserved ${label}`;
+      const slug = name.toLowerCase().replaceAll(" ", "-");
+      const dir = target(name), registry = registryFor(slug), manifestPath = join(dir, ".project.json");
+      writeFileSync(manifestPath, JSON.stringify({ project_id: slug, project_name: name,
+        ...(binding ? { ticket_provider: binding } : {}) }));
+      const beforeManifest = readFileSync(manifestPath, "utf8"), beforeRegistry = readFileSync(registry, "utf8");
+      const marker = join(workspace, `${slug}-called`);
+      const env = { PJ_TICKET_PROVIDER_ADAPTERS: adapters, PLANE_API_KEY: SECRET, PJAN17_ADAPTER_MARKER: marker };
+      const args = ["init", name, "--target-dir", dir, "--registry", registry, "-y", "--no-tui", "--json"];
+      const preview = cli(args, env);
+      assert.equal(preview.status, 0, preview.stdout + preview.stderr);
+      assert.equal(readFileSync(manifestPath, "utf8"), beforeManifest);
+      assert.equal(readFileSync(registry, "utf8"), beforeRegistry);
+      assert.equal(existsSync(marker), false);
+      const planned = JSON.parse(preview.stdout);
+      assert.deepEqual(planned.project.ticket_provider, binding ?? { type: "none", state: "skipped" });
+      assert.equal(planned.board.intended, false);
+      const applied = cli([...args, "--apply"], env);
+      assert.equal(applied.status, 0, applied.stdout + applied.stderr);
+      assert.deepEqual(record(registry, slug).ticket_provider, binding ?? { type: "none", state: "skipped" });
+      assert.deepEqual(JSON.parse(readFileSync(manifestPath, "utf8")).ticket_provider, binding ?? { type: "none", state: "skipped" });
+      assert.equal(existsSync(marker), false);
+    }
+  });
+
   check("an unbound existing manifest may select a supported provider explicitly", () => {
     const registry = registryFor("unbound-explicit");
     const dir = target("Unbound Explicit");

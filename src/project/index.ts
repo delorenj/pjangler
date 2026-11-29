@@ -1392,6 +1392,11 @@ export function planProjectInit(input: ProjectInitInput): ProjectInitPlan {
     throw new Error(`Existing ${existingType} board ${existingBoardId} cannot be inherited by ${requestedProvider}; resolve its binding before init`);
   }
   const providerType = requestedProvider ?? existingType ?? "plane";
+  // Adoption is not consent to revive an intentionally unbound/skipped board.
+  // Only an explicit supported selection (or board link) changes that intent.
+  const preserveSkippedBinding = Boolean(existing && !requestedProvider && !existingBoardId
+    && !input.boardId && !input.planeProjectId
+    && (!existingType || existingProvider?.state === "skipped"));
   const identifier = (input.projectIdentifier ?? existingProvider?.identifier ?? proposeProjectIdentifier(input.name)).toUpperCase();
   // A board provisioned by an earlier run lives in the registry, not in the CLI
   // flags — inherit it so re-running init re-links instead of minting a second
@@ -1497,7 +1502,7 @@ export function planProjectInit(input: ProjectInitInput): ProjectInitPlan {
         ...(projectType !== "base" || recordedType !== undefined ? { project_type: projectType } : {}),
       },
     },
-    ticket_provider: { ...existing?.ticket_provider, ...buildTicketProviderBlock({
+    ticket_provider: preserveSkippedBinding ? { ...existingProvider! } : { ...existing?.ticket_provider, ...buildTicketProviderBlock({
       type: providerType,
       identifier,
       boardId: resolvedBoardId,
@@ -1554,7 +1559,7 @@ export function planProjectInit(input: ProjectInitInput): ProjectInitPlan {
   // units left with the workforce.
   const provisionTicketBoard = input.provisionTicketBoard ?? true;
   const skipPlane = input.skipPlane ?? false;
-  const boardEnabled = provisionTicketBoard && !skipPlane;
+  const boardEnabled = provisionTicketBoard && !skipPlane && !preserveSkippedBinding;
   const actions: ProjectInitAction[] = [
     { kind: "registry.upsert", registryPath, slug, project },
   ];
@@ -1593,7 +1598,9 @@ export function planProjectInit(input: ProjectInitInput): ProjectInitPlan {
       description: project.description || `Ticket board for ${project.slug}`,
       boardId: project.ticket_provider.board_id ?? "",
       state: project.ticket_provider.board_id ? "linked" : "planned",
-      reason: skipPlane
+      reason: preserveSkippedBinding
+        ? "existing no-provider/skipped binding preserved; select --ticket-provider explicitly to provision"
+        : skipPlane
         ? "ticket-provider action disabled by skipPlane=true (--skip-board)"
         : project.ticket_provider.board_id
           ? "board already linked; no provider call"

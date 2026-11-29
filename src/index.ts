@@ -936,7 +936,7 @@ async function runProjectInit(name: string | undefined, options: ProjectInitCliO
       // `--skip-board` run loses the very reason it has no board. That
       // filtering is what made the original defect invisible.
       const board = boardDelivery({ ...result.plan, actions: plan.actions });
-      const skipRequested = Boolean(options.skipBoard);
+      const skipRequested = Boolean(options.skipBoard || (!board.intended && board.state === "skipped"));
       const boardDelivered = board.confirmed || skipRequested;
       // Did the transaction get as far as the ticket-provider adapter? Only then
       // is "the board was not confirmed" a statement about the provider.
