@@ -1,0 +1,7 @@
+pjan-84 orphan adoption
+  ok   an orphan with a manifest plans as sync, not create
+  ok   a copier render with no manifest also plans as sync
+  ok   a genuinely empty target still plans as create
+  ok   adopting an orphan converges, and a second run is a no-op
+  ok   adoption preserves what the operator already had
+pjan-84 orphan adoption regressions passed

@@ -1,0 +1,23 @@
+npm notice run @delorenj/pjangler@1.5.73 build
+npm notice run esbuild src/index.ts src/mcp-server.ts src/prompt.ts src/prompt-refresh.ts src/project-registry-service.ts src/notebook/journal-service-main.ts --bundle --packages=external --platform=node --format=esm --sourcemap --outbase=src --outdir=dist && cp pj.usage.kdl dist/pj.usage.kdl && esbuild src/crank/tui.tsx --bundle --packages=external --platform=node --format=esm --sourcemap --outbase=src --outdir=dist && node scripts/export-project-notebook-skill.mjs
+
+  dist/index.js                                1.2mb ⚠️
+  dist/mcp-server.js                         869.5kb
+  dist/notebook/journal-service-main.js      290.5kb
+  dist/prompt-refresh.js                      72.8kb
+  dist/project-registry-service.js            46.5kb
+  dist/prompt.js                              33.6kb
+  dist/index.js.map                            2.6mb
+  dist/mcp-server.js.map                       1.9mb
+  dist/notebook/journal-service-main.js.map  774.0kb
+  dist/prompt-refresh.js.map                 506.3kb
+  dist/prompt.js.map                         105.2kb
+  dist/project-registry-service.js.map        93.3kb
+
+⚡ Done in 53ms
+
+  dist/crank/tui.js      16.0kb
+  dist/crank/tui.js.map  52.4kb
+
+⚡ Done in 3ms
+project-notebook skill: verified tracked packed export

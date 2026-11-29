@@ -1,0 +1,655 @@
+{
+  "ticket": "PJAN-105",
+  "timestamp_utc": "2026-11-29T13:11:51.606296+00:00",
+  "source_publication": {
+    "ticket": "PJAN-105",
+    "independent_review": {
+      "source": "parent-relayed independent source review PASS",
+      "tree": "01a906ddc94dd90b92a5902b6631d703e276dc00",
+      "patch_sha256": "0ce2fcca37481d04464036e22a919d08d5a90988983560a4da2a3b70916301da"
+    },
+    "commands": [
+      {
+        "command": [
+          "git",
+          "rev-parse",
+          "HEAD"
+        ],
+        "returncode": 0,
+        "stdout": "9ca911b6a71136f435e09f37ead6f67a60703369\n",
+        "stderr": ""
+      },
+      {
+        "command": [
+          "git",
+          "write-tree"
+        ],
+        "returncode": 0,
+        "stdout": "01a906ddc94dd90b92a5902b6631d703e276dc00\n",
+        "stderr": ""
+      },
+      {
+        "command": [
+          "git",
+          "restore",
+          "--staged",
+          "--source",
+          "9ca911b6a71136f435e09f37ead6f67a60703369",
+          "--",
+          "agents/hermes/pm/.scripts/75-scrum-master.sh",
+          "agents/hermes/pm/.scripts/90-chain-scrum-master.sh",
+          "agents/hermes/pm/.scripts/scrum-master/bin/emit-event.py",
+          "agents/hermes/pm/.scripts/scrum-master/bin/issue-autonomous-review.sh",
+          "agents/hermes/pm/.scripts/scrum-master/bin/issue-close-gate.sh",
+          "agents/hermes/pm/.scripts/scrum-master/continuous-ticket-sentinel.prompt.md",
+          "agents/hermes/pm/.scripts/scrum-master/continuous-ticket-sentinel.sh",
+          "agents/hermes/pm/.scripts/scrum-master/docs/autonomous-delegated-review.md",
+          "agents/hermes/pm/.scripts/scrum-master/docs/bloodbank-events.md",
+          "agents/hermes/pm/.scripts/scrum-master/docs/continuous-ticket-orchestration.md"
+        ],
+        "returncode": 0,
+        "stdout": "",
+        "stderr": ""
+      },
+      {
+        "command": [
+          "git",
+          "add",
+          "--",
+          "agents/hermes/pm/.scripts/75-scrum-master.sh",
+          "agents/hermes/pm/.scripts/90-chain-scrum-master.sh",
+          "agents/hermes/pm/.scripts/scrum-master/bin/emit-event.py",
+          "agents/hermes/pm/.scripts/scrum-master/bin/issue-autonomous-review.sh",
+          "agents/hermes/pm/.scripts/scrum-master/bin/issue-close-gate.sh",
+          "agents/hermes/pm/.scripts/scrum-master/continuous-ticket-sentinel.prompt.md",
+          "agents/hermes/pm/.scripts/scrum-master/continuous-ticket-sentinel.sh",
+          "agents/hermes/pm/.scripts/scrum-master/docs/autonomous-delegated-review.md",
+          "agents/hermes/pm/.scripts/scrum-master/docs/bloodbank-events.md",
+          "agents/hermes/pm/.scripts/scrum-master/docs/continuous-ticket-orchestration.md"
+        ],
+        "returncode": 0,
+        "stdout": "",
+        "stderr": ""
+      },
+      {
+        "command": [
+          "git",
+          "write-tree"
+        ],
+        "returncode": 0,
+        "stdout": "01a906ddc94dd90b92a5902b6631d703e276dc00\n",
+        "stderr": ""
+      },
+      {
+        "command": [
+          "git",
+          "diff",
+          "--cached",
+          "--check"
+        ],
+        "returncode": 0,
+        "stdout": "",
+        "stderr": ""
+      },
+      {
+        "command": [
+          "git",
+          "commit",
+          "--only",
+          "-m",
+          "chore(PJAN-105): retire legacy PM scripts in registered cache snapshot",
+          "--",
+          "agents/hermes/pm/.scripts/75-scrum-master.sh",
+          "agents/hermes/pm/.scripts/90-chain-scrum-master.sh",
+          "agents/hermes/pm/.scripts/scrum-master/bin/emit-event.py",
+          "agents/hermes/pm/.scripts/scrum-master/bin/issue-autonomous-review.sh",
+          "agents/hermes/pm/.scripts/scrum-master/bin/issue-close-gate.sh",
+          "agents/hermes/pm/.scripts/scrum-master/continuous-ticket-sentinel.prompt.md",
+          "agents/hermes/pm/.scripts/scrum-master/continuous-ticket-sentinel.sh",
+          "agents/hermes/pm/.scripts/scrum-master/docs/autonomous-delegated-review.md",
+          "agents/hermes/pm/.scripts/scrum-master/docs/bloodbank-events.md",
+          "agents/hermes/pm/.scripts/scrum-master/docs/continuous-ticket-orchestration.md"
+        ],
+        "returncode": 0,
+        "stdout": "[PJAN-105-cache-retirement cb9c08e] chore(PJAN-105): retire legacy PM scripts in registered cache snapshot\n 10 files changed, 1000 deletions(-)\n delete mode 100755 agents/hermes/pm/.scripts/75-scrum-master.sh\n delete mode 100755 agents/hermes/pm/.scripts/90-chain-scrum-master.sh\n delete mode 100644 agents/hermes/pm/.scripts/scrum-master/bin/emit-event.py\n delete mode 100644 agents/hermes/pm/.scripts/scrum-master/bin/issue-autonomous-review.sh\n delete mode 100644 agents/hermes/pm/.scripts/scrum-master/bin/issue-close-gate.sh\n delete mode 100644 agents/hermes/pm/.scripts/scrum-master/continuous-ticket-sentinel.prompt.md\n delete mode 100755 agents/hermes/pm/.scripts/scrum-master/continuous-ticket-sentinel.sh\n delete mode 100644 agents/hermes/pm/.scripts/scrum-master/docs/autonomous-delegated-review.md\n delete mode 100644 agents/hermes/pm/.scripts/scrum-master/docs/bloodbank-events.md\n delete mode 100644 agents/hermes/pm/.scripts/scrum-master/docs/continuous-ticket-orchestration.md\n",
+        "stderr": "\u001b[38;2;56;56;56m\u256d\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u256e\u001b[m\n\u001b[38;2;56;56;56m\u2502\u001b[m \ud83e\udd4a lefthook  v2.2.1   hook:  \u001b[1mpre-commit\u001b[m \u001b[38;2;56;56;56m\u2502\u001b[m\n\u001b[38;2;56;56;56m\u2570\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u256f\u001b[m\n\u2502  core.hooksPath is set globally to '/home/delorenj/.agents/git/hooks'\n\u2502  Custom hooks paths are not supported by default.                    \n\u2502                                                                      \n\u2502  Reset core.hooksPath automatically:                                 \n\u2502    lefthook install --reset-hooks-path                               \n\u2502                                                                      \n\u2502  Remove it manually:                                                 \n\u2502     git config --unset-all --global core.hooksPath                   \n\u2502                                                                      \n\u2502  Force installation into current hooks path:                         \n\u2502    lefthook install --force                                          \n\u2502                                                                      \n\u2502    Target:                                                           \n\u2502    /home/delorenj/.agents/git/hooks                                  \n\u2502  Skipping hook sync: \n\u2502  ruff-format (skip) no files for inspection\n\u2502  ruff-check (skip) no files for inspection\n\u001b[38;2;56;56;56m  \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u001b[m\nsummary: (done in 0.00 seconds)\n\u001b[1;33m\u26a0 git-guard: cache-publication-clone/PJAN-105-cache-retirement has NO upstream \u2014 nothing is tracking these commits\u001b[0m\n  Fix: git push -u origin PJAN-105-cache-retirement\n"
+      },
+      {
+        "command": [
+          "git",
+          "rev-parse",
+          "HEAD"
+        ],
+        "returncode": 0,
+        "stdout": "cb9c08e8e478f1455f504a05a623f4d8d8964caf\n",
+        "stderr": ""
+      },
+      {
+        "command": [
+          "git",
+          "rev-parse",
+          "HEAD^{tree}"
+        ],
+        "returncode": 0,
+        "stdout": "01a906ddc94dd90b92a5902b6631d703e276dc00\n",
+        "stderr": ""
+      },
+      {
+        "command": [
+          "git",
+          "rev-parse",
+          "HEAD^"
+        ],
+        "returncode": 0,
+        "stdout": "9ca911b6a71136f435e09f37ead6f67a60703369\n",
+        "stderr": ""
+      },
+      {
+        "command": [
+          "git",
+          "status",
+          "--porcelain"
+        ],
+        "returncode": 0,
+        "stdout": "",
+        "stderr": ""
+      },
+      {
+        "command": [
+          "git",
+          "push",
+          "--set-upstream",
+          "origin",
+          "HEAD:refs/heads/PJAN-105-cache-retirement"
+        ],
+        "returncode": 0,
+        "stdout": "\u001b[38;2;56;56;56m\u256d\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u256e\u001b[m\n\u001b[38;2;56;56;56m\u2502\u001b[m \ud83e\udd4a lefthook  v2.2.1   hook:  \u001b[1mpre-push\u001b[m \u001b[38;2;56;56;56m\u2502\u001b[m\n\u001b[38;2;56;56;56m\u2570\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u256f\u001b[m\n\u2502  core.hooksPath is set globally to '/home/delorenj/.agents/git/hooks'\n\u2502  Custom hooks paths are not supported by default.                    \n\u2502                                                                      \n\u2502  Reset core.hooksPath automatically:                                 \n\u2502    lefthook install --reset-hooks-path                               \n\u2502                                                                      \n\u2502  Remove it manually:                                                 \n\u2502     git config --unset-all --global core.hooksPath                   \n\u2502                                                                      \n\u2502  Force installation into current hooks path:                         \n\u2502    lefthook install --force                                          \n\u2502                                                                      \n\u2502    Target:                                                           \n\u2502    /home/delorenj/.agents/git/hooks                                  \n\u2502  Skipping hook sync: \n\u2502  node-check (skip) no matching push files\n\u2502  lint (skip) no matching push files\n\u2502  typecheck (skip) no matching push files\n\u2502  test (skip) no matching push files\n\u001b[38;2;56;56;56m  \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u001b[m\nsummary: (done in 0.94 seconds)\nbranch 'PJAN-105-cache-retirement' set up to track 'origin/PJAN-105-cache-retirement'.\n",
+        "stderr": "git-travel: refs/heads/PJAN-105-cache-retirement: 1 unpublished commit(s)\nremote: \nremote: Create a pull request for 'PJAN-105-cache-retirement' on GitHub by visiting:        \nremote:      https://github.com/delorenj/skillex/pull/new/PJAN-105-cache-retirement        \nremote: \nTo github.com:delorenj/skillex.git\n * [new branch]      HEAD -> PJAN-105-cache-retirement\n"
+      },
+      {
+        "command": [
+          "git",
+          "ls-remote",
+          "origin",
+          "refs/heads/PJAN-105-cache-retirement"
+        ],
+        "returncode": 0,
+        "stdout": "cb9c08e8e478f1455f504a05a623f4d8d8964caf\trefs/heads/PJAN-105-cache-retirement\n",
+        "stderr": ""
+      }
+    ],
+    "commit": "cb9c08e8e478f1455f504a05a623f4d8d8964caf",
+    "commit_url": "https://github.com/delorenj/skillex/commit/cb9c08e8e478f1455f504a05a623f4d8d8964caf",
+    "push_returncode": 0,
+    "remote_verified": true,
+    "completed_utc": "2026-11-29T13:09:28.760377+00:00"
+  },
+  "original_application": {
+    "ticket": "PJAN-105",
+    "timestamp_utc": "2026-11-29T13:10:32.838427+00:00",
+    "commit": "cb9c08e8e478f1455f504a05a623f4d8d8964caf",
+    "original": "/home/delorenj/.cache/skillex-adr0002",
+    "parent": "9ca911b6a71136f435e09f37ead6f67a60703369",
+    "detached_retained": true,
+    "clean_before_after": true,
+    "index_nonlegacy_identical": true,
+    "nonlegacy_metadata_identical": true,
+    "nonlegacy_tracked_entries": 1752,
+    "runtime_before": false,
+    "runtime_after": false,
+    "legacy_fs_index_absent": true,
+    "registration_preserved": true,
+    "active_refs_before": [],
+    "main": {
+      "tip": "eb73f5d183b516bbf6d5e70a7707dbdc8d11561b",
+      "legacy_absent": true,
+      "prior_cleanup_ancestor": true,
+      "historical_snapshot_not_merged": true
+    },
+    "commands": [
+      {
+        "root": "/home/delorenj/.cache/skillex-adr0002",
+        "args": [
+          "rev-parse",
+          "HEAD"
+        ],
+        "rc": 0,
+        "stdout": "9ca911b6a71136f435e09f37ead6f67a60703369\n",
+        "stderr": ""
+      },
+      {
+        "root": "/home/delorenj/.cache/skillex-adr0002",
+        "args": [
+          "symbolic-ref",
+          "-q",
+          "HEAD"
+        ],
+        "rc": 1,
+        "stdout": "",
+        "stderr": ""
+      },
+      {
+        "root": "/home/delorenj/.cache/skillex-adr0002",
+        "args": [
+          "ls-files",
+          "--stage"
+        ],
+        "rc": 0,
+        "stdout": "[Repeated complete metadata/index snapshot omitted here; immutable content digest retained. Raw result is in profile scratch cache-original-application.json.]",
+        "stderr": "",
+        "stdout_sha256": "295c7ad00926ba52be0d7d5460bf606b35bf318cef6192e0745b7c84afdd6478",
+        "stdout_bytes": 166379
+      },
+      {
+        "root": "/home/delorenj/.cache/skillex-adr0002",
+        "args": [
+          "status",
+          "--porcelain=v1",
+          "--untracked-files=all"
+        ],
+        "rc": 0,
+        "stdout": "",
+        "stderr": ""
+      },
+      {
+        "root": "/home/delorenj/.cache/skillex-adr0002",
+        "args": [
+          "rev-parse",
+          "--absolute-git-dir"
+        ],
+        "rc": 0,
+        "stdout": "/home/delorenj/code/skillex/.git/worktrees/skillex-adr0002\n",
+        "stderr": ""
+      },
+      {
+        "root": "/home/delorenj/.cache/skillex-adr0002",
+        "args": [
+          "ls-files",
+          "--",
+          "agents/hermes/pm/.scripts/scrum-master",
+          "agents/hermes/pm/.scripts/75-scrum-master.sh",
+          "agents/hermes/pm/.scripts/90-chain-scrum-master.sh"
+        ],
+        "rc": 0,
+        "stdout": "agents/hermes/pm/.scripts/75-scrum-master.sh\nagents/hermes/pm/.scripts/90-chain-scrum-master.sh\nagents/hermes/pm/.scripts/scrum-master/bin/emit-event.py\nagents/hermes/pm/.scripts/scrum-master/bin/issue-autonomous-review.sh\nagents/hermes/pm/.scripts/scrum-master/bin/issue-close-gate.sh\nagents/hermes/pm/.scripts/scrum-master/continuous-ticket-sentinel.prompt.md\nagents/hermes/pm/.scripts/scrum-master/continuous-ticket-sentinel.sh\nagents/hermes/pm/.scripts/scrum-master/docs/autonomous-delegated-review.md\nagents/hermes/pm/.scripts/scrum-master/docs/bloodbank-events.md\nagents/hermes/pm/.scripts/scrum-master/docs/continuous-ticket-orchestration.md\n",
+        "stderr": ""
+      },
+      {
+        "root": "/home/delorenj/code/skillex",
+        "args": [
+          "fetch",
+          "origin",
+          "refs/heads/PJAN-105-cache-retirement:refs/remotes/origin/PJAN-105-cache-retirement"
+        ],
+        "rc": 0,
+        "stdout": "",
+        "stderr": "From github.com:delorenj/skillex\n * [new branch]      PJAN-105-cache-retirement -> origin/PJAN-105-cache-retirement\n"
+      },
+      {
+        "root": "/home/delorenj/code/skillex",
+        "args": [
+          "rev-parse",
+          "origin/PJAN-105-cache-retirement"
+        ],
+        "rc": 0,
+        "stdout": "cb9c08e8e478f1455f504a05a623f4d8d8964caf\n",
+        "stderr": ""
+      },
+      {
+        "root": "/home/delorenj/code/skillex",
+        "args": [
+          "rev-parse",
+          "cb9c08e8e478f1455f504a05a623f4d8d8964caf^"
+        ],
+        "rc": 0,
+        "stdout": "9ca911b6a71136f435e09f37ead6f67a60703369\n",
+        "stderr": ""
+      },
+      {
+        "root": "/home/delorenj/code/skillex",
+        "args": [
+          "rev-parse",
+          "cb9c08e8e478f1455f504a05a623f4d8d8964caf^{tree}"
+        ],
+        "rc": 0,
+        "stdout": "01a906ddc94dd90b92a5902b6631d703e276dc00\n",
+        "stderr": ""
+      },
+      {
+        "root": "/home/delorenj/.cache/skillex-adr0002",
+        "args": [
+          "merge",
+          "--ff-only",
+          "cb9c08e8e478f1455f504a05a623f4d8d8964caf"
+        ],
+        "rc": 0,
+        "stdout": "Updating 9ca911b..cb9c08e\nFast-forward\n agents/hermes/pm/.scripts/75-scrum-master.sh       | 116 ------------\n agents/hermes/pm/.scripts/90-chain-scrum-master.sh |  42 -----\n .../pm/.scripts/scrum-master/bin/emit-event.py     | 106 -----------\n .../scrum-master/bin/issue-autonomous-review.sh    | 115 ------------\n .../.scripts/scrum-master/bin/issue-close-gate.sh  |  48 -----\n .../continuous-ticket-sentinel.prompt.md           |  93 ----------\n .../scrum-master/continuous-ticket-sentinel.sh     | 201 ---------------------\n .../docs/autonomous-delegated-review.md            | 162 -----------------\n .../.scripts/scrum-master/docs/bloodbank-events.md |  42 -----\n .../docs/continuous-ticket-orchestration.md        |  75 --------\n 10 files changed, 1000 deletions(-)\n delete mode 100755 agents/hermes/pm/.scripts/75-scrum-master.sh\n delete mode 100755 agents/hermes/pm/.scripts/90-chain-scrum-master.sh\n delete mode 100644 agents/hermes/pm/.scripts/scrum-master/bin/emit-event.py\n delete mode 100644 agents/hermes/pm/.scripts/scrum-master/bin/issue-autonomous-review.sh\n delete mode 100644 agents/hermes/pm/.scripts/scrum-master/bin/issue-close-gate.sh\n delete mode 100644 agents/hermes/pm/.scripts/scrum-master/continuous-ticket-sentinel.prompt.md\n delete mode 100755 agents/hermes/pm/.scripts/scrum-master/continuous-ticket-sentinel.sh\n delete mode 100644 agents/hermes/pm/.scripts/scrum-master/docs/autonomous-delegated-review.md\n delete mode 100644 agents/hermes/pm/.scripts/scrum-master/docs/bloodbank-events.md\n delete mode 100644 agents/hermes/pm/.scripts/scrum-master/docs/continuous-ticket-orchestration.md\n",
+        "stderr": ""
+      },
+      {
+        "root": "/home/delorenj/.cache/skillex-adr0002",
+        "args": [
+          "rev-parse",
+          "HEAD"
+        ],
+        "rc": 0,
+        "stdout": "cb9c08e8e478f1455f504a05a623f4d8d8964caf\n",
+        "stderr": ""
+      },
+      {
+        "root": "/home/delorenj/.cache/skillex-adr0002",
+        "args": [
+          "symbolic-ref",
+          "-q",
+          "HEAD"
+        ],
+        "rc": 1,
+        "stdout": "",
+        "stderr": ""
+      },
+      {
+        "root": "/home/delorenj/.cache/skillex-adr0002",
+        "args": [
+          "ls-files",
+          "--stage"
+        ],
+        "rc": 0,
+        "stdout": "[Repeated complete metadata/index snapshot omitted here; immutable content digest retained. Raw result is in profile scratch cache-original-application.json.]",
+        "stderr": "",
+        "stdout_sha256": "6066f122133c0401e3063912c2e21d1749d2498328c9d8928b2a1653c553ec45",
+        "stdout_bytes": 165230
+      },
+      {
+        "root": "/home/delorenj/.cache/skillex-adr0002",
+        "args": [
+          "status",
+          "--porcelain=v1",
+          "--untracked-files=all"
+        ],
+        "rc": 0,
+        "stdout": "",
+        "stderr": ""
+      },
+      {
+        "root": "/home/delorenj/.cache/skillex-adr0002",
+        "args": [
+          "ls-files",
+          "--",
+          "agents/hermes/pm/.scripts/scrum-master",
+          "agents/hermes/pm/.scripts/75-scrum-master.sh",
+          "agents/hermes/pm/.scripts/90-chain-scrum-master.sh"
+        ],
+        "rc": 0,
+        "stdout": "",
+        "stderr": ""
+      },
+      {
+        "root": "/home/delorenj/code/skillex",
+        "args": [
+          "ls-remote",
+          "origin",
+          "refs/heads/main"
+        ],
+        "rc": 0,
+        "stdout": "eb73f5d183b516bbf6d5e70a7707dbdc8d11561b\trefs/heads/main\n",
+        "stderr": ""
+      },
+      {
+        "root": "/home/delorenj/code/skillex",
+        "args": [
+          "cat-file",
+          "-e",
+          "eb73f5d183b516bbf6d5e70a7707dbdc8d11561b"
+        ],
+        "rc": 0,
+        "stdout": "",
+        "stderr": ""
+      },
+      {
+        "root": "/home/delorenj/code/skillex",
+        "args": [
+          "ls-tree",
+          "-r",
+          "--name-only",
+          "eb73f5d183b516bbf6d5e70a7707dbdc8d11561b",
+          "--",
+          "agents/hermes/pm/.scripts/scrum-master",
+          "agents/hermes/pm/.scripts/75-scrum-master.sh",
+          "agents/hermes/pm/.scripts/90-chain-scrum-master.sh"
+        ],
+        "rc": 0,
+        "stdout": "",
+        "stderr": ""
+      },
+      {
+        "root": "/home/delorenj/code/skillex",
+        "args": [
+          "merge-base",
+          "--is-ancestor",
+          "3dd14bd17620cb5911846cc7a401432ed72fe3d7",
+          "eb73f5d183b516bbf6d5e70a7707dbdc8d11561b"
+        ],
+        "rc": 0,
+        "stdout": "",
+        "stderr": ""
+      }
+    ]
+  },
+  "post_cleanup_inventory": {
+    "registrations": 22,
+    "all_legacy_absent": true,
+    "entries": [
+      {
+        "repo": "/home/delorenj/code/TonnyBox",
+        "path": "/home/delorenj/code/TonnyBox",
+        "head": "7efa584a70786ea4c471796f77cd8bde4ef35f62",
+        "filesystem_legacy": [],
+        "index_legacy": []
+      },
+      {
+        "repo": "/home/delorenj/code/sidepiece",
+        "path": "/home/delorenj/code/sidepiece",
+        "head": "27fbcdf290595ca8fb009aa84ffb804f3efd33da",
+        "filesystem_legacy": [],
+        "index_legacy": []
+      },
+      {
+        "repo": "/home/delorenj/code/KeepyMoney",
+        "path": "/home/delorenj/code/KeepyMoney",
+        "head": "9764392424c969010dd69d8cf91c8ba1aae148e7",
+        "filesystem_legacy": [],
+        "index_legacy": []
+      },
+      {
+        "repo": "/home/delorenj/code/KeepyMoney",
+        "path": "/home/delorenj/code/KeepyMoney/.claude/worktrees/finance-contract",
+        "head": "dd81efc2050262dc3e3222f908eb59871b403eed",
+        "filesystem_legacy": [],
+        "index_legacy": []
+      },
+      {
+        "repo": "/home/delorenj/code/skillex",
+        "path": "/home/delorenj/code/skillex",
+        "head": "eb73f5d183b516bbf6d5e70a7707dbdc8d11561b",
+        "filesystem_legacy": [],
+        "index_legacy": []
+      },
+      {
+        "repo": "/home/delorenj/code/skillex",
+        "path": "/home/delorenj/.cache/skillex-adr0002",
+        "head": "cb9c08e8e478f1455f504a05a623f4d8d8964caf",
+        "filesystem_legacy": [],
+        "index_legacy": []
+      },
+      {
+        "repo": "/home/delorenj/code/skillex",
+        "path": "/home/delorenj/code/skillex/.worktrees/33GOD-35-mcp-standalone",
+        "head": "69d917d79750b17342f2033dbefb1ca34046cd28",
+        "filesystem_legacy": [],
+        "index_legacy": []
+      },
+      {
+        "repo": "/home/delorenj/code/skillex",
+        "path": "/home/delorenj/code/skillex/.worktrees/px-19-idea-evidence",
+        "head": "9788083bd735c48275596082b5e0da379015420a",
+        "filesystem_legacy": [],
+        "index_legacy": []
+      },
+      {
+        "repo": "/home/delorenj/code/skillex",
+        "path": "/home/delorenj/code/skillex/.worktrees/px-19-integration",
+        "head": "95cc9ab5fee39bfa95526bacb898ee612172c99d",
+        "filesystem_legacy": [],
+        "index_legacy": []
+      },
+      {
+        "repo": "/home/delorenj/code/skillex",
+        "path": "/home/delorenj/code/skillex/.worktrees/skillex-integration-pilot",
+        "head": "37e48f78706991d2c7d780e3cd4cf2198bfe7d4b",
+        "filesystem_legacy": [],
+        "index_legacy": []
+      },
+      {
+        "repo": "/home/delorenj/code/skillex",
+        "path": "/home/delorenj/code/skillex/.worktrees/skillex-retire-mise",
+        "head": "6404fef79e1608c23ac5cfd440d96a445d654726",
+        "filesystem_legacy": [],
+        "index_legacy": []
+      },
+      {
+        "repo": "/home/delorenj/code/skillex",
+        "path": "/home/delorenj/code/skillex/.worktrees/skrill20-native-cutover",
+        "head": "a790f488f3c092ad6b8a93ae655bdc4c1426d259",
+        "filesystem_legacy": [],
+        "index_legacy": []
+      },
+      {
+        "repo": "/home/delorenj/code/33GOD/holocene",
+        "path": "/home/delorenj/code/33GOD/holocene",
+        "head": "9106927e3be219bcd4d7c189872ff8922968dbec",
+        "filesystem_legacy": [],
+        "index_legacy": []
+      },
+      {
+        "repo": "/home/delorenj/code/33GOD/holocene",
+        "path": "/home/delorenj/code/33GOD/holocene/.worktrees/holoc-74-launcher",
+        "head": "501ca3c72223c90b18be1d59d9f6100bbcd45a46",
+        "filesystem_legacy": [],
+        "index_legacy": []
+      },
+      {
+        "repo": "/home/delorenj/code/33GOD/holocene",
+        "path": "/home/delorenj/code/33GOD/holocene/.worktrees/holoc-77-project-activity",
+        "head": "845898e50b1ca1fa03e5b0729a4dd0ae7c75f674",
+        "filesystem_legacy": [],
+        "index_legacy": []
+      },
+      {
+        "repo": "/home/delorenj/code/voxxy",
+        "path": "/home/delorenj/code/voxxy",
+        "head": "5f77457137ffde9c69dbe2fb7f6898d32f0323de",
+        "filesystem_legacy": [],
+        "index_legacy": []
+      },
+      {
+        "repo": "/home/delorenj/code/voxxy",
+        "path": "/home/delorenj/code/voxxy/.worktrees/voxxy-1-telegram-clone",
+        "head": "21c6b3cc0695f3a87dab555e8eec8d54ffb0d1be",
+        "filesystem_legacy": [],
+        "index_legacy": []
+      },
+      {
+        "repo": "/home/delorenj/code/voxxy",
+        "path": "/home/delorenj/code/voxxy/.worktrees/voxxy-3-speech-events",
+        "head": "a0cf4644d510d99cc462005f49458b280288bd88",
+        "filesystem_legacy": [],
+        "index_legacy": []
+      },
+      {
+        "repo": "/home/delorenj/code/voxxy",
+        "path": "/home/delorenj/code/voxxy/.worktrees/voxxy-4-character-sounds",
+        "head": "431e538ec0463a680f9ae889fa6fa368a4016171",
+        "filesystem_legacy": [],
+        "index_legacy": []
+      },
+      {
+        "repo": "/home/delorenj/code/gruvato",
+        "path": "/home/delorenj/code/gruvato",
+        "head": "3fa6daf36b0ac05c4dd126ae87cc7bf1b56ec03f",
+        "filesystem_legacy": [],
+        "index_legacy": []
+      },
+      {
+        "repo": "/home/delorenj/code/gruvato",
+        "path": "/home/delorenj/code/gruvato/.worktrees/gruv-189-copy-gate",
+        "head": "116d438818513dcd131ee3358a874c4e8c3a2574",
+        "filesystem_legacy": [],
+        "index_legacy": []
+      },
+      {
+        "repo": "/home/delorenj/code/gruvato",
+        "path": "/home/delorenj/code/gruvato/.worktrees/gruv-230-site-takedown",
+        "head": "9b791e766132d7f01664585e421ac7a14cdd6d45",
+        "filesystem_legacy": [],
+        "index_legacy": []
+      }
+    ]
+  },
+  "post_cleanup_flume": {
+    "runs": [
+      {
+        "command": [
+          "flume",
+          "remediate",
+          "hermes.pm-scaffold",
+          "/home/delorenj/.hermes/profiles/pjangler-pm/cache/scratch/PJAN-105/refresh-recheck-fixture",
+          "--scripts-only",
+          "--json"
+        ],
+        "rc": 1,
+        "stdout": "{\n  \"repo\": \"/home/delorenj/.hermes/profiles/pjangler-pm/cache/scratch/PJAN-105/refresh-recheck-fixture\",\n  \"dryRun\": false,\n  \"ok\": false,\n  \"selectedRules\": [\n    \"hermes.pm-scaffold\"\n  ],\n  \"results\": [\n    {\n      \"id\": \"hermes.pm-scaffold\",\n      \"title\": \"Hermes orchestrator scaffold parity\",\n      \"status\": \"partial\",\n      \"summary\": \"5 orchestrator scaffold issue(s) detected\",\n      \"changedFiles\": [],\n      \"details\": [\n        \"scripts-only: refreshing .scripts/ only; SOUL, wrapper, .gitignore, runtime, profile metadata and registry rows are left alone\",\n        \"still failing after migrate: 5 orchestrator scaffold issue(s) detected\",\n        \"tonnybox-pm: missing agents/hermes/pm/runtime/memories/MEMORY.md\",\n        \"tonnybox-pm: missing agents/hermes/pm/.runtime-scaffold/README.md\",\n        \"tonnybox-pm: soul-drift agents/hermes/pm/SOUL.md (tracked copy; composed from roles/pm.md)\",\n        \"tonnybox-pm: runtime/profile.yaml missing inherited default config metadata\",\n        \"fleet registry missing tonnybox-pm\"\n      ]\n    }\n  ],\n  \"changedFiles\": []\n}\n",
+        "stderr": "",
+        "legacy_present": [],
+        "outside_scripts_unchanged": true
+      },
+      {
+        "command": [
+          "flume",
+          "remediate",
+          "hermes.pm-scaffold",
+          "/home/delorenj/.hermes/profiles/pjangler-pm/cache/scratch/PJAN-105/refresh-recheck-fixture",
+          "--scripts-only",
+          "--json"
+        ],
+        "rc": 1,
+        "stdout": "{\n  \"repo\": \"/home/delorenj/.hermes/profiles/pjangler-pm/cache/scratch/PJAN-105/refresh-recheck-fixture\",\n  \"dryRun\": false,\n  \"ok\": false,\n  \"selectedRules\": [\n    \"hermes.pm-scaffold\"\n  ],\n  \"results\": [\n    {\n      \"id\": \"hermes.pm-scaffold\",\n      \"title\": \"Hermes orchestrator scaffold parity\",\n      \"status\": \"partial\",\n      \"summary\": \"5 orchestrator scaffold issue(s) detected\",\n      \"changedFiles\": [],\n      \"details\": [\n        \"scripts-only: refreshing .scripts/ only; SOUL, wrapper, .gitignore, runtime, profile metadata and registry rows are left alone\",\n        \"still failing after migrate: 5 orchestrator scaffold issue(s) detected\",\n        \"tonnybox-pm: missing agents/hermes/pm/runtime/memories/MEMORY.md\",\n        \"tonnybox-pm: missing agents/hermes/pm/.runtime-scaffold/README.md\",\n        \"tonnybox-pm: soul-drift agents/hermes/pm/SOUL.md (tracked copy; composed from roles/pm.md)\",\n        \"tonnybox-pm: runtime/profile.yaml missing inherited default config metadata\",\n        \"fleet registry missing tonnybox-pm\"\n      ]\n    }\n  ],\n  \"changedFiles\": []\n}\n",
+        "stderr": "",
+        "legacy_present": [],
+        "outside_scripts_unchanged": true
+      }
+    ],
+    "non_script_deviations": 5,
+    "not_whole_scaffold_parity": true
+  },
+  "independent_review": {
+    "attribution": "Independent source review PASS relayed by parent; reviewer session identifier not supplied",
+    "tree": "01a906ddc94dd90b92a5902b6631d703e276dc00",
+    "patch_sha256": "0ce2fcca37481d04464036e22a919d08d5a90988983560a4da2a3b70916301da",
+    "scope": "Exact 10 deletion-only files, nonlegacy preservation, bash25 and AST14, original clean same base; no new source changes",
+    "mapping_correction": "AC4 preservation/diff/focused checks; AC5 repeated absence and Flume; AC6 publication links/review"
+  },
+  "hook_setup": {
+    "global_path_unchanged": "/home/delorenj/.agents/git/hooks",
+    "actual_repo_launchers_copied_byte_identical_to_disposable_clone": true,
+    "sanitized_nested_tools": [
+      "npm",
+      "uv"
+    ],
+    "normal_commit_push_hooks_ran": true,
+    "native_job_selection": "Pre-commit no inspection files; pre-push all four jobs natively skipped no matching push files. No bypass; not claimed whole-app tests passed."
+  },
+  "candidate_cleanup": {
+    "own_cache_worktree_removed_nonforce": true,
+    "original_cache_retained": true
+  }
+}

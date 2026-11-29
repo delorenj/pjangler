@@ -1,0 +1,19 @@
+✔ the CLI aliases are exactly the ones the bundled skillex core checks (3.695574ms)
+✔ infra shape: real .claude/skills with BMAD dirs and duplicate legacy links is fixable, converts losslessly, then passes (1845.304356ms)
+✔ a real-directory collision with differing content leaves that root untouched and blocks with the path (438.136157ms)
+✔ a dangling alias is replaced, an alias already reaching .agents/skills is left alone, and one to another target blocks naming it (40.865327ms)
+✔ tracked content moves only when attested BMAD output, and is then untracked (1331.089485ms)
+✔ dry run writes nothing (tree, inodes and git index) and reports the plan as changed paths (556.308161ms)
+✔ an interrupted conversion re-plans from disk and converges (2102.659057ms)
+✔ a stub counterpart wholly contained in the alias entry is replaced by it (ssbnk shape) (2207.957674ms)
+✔ root collisions: legacy links outside the repo are replaced; a repo-owned differing shadow blocks (5422.034856ms)
+✔ bmad.cli-roots reports a real skills root as an issue, fixable only when the shared plan is clean, and converts it (992.075875ms)
+✔ migrate --all promotes a rule an earlier migration unblocked into one bounded second pass (1054.429944ms)
+ℹ tests 11
+ℹ suites 0
+ℹ pass 11
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 16015.510072

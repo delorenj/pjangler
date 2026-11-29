@@ -1,0 +1,16 @@
+✔ pj skills runs the skillex CLI SKILLEX_BIN names, argv untouched (3465.246992ms)
+✔ pj skills resolves skillex as SKILLEX_BIN, PATH, then the mise shim, and fails clearly when none exists (1063.596774ms)
+✔ pj skills forwards termination signals to skillex, waits for it, and ends the way skillex ended (3669.841961ms)
+✔ migrationGuidance names commands that run, and runs as printed (1023.614956ms)
+✔ the fix scan reads every literal of a fix expression, and misses no skillex command the core names (1316.219944ms)
+✔ the resolver fails a removed nested subcommand instead of accepting its group's help (2586.725325ms)
+✔ every skillex command the core's fix text names is relayed as a pj skills command that resolves (22417.445007ms)
+✔ every pj/pjangler command in pjangler's own strings resolves; skillex is named only by the pinned task (12543.260961ms)
+ℹ tests 8
+ℹ suites 0
+ℹ pass 8
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 49784.90439

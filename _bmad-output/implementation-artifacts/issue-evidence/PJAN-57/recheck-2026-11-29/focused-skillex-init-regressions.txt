@@ -1,0 +1,1 @@
+Skillex source and npm-installed bootstrap, repeated parity, inheritance and preservation passed

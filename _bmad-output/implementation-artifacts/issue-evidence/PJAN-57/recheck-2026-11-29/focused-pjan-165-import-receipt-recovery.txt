@@ -1,0 +1,20 @@
+PASS R1 receipt loss: the same local import from the former source converges to unchanged
+PASS R1 receipt loss: --dry-run also reports unchanged and writes nothing
+PASS R1 receipt present: the repeat still converges (no regression to the original rerun path)
+PASS R1 provenance is recorded durably by the transaction and rolled back with it
+PASS R1 unrelated same-basename source that EXISTS is a collision, with or without the receipt
+PASS R1 a DIFFERENT checkout recreated at the very same former path is a collision, never unchanged
+PASS R1 unrelated same-basename source that is ABSENT is refused, never reported unchanged
+PASS R1 no provenance at all: fail closed, print the safe recovery action, and the recovered enrollment converges
+PASS R1 no provenance and an unhealthy enrollment: no recovery shortcut is offered
+PASS R1 ambiguous provenance (two recorded sources) is not proof
+PASS R1 a rolled_back receipt proves nothing about a destination that exists
+PASS R1 mismatched origin fails with drift, receipt lost or kept
+PASS R1 mismatched gitlink fails with drift, receipt lost or kept
+PASS R1 mismatched registry identity (row removed, or re-pointed at another checkout) fails closed
+PASS R1 a manifest whose repo_path is not the canonical target fails closed even when reindexed
+PASS R1 surviving unfinished receipts stay blocked even though the record and every check would pass
+PASS R1 a binding still pointing into the former source is drift, not health
+PASS R1 remote import converges without any receipt (URL identity)
+
+18/18 receipt-recovery cases passed

@@ -1,0 +1,299 @@
+{
+  "timestamp_utc": "2026-11-29T13:00:01.379396+00:00",
+  "original_registration_count": 22,
+  "added_review_candidate_count": 1,
+  "current_registration_count": 23,
+  "registrations": [
+    {
+      "repo": "/home/delorenj/code/TonnyBox",
+      "path": "/home/delorenj/code/TonnyBox",
+      "porcelain": [
+        "worktree /home/delorenj/code/TonnyBox",
+        "HEAD 7efa584a70786ea4c471796f77cd8bde4ef35f62",
+        "branch refs/heads/main"
+      ],
+      "exists": true,
+      "filesystem_legacy_scopes": [],
+      "index_legacy_files": []
+    },
+    {
+      "repo": "/home/delorenj/code/sidepiece",
+      "path": "/home/delorenj/code/sidepiece",
+      "porcelain": [
+        "worktree /home/delorenj/code/sidepiece",
+        "HEAD 27fbcdf290595ca8fb009aa84ffb804f3efd33da",
+        "branch refs/heads/main"
+      ],
+      "exists": true,
+      "filesystem_legacy_scopes": [],
+      "index_legacy_files": []
+    },
+    {
+      "repo": "/home/delorenj/code/KeepyMoney",
+      "path": "/home/delorenj/code/KeepyMoney",
+      "porcelain": [
+        "worktree /home/delorenj/code/KeepyMoney",
+        "HEAD 9764392424c969010dd69d8cf91c8ba1aae148e7",
+        "branch refs/heads/main"
+      ],
+      "exists": true,
+      "filesystem_legacy_scopes": [],
+      "index_legacy_files": []
+    },
+    {
+      "repo": "/home/delorenj/code/KeepyMoney",
+      "path": "/home/delorenj/code/KeepyMoney/.claude/worktrees/finance-contract",
+      "porcelain": [
+        "worktree /home/delorenj/code/KeepyMoney/.claude/worktrees/finance-contract",
+        "HEAD dd81efc2050262dc3e3222f908eb59871b403eed",
+        "branch refs/heads/worktree-finance-contract"
+      ],
+      "exists": true,
+      "filesystem_legacy_scopes": [],
+      "index_legacy_files": []
+    },
+    {
+      "repo": "/home/delorenj/code/skillex",
+      "path": "/home/delorenj/code/skillex",
+      "porcelain": [
+        "worktree /home/delorenj/code/skillex",
+        "HEAD eb73f5d183b516bbf6d5e70a7707dbdc8d11561b",
+        "branch refs/heads/main"
+      ],
+      "exists": true,
+      "filesystem_legacy_scopes": [],
+      "index_legacy_files": []
+    },
+    {
+      "repo": "/home/delorenj/code/skillex",
+      "path": "/home/delorenj/.cache/skillex-adr0002",
+      "porcelain": [
+        "worktree /home/delorenj/.cache/skillex-adr0002",
+        "HEAD 9ca911b6a71136f435e09f37ead6f67a60703369",
+        "detached"
+      ],
+      "exists": true,
+      "filesystem_legacy_scopes": [
+        "agents/hermes/pm/.scripts/scrum-master",
+        "agents/hermes/pm/.scripts/75-scrum-master.sh",
+        "agents/hermes/pm/.scripts/90-chain-scrum-master.sh"
+      ],
+      "index_legacy_files": [
+        "agents/hermes/pm/.scripts/75-scrum-master.sh",
+        "agents/hermes/pm/.scripts/90-chain-scrum-master.sh",
+        "agents/hermes/pm/.scripts/scrum-master/bin/emit-event.py",
+        "agents/hermes/pm/.scripts/scrum-master/bin/issue-autonomous-review.sh",
+        "agents/hermes/pm/.scripts/scrum-master/bin/issue-close-gate.sh",
+        "agents/hermes/pm/.scripts/scrum-master/continuous-ticket-sentinel.prompt.md",
+        "agents/hermes/pm/.scripts/scrum-master/continuous-ticket-sentinel.sh",
+        "agents/hermes/pm/.scripts/scrum-master/docs/autonomous-delegated-review.md",
+        "agents/hermes/pm/.scripts/scrum-master/docs/bloodbank-events.md",
+        "agents/hermes/pm/.scripts/scrum-master/docs/continuous-ticket-orchestration.md"
+      ]
+    },
+    {
+      "repo": "/home/delorenj/code/skillex",
+      "path": "/home/delorenj/code/skillex/.worktrees/33GOD-35-mcp-standalone",
+      "porcelain": [
+        "worktree /home/delorenj/code/skillex/.worktrees/33GOD-35-mcp-standalone",
+        "HEAD 69d917d79750b17342f2033dbefb1ca34046cd28",
+        "branch refs/heads/33GOD-35-mcp-standalone"
+      ],
+      "exists": true,
+      "filesystem_legacy_scopes": [],
+      "index_legacy_files": []
+    },
+    {
+      "repo": "/home/delorenj/code/skillex",
+      "path": "/home/delorenj/code/skillex/.worktrees/PJAN-105-cache-retirement",
+      "porcelain": [
+        "worktree /home/delorenj/code/skillex/.worktrees/PJAN-105-cache-retirement",
+        "HEAD 9ca911b6a71136f435e09f37ead6f67a60703369",
+        "branch refs/heads/PJAN-105-cache-retirement"
+      ],
+      "exists": true,
+      "filesystem_legacy_scopes": [],
+      "index_legacy_files": []
+    },
+    {
+      "repo": "/home/delorenj/code/skillex",
+      "path": "/home/delorenj/code/skillex/.worktrees/px-19-idea-evidence",
+      "porcelain": [
+        "worktree /home/delorenj/code/skillex/.worktrees/px-19-idea-evidence",
+        "HEAD 9788083bd735c48275596082b5e0da379015420a",
+        "branch refs/heads/px-19-idea-evidence"
+      ],
+      "exists": true,
+      "filesystem_legacy_scopes": [],
+      "index_legacy_files": []
+    },
+    {
+      "repo": "/home/delorenj/code/skillex",
+      "path": "/home/delorenj/code/skillex/.worktrees/px-19-integration",
+      "porcelain": [
+        "worktree /home/delorenj/code/skillex/.worktrees/px-19-integration",
+        "HEAD 95cc9ab5fee39bfa95526bacb898ee612172c99d",
+        "branch refs/heads/integrate/px-19-pointer"
+      ],
+      "exists": true,
+      "filesystem_legacy_scopes": [],
+      "index_legacy_files": []
+    },
+    {
+      "repo": "/home/delorenj/code/skillex",
+      "path": "/home/delorenj/code/skillex/.worktrees/skillex-integration-pilot",
+      "porcelain": [
+        "worktree /home/delorenj/code/skillex/.worktrees/skillex-integration-pilot",
+        "HEAD 37e48f78706991d2c7d780e3cd4cf2198bfe7d4b",
+        "branch refs/heads/skillex-integration-pilot"
+      ],
+      "exists": true,
+      "filesystem_legacy_scopes": [],
+      "index_legacy_files": []
+    },
+    {
+      "repo": "/home/delorenj/code/skillex",
+      "path": "/home/delorenj/code/skillex/.worktrees/skillex-retire-mise",
+      "porcelain": [
+        "worktree /home/delorenj/code/skillex/.worktrees/skillex-retire-mise",
+        "HEAD 6404fef79e1608c23ac5cfd440d96a445d654726",
+        "branch refs/heads/skillex-retire-mise"
+      ],
+      "exists": true,
+      "filesystem_legacy_scopes": [],
+      "index_legacy_files": []
+    },
+    {
+      "repo": "/home/delorenj/code/skillex",
+      "path": "/home/delorenj/code/skillex/.worktrees/skrill20-native-cutover",
+      "porcelain": [
+        "worktree /home/delorenj/code/skillex/.worktrees/skrill20-native-cutover",
+        "HEAD a790f488f3c092ad6b8a93ae655bdc4c1426d259",
+        "branch refs/heads/fix/skrill20-native-cutover"
+      ],
+      "exists": true,
+      "filesystem_legacy_scopes": [],
+      "index_legacy_files": []
+    },
+    {
+      "repo": "/home/delorenj/code/33GOD/holocene",
+      "path": "/home/delorenj/code/33GOD/holocene",
+      "porcelain": [
+        "worktree /home/delorenj/code/33GOD/holocene",
+        "HEAD 9106927e3be219bcd4d7c189872ff8922968dbec",
+        "branch refs/heads/main"
+      ],
+      "exists": true,
+      "filesystem_legacy_scopes": [],
+      "index_legacy_files": []
+    },
+    {
+      "repo": "/home/delorenj/code/33GOD/holocene",
+      "path": "/home/delorenj/code/33GOD/holocene/.worktrees/holoc-74-launcher",
+      "porcelain": [
+        "worktree /home/delorenj/code/33GOD/holocene/.worktrees/holoc-74-launcher",
+        "HEAD 501ca3c72223c90b18be1d59d9f6100bbcd45a46",
+        "branch refs/heads/holoc-74-launcher"
+      ],
+      "exists": true,
+      "filesystem_legacy_scopes": [],
+      "index_legacy_files": []
+    },
+    {
+      "repo": "/home/delorenj/code/33GOD/holocene",
+      "path": "/home/delorenj/code/33GOD/holocene/.worktrees/holoc-77-project-activity",
+      "porcelain": [
+        "worktree /home/delorenj/code/33GOD/holocene/.worktrees/holoc-77-project-activity",
+        "HEAD 845898e50b1ca1fa03e5b0729a4dd0ae7c75f674",
+        "branch refs/heads/holoc-77-project-activity"
+      ],
+      "exists": true,
+      "filesystem_legacy_scopes": [],
+      "index_legacy_files": []
+    },
+    {
+      "repo": "/home/delorenj/code/voxxy",
+      "path": "/home/delorenj/code/voxxy",
+      "porcelain": [
+        "worktree /home/delorenj/code/voxxy",
+        "HEAD 5f77457137ffde9c69dbe2fb7f6898d32f0323de",
+        "branch refs/heads/main"
+      ],
+      "exists": true,
+      "filesystem_legacy_scopes": [],
+      "index_legacy_files": []
+    },
+    {
+      "repo": "/home/delorenj/code/voxxy",
+      "path": "/home/delorenj/code/voxxy/.worktrees/voxxy-1-telegram-clone",
+      "porcelain": [
+        "worktree /home/delorenj/code/voxxy/.worktrees/voxxy-1-telegram-clone",
+        "HEAD 21c6b3cc0695f3a87dab555e8eec8d54ffb0d1be",
+        "branch refs/heads/feat/voxxy-1-telegram-clone"
+      ],
+      "exists": true,
+      "filesystem_legacy_scopes": [],
+      "index_legacy_files": []
+    },
+    {
+      "repo": "/home/delorenj/code/voxxy",
+      "path": "/home/delorenj/code/voxxy/.worktrees/voxxy-3-speech-events",
+      "porcelain": [
+        "worktree /home/delorenj/code/voxxy/.worktrees/voxxy-3-speech-events",
+        "HEAD a0cf4644d510d99cc462005f49458b280288bd88",
+        "branch refs/heads/voxxy-3-speech-events"
+      ],
+      "exists": true,
+      "filesystem_legacy_scopes": [],
+      "index_legacy_files": []
+    },
+    {
+      "repo": "/home/delorenj/code/voxxy",
+      "path": "/home/delorenj/code/voxxy/.worktrees/voxxy-4-character-sounds",
+      "porcelain": [
+        "worktree /home/delorenj/code/voxxy/.worktrees/voxxy-4-character-sounds",
+        "HEAD 431e538ec0463a680f9ae889fa6fa368a4016171",
+        "branch refs/heads/voxxy-4-character-sounds"
+      ],
+      "exists": true,
+      "filesystem_legacy_scopes": [],
+      "index_legacy_files": []
+    },
+    {
+      "repo": "/home/delorenj/code/gruvato",
+      "path": "/home/delorenj/code/gruvato",
+      "porcelain": [
+        "worktree /home/delorenj/code/gruvato",
+        "HEAD 2d70ac713b56098be03df2d78d4ef737bbfed196",
+        "branch refs/heads/main"
+      ],
+      "exists": true,
+      "filesystem_legacy_scopes": [],
+      "index_legacy_files": []
+    },
+    {
+      "repo": "/home/delorenj/code/gruvato",
+      "path": "/home/delorenj/code/gruvato/.worktrees/gruv-189-copy-gate",
+      "porcelain": [
+        "worktree /home/delorenj/code/gruvato/.worktrees/gruv-189-copy-gate",
+        "HEAD 116d438818513dcd131ee3358a874c4e8c3a2574",
+        "branch refs/heads/gruv-189-copy-gate"
+      ],
+      "exists": true,
+      "filesystem_legacy_scopes": [],
+      "index_legacy_files": []
+    },
+    {
+      "repo": "/home/delorenj/code/gruvato",
+      "path": "/home/delorenj/code/gruvato/.worktrees/gruv-230-site-takedown",
+      "porcelain": [
+        "worktree /home/delorenj/code/gruvato/.worktrees/gruv-230-site-takedown",
+        "HEAD 9b791e766132d7f01664585e421ac7a14cdd6d45",
+        "branch refs/heads/gruv-230-site-takedown"
+      ],
+      "exists": true,
+      "filesystem_legacy_scopes": [],
+      "index_legacy_files": []
+    }
+  ]
+}

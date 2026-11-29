@@ -1,0 +1,16 @@
+pjan-211 init preflight
+  ok   a manifest the registry would refuse is refused before the board, the registry or the repo is touched
+  ok   the dry run refuses the same manifest, so a plan never promises what apply cannot do
+  ok   a wrong shape that is not an old, unambiguous one is never guessed at
+  ok   malformed JSON names the file instead of a bare parser error
+  ok   a bare path in source_artifacts is normalized to {kind, path}, and the plan says so
+  ok   applying writes the object form, which is what the registry accepts, and links the board once
+  ok   a second apply on an adopted repo converges: exit 0, no changes, nothing re-created
+  ok   the rule that could not finish is reported as a warning, not an error
+  ok   the text report says 'warning', not 'blocked' or 'still failing'
+  ok   a linked repo is never gated: the BMAD update lands, nothing is withheld
+  ok   a re-apply registers a project the registry lost, even with a rule that only warns
+  ok   a rule that really fails still blocks init (the fix is not 'ignore everything')
+  ok   an installer that damages the repo and then fails blocks init: no board, no registration (PJAN-212)
+  ok   skills.project-manifest counts its findings and names the plan separately
+pjan-211: init preflight regressions passed

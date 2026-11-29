@@ -1,0 +1,22 @@
+✔ audit: a covered board passes and names the agent; Krebs is asked about this repo (957.136843ms)
+✔ audit: an exempt board is a skip carrying Krebs's reason, never fixable (813.348575ms)
+✔ audit: an uncovered board is a fixable warn naming the board (759.537587ms)
+✔ audit: krebs missing, crashing or answering garbage is a NON-fixable warn (2390.833366ms)
+✔ a project that is not active, or binds no board, never asks Krebs (2869.416712ms)
+✔ migrate hires exactly once, then confirms coverage with Krebs (842.549633ms)
+✔ Flume's exit code is ignored when Krebs confirms the scope (its machine-wide audit can be red) (205.105826ms)
+✔ a hire that does not produce coverage is blocked, with Flume's output (375.417108ms)
+✔ flume missing is blocked and says so (171.335438ms)
+✔ --dry-run plans and never runs flume; an already-covered or exempt board never hires (471.747218ms)
+✔ PJ_SKIP_KREBS_SCOPE=1 turns the rule off: no krebs, no flume (719.280371ms)
+✔ pj init gives the new project a Krebs scope, and persists the PM the hire wrote (906.948228ms)
+✔ pj init: a hire that fails is an advisory, never an init failure or a rollback (946.073109ms)
+✔ pj init: PJ_SKIP_KREBS_SCOPE=1, a dry run and an exempt board run no hire (1594.065862ms)
+ℹ tests 14
+ℹ suites 0
+ℹ pass 14
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 14046.893972

@@ -1,0 +1,13 @@
+✔ PJAN-141: a catalog commit that moves no link leaves the project in parity (warn, not fail) (683.056211ms)
+✔ PJAN-141: a missing link is still drift and still fails (290.234582ms)
+✔ PJAN-142: a repo-owned skill identical to its vendored catalog copy makes way (provenance and bytecode aside) (367.003337ms)
+✔ PJAN-142: a repo-owned skill that differs from the catalog copy stays blocked (216.673408ms)
+✔ PJAN-142: only the root provenance file is metadata; a nested .source.yaml is content (1.532969ms)
+ℹ tests 5
+ℹ suites 0
+ℹ pass 5
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 1565.554307

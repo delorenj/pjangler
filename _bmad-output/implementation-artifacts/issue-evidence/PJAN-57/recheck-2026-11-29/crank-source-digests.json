@@ -1,0 +1,14 @@
+[
+  {
+    "file": "crank.lua",
+    "installed_exists": true,
+    "installed_sha256": "78cfd3d934886b908f71101675109d7ed08832f4549e426a151e26821fe5617a",
+    "vendored_sha256": "78cfd3d934886b908f71101675109d7ed08832f4549e426a151e26821fe5617a"
+  },
+  {
+    "file": "statekit_prelude.lua",
+    "installed_exists": true,
+    "installed_sha256": "c3e7a02c8cadb3184fe158e0771f02e00384c939ba21c1d61fe4904edb934040",
+    "vendored_sha256": "c3e7a02c8cadb3184fe158e0771f02e00384c939ba21c1d61fe4904edb934040"
+  }
+]

@@ -1,0 +1,10 @@
+✔ PJAN-144: an inherited skill re-selected through the cache clone previews and applies cleanly (HeyMa) (180.412376ms)
+✔ PJAN-144: a project that only resolves through the cache clone keeps the field and says why (120.161446ms)
+ℹ tests 2
+ℹ suites 0
+ℹ pass 2
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 303.356805

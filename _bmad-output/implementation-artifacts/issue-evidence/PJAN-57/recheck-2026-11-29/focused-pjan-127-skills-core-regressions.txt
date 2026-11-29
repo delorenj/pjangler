@@ -1,0 +1,19 @@
+✔ fresh project uses public init and sync; audit and repeated migration converge (8746.531506ms)
+✔ existing inherit_global false and manifest bytes survive project migration (3123.40668ms)
+✔ explicit project never mutates the nested invocation or global activation (590.166354ms)
+✔ a declared set exclusively replaces the root and exclusive packs use canonical catalog links (2376.401017ms)
+✔ core sync preserves installer real entries and correct foreign links without adoption (1750.142261ms)
+✔ malformed and legacy selections refuse without activation writes, with migration guidance (580.683534ms)
+✔ unknown canonical selection and a differing CLI-root collision refuse without activation writes (703.135714ms)
+✔ dry-run of a valid selection plans complete activation without writing state (442.715887ms)
+✔ migration retires enter/watch/provision scripts and preserves unrelated hooks (4213.299473ms)
+✔ task audit judges the managed-name task and ignores comments or other tasks (5493.64733ms)
+✔ failed initial manifest publication reports no applied manifest write (500.29502ms)
+ℹ tests 11
+ℹ suites 0
+ℹ pass 11
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 28531.046594

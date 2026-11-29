@@ -1,0 +1,11 @@
+✔ a fresh repo's inherited bmad activations make way for the installer; the catalog is untouched (539.41452ms)
+✔ a failed install relinks the inherited activations it moved (696.435593ms)
+✔ an explicit project selection of a bmad-* name still refuses before any write (PJAN-76) (187.507061ms)
+ℹ tests 3
+ℹ suites 0
+ℹ pass 3
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 1429.610759
