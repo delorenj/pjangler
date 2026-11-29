@@ -1,0 +1,845 @@
+{
+  "ticket": "PJAN-105",
+  "started_utc": "2026-11-29T12:59:26.215360+00:00",
+  "completed_utc": "2026-11-29T12:59:27.733298+00:00",
+  "authority": {
+    "ticket": "PJAN-105",
+    "recorded_before_mutation": true,
+    "scope": "Prepare a separate Skillex candidate removing exactly the ten tracked legacy PM script files from detached registered cache HEAD; no commit or push before independent review.",
+    "authority": [
+      {
+        "source": "/home/delorenj/.agents/AGENTS.md",
+        "lines": "66,178-203,245-262",
+        "finding": "Standing ordinary source delivery authorization; normal global and repository hooks must not be bypassed. No authorization to delete the worktree, registration, runtime or unrelated data."
+      },
+      {
+        "source": "/home/delorenj/code/skillex/AGENTS.md",
+        "lines": "1-49",
+        "finding": "Read in full. Skill topology and selection rules; no conflicting publication restriction for the exact source retirement."
+      },
+      {
+        "source": "/home/delorenj/.cache/skillex-adr0002/AGENTS.md",
+        "lines": "1-49",
+        "finding": "Read in full. Historical skill topology instructions; no conflicting publication restriction. No nested AGENTS found along agents/hermes/pm/.scripts/scrum-master ancestors."
+      },
+      {
+        "source": "Current parent delegation",
+        "finding": "Live PJAN-105 includes registered cache worktree; exact tracked source deletion is authorized. Supersedes historical spec cache exclusion and earlier proposed owner question. Independent review required before commit/publication."
+      }
+    ],
+    "preflight": {
+      "original": "/home/delorenj/.cache/skillex-adr0002",
+      "head": "9ca911b6a71136f435e09f37ead6f67a60703369",
+      "detached": true,
+      "status_porcelain": "",
+      "legacy_tracked_files": 10,
+      "process_cwd_or_fd_references": [],
+      "worktree_locked_or_index_lock_present": false,
+      "purpose_evidence": "Path names ADR-0002; HEAD is Nov 5 feat(skillex): repo-owned hub skills \u2014 link sources and hub lint (ADR-0002 phase 1), with matching accepted ADR document. This suggests a historical implementation/test checkout; no current active owner was observed, not a claim of ownership transfer.",
+      "runtime": "agents/hermes/pm/runtime absent; no live provisioning or runtime mutation allowed"
+    },
+    "publication_policy": {
+      "effective_hooks_path": "/home/delorenj/.agents/git/hooks",
+      "global_pre_commit": "Credential/canonical-source guard then local hook chaining",
+      "global_pre_push": "Remote ancestry and credential guard then local hook chaining",
+      "common_repo_hooks": "Lefthook pre-commit and pre-push installed under skillex/.git/hooks. Cache-version lefthook.yml declares ruff changed-file pre-commit jobs and node-check, lint, mypy, pytest pre-push jobs.",
+      "linked_worktree_caveat": "Current global guard_chain_local resolves git rev-parse --git-dir/hooks, not common-dir/hooks. A fresh linked worktree may therefore not chain common Lefthook hooks. Do not silently claim repository hook execution or alter shared configuration; resolve a normal-hook publication path after review (e.g. isolated standalone clone with ordinary lefthook install).",
+      "git_environment": "Strip inherited GIT_* variables from child Git and check invocations; no disable variables, --no-verify or hook overrides.",
+      "execution_now": "No commit, no push, no full app suites; prepare and exercise deletion-specific checks only."
+    }
+  },
+  "original": {
+    "path": "/home/delorenj/.cache/skillex-adr0002",
+    "head": "9ca911b6a71136f435e09f37ead6f67a60703369",
+    "detached": true,
+    "status_before": "",
+    "status_after": "",
+    "legacy_files_still_present": 10,
+    "snapshot_before_equals_after": true,
+    "active_process_references": [],
+    "registration_retained": true,
+    "preservation_snapshot_scratch": "/home/delorenj/.hermes/profiles/pjangler-pm/cache/scratch/PJAN-105/cache-original-before.json"
+  },
+  "candidate": {
+    "path": "/home/delorenj/code/skillex/.worktrees/PJAN-105-cache-retirement",
+    "branch": "PJAN-105-cache-retirement",
+    "base": "9ca911b6a71136f435e09f37ead6f67a60703369",
+    "committed": false,
+    "pushed": false,
+    "staged_deletions": [
+      "agents/hermes/pm/.scripts/75-scrum-master.sh",
+      "agents/hermes/pm/.scripts/90-chain-scrum-master.sh",
+      "agents/hermes/pm/.scripts/scrum-master/bin/emit-event.py",
+      "agents/hermes/pm/.scripts/scrum-master/bin/issue-autonomous-review.sh",
+      "agents/hermes/pm/.scripts/scrum-master/bin/issue-close-gate.sh",
+      "agents/hermes/pm/.scripts/scrum-master/continuous-ticket-sentinel.prompt.md",
+      "agents/hermes/pm/.scripts/scrum-master/continuous-ticket-sentinel.sh",
+      "agents/hermes/pm/.scripts/scrum-master/docs/autonomous-delegated-review.md",
+      "agents/hermes/pm/.scripts/scrum-master/docs/bloodbank-events.md",
+      "agents/hermes/pm/.scripts/scrum-master/docs/continuous-ticket-orchestration.md"
+    ],
+    "diff_name_status": [
+      [
+        "D",
+        "agents/hermes/pm/.scripts/75-scrum-master.sh"
+      ],
+      [
+        "D",
+        "agents/hermes/pm/.scripts/90-chain-scrum-master.sh"
+      ],
+      [
+        "D",
+        "agents/hermes/pm/.scripts/scrum-master/bin/emit-event.py"
+      ],
+      [
+        "D",
+        "agents/hermes/pm/.scripts/scrum-master/bin/issue-autonomous-review.sh"
+      ],
+      [
+        "D",
+        "agents/hermes/pm/.scripts/scrum-master/bin/issue-close-gate.sh"
+      ],
+      [
+        "D",
+        "agents/hermes/pm/.scripts/scrum-master/continuous-ticket-sentinel.prompt.md"
+      ],
+      [
+        "D",
+        "agents/hermes/pm/.scripts/scrum-master/continuous-ticket-sentinel.sh"
+      ],
+      [
+        "D",
+        "agents/hermes/pm/.scripts/scrum-master/docs/autonomous-delegated-review.md"
+      ],
+      [
+        "D",
+        "agents/hermes/pm/.scripts/scrum-master/docs/bloodbank-events.md"
+      ],
+      [
+        "D",
+        "agents/hermes/pm/.scripts/scrum-master/docs/continuous-ticket-orchestration.md"
+      ]
+    ],
+    "numstat": [
+      "0\t116\tagents/hermes/pm/.scripts/75-scrum-master.sh",
+      "0\t42\tagents/hermes/pm/.scripts/90-chain-scrum-master.sh",
+      "0\t106\tagents/hermes/pm/.scripts/scrum-master/bin/emit-event.py",
+      "0\t115\tagents/hermes/pm/.scripts/scrum-master/bin/issue-autonomous-review.sh",
+      "0\t48\tagents/hermes/pm/.scripts/scrum-master/bin/issue-close-gate.sh",
+      "0\t93\tagents/hermes/pm/.scripts/scrum-master/continuous-ticket-sentinel.prompt.md",
+      "0\t201\tagents/hermes/pm/.scripts/scrum-master/continuous-ticket-sentinel.sh",
+      "0\t162\tagents/hermes/pm/.scripts/scrum-master/docs/autonomous-delegated-review.md",
+      "0\t42\tagents/hermes/pm/.scripts/scrum-master/docs/bloodbank-events.md",
+      "0\t75\tagents/hermes/pm/.scripts/scrum-master/docs/continuous-ticket-orchestration.md"
+    ],
+    "patch_sha256": "0ce2fcca37481d04464036e22a919d08d5a90988983560a4da2a3b70916301da",
+    "patch_file_scratch": "/home/delorenj/.hermes/profiles/pjangler-pm/cache/scratch/PJAN-105/cache-retirement-candidate.patch",
+    "index_nonlegacy_identical": true,
+    "tracked_nonlegacy_bytes_modes_metadata_identical": true,
+    "canonical_pm_files_identical": true,
+    "untracked_unchanged": true,
+    "legacy_filesystem_absent": true,
+    "legacy_index_absent": true,
+    "bash_n_pass": [
+      "agents/hermes/pm/.scripts/00-banner.sh",
+      "agents/hermes/pm/.scripts/01-config.sh",
+      "agents/hermes/pm/.scripts/05-fleet-env.sh",
+      "agents/hermes/pm/.scripts/10-hermes-profile.sh",
+      "agents/hermes/pm/.scripts/20-runtime-repo.sh",
+      "agents/hermes/pm/.scripts/30-telegram.sh",
+      "agents/hermes/pm/.scripts/31-slack.sh",
+      "agents/hermes/pm/.scripts/40-plane.sh",
+      "agents/hermes/pm/.scripts/42-ticket-provider.sh",
+      "agents/hermes/pm/.scripts/60-bloodbank.sh",
+      "agents/hermes/pm/.scripts/70-systemd.sh",
+      "agents/hermes/pm/.scripts/80-registry.sh",
+      "agents/hermes/pm/.scripts/99-summary.sh",
+      "agents/hermes/pm/.scripts/_lib.sh",
+      "agents/hermes/pm/.scripts/checkpoint.sh",
+      "agents/hermes/pm/.scripts/credential-launch.sh",
+      "agents/hermes/pm/.scripts/heartbeat.sh",
+      "agents/hermes/pm/.scripts/lib/fleet-env.sh",
+      "agents/hermes/pm/.scripts/lib/ticket-provider.sh",
+      "agents/hermes/pm/.scripts/lifecycle.sh",
+      "agents/hermes/pm/.scripts/providers/linear.sh",
+      "agents/hermes/pm/.scripts/providers/plane.sh",
+      "agents/hermes/pm/.scripts/providers/trello.sh",
+      "agents/hermes/pm/.scripts/sentinel/bin/issue-autonomous-review.sh",
+      "agents/hermes/pm/.scripts/sentinel/bin/issue-close-gate.sh"
+    ],
+    "python_ast_parse_pass": [
+      "agents/hermes/pm/.scripts/channel-transaction.py",
+      "agents/hermes/pm/.scripts/lib/parse-fleet-env.py",
+      "agents/hermes/pm/.scripts/lib/profile-config-lock.py",
+      "agents/hermes/pm/.scripts/lib/profile-config-seed.py",
+      "agents/hermes/pm/.scripts/lib/role-identity.py",
+      "agents/hermes/pm/.scripts/lib/role-yaml.py",
+      "agents/hermes/pm/.scripts/lib/skills-policy.py",
+      "agents/hermes/pm/.scripts/lib/voice-config.py",
+      "agents/hermes/pm/.scripts/managed-execution.py",
+      "agents/hermes/pm/.scripts/momo-wip-lock.py",
+      "agents/hermes/pm/.scripts/reporter-watchdog.py",
+      "agents/hermes/pm/.scripts/secret-scan.py",
+      "agents/hermes/pm/.scripts/sentinel/bin/emit-event.py",
+      "agents/hermes/pm/.scripts/store-onepassword-secret.py"
+    ],
+    "git_diff_check_pass": true,
+    "patch_apply_check_original_pass": true,
+    "patch_reverse_check_candidate_pass": true,
+    "staged_tree": "01a906ddc94dd90b92a5902b6631d703e276dc00",
+    "preservation_snapshot_scratch": "/home/delorenj/.hermes/profiles/pjangler-pm/cache/scratch/PJAN-105/cache-candidate-after.json"
+  },
+  "publication": {
+    "not_attempted": true,
+    "reason": "Independent review required before commit/push",
+    "hook_caveat": "Current global guard_chain_local resolves git rev-parse --git-dir/hooks, not common-dir/hooks. A fresh linked worktree may therefore not chain common Lefthook hooks. Do not silently claim repository hook execution or alter shared configuration; resolve a normal-hook publication path after review (e.g. isolated standalone clone with ordinary lefthook install)."
+  },
+  "counts": {
+    "original_fleet_registrations": 22,
+    "original_code_clear": 21,
+    "original_cache_pending": 1,
+    "added_own_review_worktree": 1,
+    "current_registrations_including_candidate": 23
+  },
+  "commands": [
+    {
+      "cwd": "/home/delorenj/.cache/skillex-adr0002",
+      "argv": [
+        "git",
+        "ls-files",
+        "--stage"
+      ],
+      "rc": 0,
+      "stdout": "[Repeated snapshot output omitted; exact SHA-256 and byte count retained. Raw commands available in profile scratch.]",
+      "stderr": "",
+      "stdout_bytes": 166379,
+      "stdout_sha256": "295c7ad00926ba52be0d7d5460bf606b35bf318cef6192e0745b7c84afdd6478",
+      "stdout_line_count": 1762
+    },
+    {
+      "cwd": "/home/delorenj/.cache/skillex-adr0002",
+      "argv": [
+        "git",
+        "rev-parse",
+        "HEAD"
+      ],
+      "rc": 0,
+      "stdout": "9ca911b6a71136f435e09f37ead6f67a60703369\n",
+      "stderr": ""
+    },
+    {
+      "cwd": "/home/delorenj/.cache/skillex-adr0002",
+      "argv": [
+        "git",
+        "status",
+        "--porcelain=v1",
+        "--untracked-files=all"
+      ],
+      "rc": 0,
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "cwd": "/home/delorenj/.cache/skillex-adr0002",
+      "argv": [
+        "git",
+        "ls-files",
+        "--others",
+        "--exclude-standard"
+      ],
+      "rc": 0,
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "cwd": "/home/delorenj/.cache/skillex-adr0002",
+      "argv": [
+        "git",
+        "symbolic-ref",
+        "-q",
+        "HEAD"
+      ],
+      "rc": 1,
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "cwd": "/home/delorenj/code/skillex",
+      "argv": [
+        "wt",
+        "-C",
+        "/home/delorenj/code/skillex",
+        "switch",
+        "--create",
+        "PJAN-105-cache-retirement",
+        "--base",
+        "9ca911b6a71136f435e09f37ead6f67a60703369",
+        "--format",
+        "json",
+        "-y"
+      ],
+      "rc": 0,
+      "stdout": "{\"action\":\"created\",\"branch\":\"PJAN-105-cache-retirement\",\"path\":\"/home/delorenj/code/skillex/.worktrees/PJAN-105-cache-retirement\",\"created_branch\":true,\"base_branch\":\"9ca911b6a71136f435e09f37ead6f67a60703369\"}\n",
+      "stderr": "\u2713 Created branch PJAN-105-cache-retirement from 9ca911b6a71136f435e09f37ead6f67a60703369 and worktree @ ~/code/skillex/.worktrees/PJAN-105-cache-retirement\n\u25b2 Cannot change directory \u2014 shell integration installed but not active\n\u21b3 A shell restart usually activates shell integration; if it doesn't, ask an agent to debug with the docs @ https://worktrunk.dev/llms.txt\n"
+    },
+    {
+      "cwd": "/home/delorenj/code/skillex",
+      "argv": [
+        "git",
+        "worktree",
+        "list",
+        "--porcelain"
+      ],
+      "rc": 0,
+      "stdout": "worktree /home/delorenj/code/skillex\nHEAD eb73f5d183b516bbf6d5e70a7707dbdc8d11561b\nbranch refs/heads/main\n\nworktree /home/delorenj/.cache/skillex-adr0002\nHEAD 9ca911b6a71136f435e09f37ead6f67a60703369\ndetached\n\nworktree /home/delorenj/code/skillex/.worktrees/33GOD-35-mcp-standalone\nHEAD 69d917d79750b17342f2033dbefb1ca34046cd28\nbranch refs/heads/33GOD-35-mcp-standalone\n\nworktree /home/delorenj/code/skillex/.worktrees/PJAN-105-cache-retirement\nHEAD 9ca911b6a71136f435e09f37ead6f67a60703369\nbranch refs/heads/PJAN-105-cache-retirement\n\nworktree /home/delorenj/code/skillex/.worktrees/px-19-idea-evidence\nHEAD 9788083bd735c48275596082b5e0da379015420a\nbranch refs/heads/px-19-idea-evidence\n\nworktree /home/delorenj/code/skillex/.worktrees/px-19-integration\nHEAD 95cc9ab5fee39bfa95526bacb898ee612172c99d\nbranch refs/heads/integrate/px-19-pointer\n\nworktree /home/delorenj/code/skillex/.worktrees/skillex-integration-pilot\nHEAD 37e48f78706991d2c7d780e3cd4cf2198bfe7d4b\nbranch refs/heads/skillex-integration-pilot\n\nworktree /home/delorenj/code/skillex/.worktrees/skillex-retire-mise\nHEAD 6404fef79e1608c23ac5cfd440d96a445d654726\nbranch refs/heads/skillex-retire-mise\n\nworktree /home/delorenj/code/skillex/.worktrees/skrill20-native-cutover\nHEAD a790f488f3c092ad6b8a93ae655bdc4c1426d259\nbranch refs/heads/fix/skrill20-native-cutover\n\n",
+      "stderr": ""
+    },
+    {
+      "cwd": "/home/delorenj/code/skillex/.worktrees/PJAN-105-cache-retirement",
+      "argv": [
+        "git",
+        "ls-files",
+        "--stage"
+      ],
+      "rc": 0,
+      "stdout": "[Repeated snapshot output omitted; exact SHA-256 and byte count retained. Raw commands available in profile scratch.]",
+      "stderr": "",
+      "stdout_bytes": 166379,
+      "stdout_sha256": "295c7ad00926ba52be0d7d5460bf606b35bf318cef6192e0745b7c84afdd6478",
+      "stdout_line_count": 1762
+    },
+    {
+      "cwd": "/home/delorenj/code/skillex/.worktrees/PJAN-105-cache-retirement",
+      "argv": [
+        "git",
+        "rev-parse",
+        "HEAD"
+      ],
+      "rc": 0,
+      "stdout": "9ca911b6a71136f435e09f37ead6f67a60703369\n",
+      "stderr": ""
+    },
+    {
+      "cwd": "/home/delorenj/code/skillex/.worktrees/PJAN-105-cache-retirement",
+      "argv": [
+        "git",
+        "status",
+        "--porcelain=v1",
+        "--untracked-files=all"
+      ],
+      "rc": 0,
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "cwd": "/home/delorenj/code/skillex/.worktrees/PJAN-105-cache-retirement",
+      "argv": [
+        "git",
+        "ls-files",
+        "--others",
+        "--exclude-standard"
+      ],
+      "rc": 0,
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "cwd": "/home/delorenj/code/skillex/.worktrees/PJAN-105-cache-retirement",
+      "argv": [
+        "git",
+        "rm",
+        "--",
+        "agents/hermes/pm/.scripts/75-scrum-master.sh",
+        "agents/hermes/pm/.scripts/90-chain-scrum-master.sh",
+        "agents/hermes/pm/.scripts/scrum-master/bin/emit-event.py",
+        "agents/hermes/pm/.scripts/scrum-master/bin/issue-autonomous-review.sh",
+        "agents/hermes/pm/.scripts/scrum-master/bin/issue-close-gate.sh",
+        "agents/hermes/pm/.scripts/scrum-master/continuous-ticket-sentinel.prompt.md",
+        "agents/hermes/pm/.scripts/scrum-master/continuous-ticket-sentinel.sh",
+        "agents/hermes/pm/.scripts/scrum-master/docs/autonomous-delegated-review.md",
+        "agents/hermes/pm/.scripts/scrum-master/docs/bloodbank-events.md",
+        "agents/hermes/pm/.scripts/scrum-master/docs/continuous-ticket-orchestration.md"
+      ],
+      "rc": 0,
+      "stdout": "rm 'agents/hermes/pm/.scripts/75-scrum-master.sh'\nrm 'agents/hermes/pm/.scripts/90-chain-scrum-master.sh'\nrm 'agents/hermes/pm/.scripts/scrum-master/bin/emit-event.py'\nrm 'agents/hermes/pm/.scripts/scrum-master/bin/issue-autonomous-review.sh'\nrm 'agents/hermes/pm/.scripts/scrum-master/bin/issue-close-gate.sh'\nrm 'agents/hermes/pm/.scripts/scrum-master/continuous-ticket-sentinel.prompt.md'\nrm 'agents/hermes/pm/.scripts/scrum-master/continuous-ticket-sentinel.sh'\nrm 'agents/hermes/pm/.scripts/scrum-master/docs/autonomous-delegated-review.md'\nrm 'agents/hermes/pm/.scripts/scrum-master/docs/bloodbank-events.md'\nrm 'agents/hermes/pm/.scripts/scrum-master/docs/continuous-ticket-orchestration.md'\n",
+      "stderr": ""
+    },
+    {
+      "cwd": "/home/delorenj/code/skillex/.worktrees/PJAN-105-cache-retirement",
+      "argv": [
+        "git",
+        "ls-files",
+        "--stage"
+      ],
+      "rc": 0,
+      "stdout": "[Repeated snapshot output omitted; exact SHA-256 and byte count retained. Raw commands available in profile scratch.]",
+      "stderr": "",
+      "stdout_bytes": 165230,
+      "stdout_sha256": "6066f122133c0401e3063912c2e21d1749d2498328c9d8928b2a1653c553ec45",
+      "stdout_line_count": 1752
+    },
+    {
+      "cwd": "/home/delorenj/code/skillex/.worktrees/PJAN-105-cache-retirement",
+      "argv": [
+        "git",
+        "rev-parse",
+        "HEAD"
+      ],
+      "rc": 0,
+      "stdout": "9ca911b6a71136f435e09f37ead6f67a60703369\n",
+      "stderr": ""
+    },
+    {
+      "cwd": "/home/delorenj/code/skillex/.worktrees/PJAN-105-cache-retirement",
+      "argv": [
+        "git",
+        "status",
+        "--porcelain=v1",
+        "--untracked-files=all"
+      ],
+      "rc": 0,
+      "stdout": "D  agents/hermes/pm/.scripts/75-scrum-master.sh\nD  agents/hermes/pm/.scripts/90-chain-scrum-master.sh\nD  agents/hermes/pm/.scripts/scrum-master/bin/emit-event.py\nD  agents/hermes/pm/.scripts/scrum-master/bin/issue-autonomous-review.sh\nD  agents/hermes/pm/.scripts/scrum-master/bin/issue-close-gate.sh\nD  agents/hermes/pm/.scripts/scrum-master/continuous-ticket-sentinel.prompt.md\nD  agents/hermes/pm/.scripts/scrum-master/continuous-ticket-sentinel.sh\nD  agents/hermes/pm/.scripts/scrum-master/docs/autonomous-delegated-review.md\nD  agents/hermes/pm/.scripts/scrum-master/docs/bloodbank-events.md\nD  agents/hermes/pm/.scripts/scrum-master/docs/continuous-ticket-orchestration.md\n",
+      "stderr": ""
+    },
+    {
+      "cwd": "/home/delorenj/code/skillex/.worktrees/PJAN-105-cache-retirement",
+      "argv": [
+        "git",
+        "ls-files",
+        "--others",
+        "--exclude-standard"
+      ],
+      "rc": 0,
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "cwd": "/home/delorenj/code/skillex/.worktrees/PJAN-105-cache-retirement",
+      "argv": [
+        "git",
+        "diff",
+        "--cached",
+        "--name-status"
+      ],
+      "rc": 0,
+      "stdout": "D\tagents/hermes/pm/.scripts/75-scrum-master.sh\nD\tagents/hermes/pm/.scripts/90-chain-scrum-master.sh\nD\tagents/hermes/pm/.scripts/scrum-master/bin/emit-event.py\nD\tagents/hermes/pm/.scripts/scrum-master/bin/issue-autonomous-review.sh\nD\tagents/hermes/pm/.scripts/scrum-master/bin/issue-close-gate.sh\nD\tagents/hermes/pm/.scripts/scrum-master/continuous-ticket-sentinel.prompt.md\nD\tagents/hermes/pm/.scripts/scrum-master/continuous-ticket-sentinel.sh\nD\tagents/hermes/pm/.scripts/scrum-master/docs/autonomous-delegated-review.md\nD\tagents/hermes/pm/.scripts/scrum-master/docs/bloodbank-events.md\nD\tagents/hermes/pm/.scripts/scrum-master/docs/continuous-ticket-orchestration.md\n",
+      "stderr": ""
+    },
+    {
+      "cwd": "/home/delorenj/code/skillex/.worktrees/PJAN-105-cache-retirement",
+      "argv": [
+        "git",
+        "diff",
+        "--name-only"
+      ],
+      "rc": 0,
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "cwd": "/home/delorenj/code/skillex/.worktrees/PJAN-105-cache-retirement",
+      "argv": [
+        "git",
+        "ls-files",
+        "--",
+        "agents/hermes/pm/.scripts/scrum-master",
+        "agents/hermes/pm/.scripts/75-scrum-master.sh",
+        "agents/hermes/pm/.scripts/90-chain-scrum-master.sh"
+      ],
+      "rc": 0,
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "cwd": "/home/delorenj/code/skillex/.worktrees/PJAN-105-cache-retirement",
+      "argv": [
+        "git",
+        "diff",
+        "--cached",
+        "--check"
+      ],
+      "rc": 0,
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "cwd": "/home/delorenj/code/skillex/.worktrees/PJAN-105-cache-retirement",
+      "argv": [
+        "bash",
+        "-n",
+        "/home/delorenj/code/skillex/.worktrees/PJAN-105-cache-retirement/agents/hermes/pm/.scripts/00-banner.sh"
+      ],
+      "rc": 0,
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "cwd": "/home/delorenj/code/skillex/.worktrees/PJAN-105-cache-retirement",
+      "argv": [
+        "bash",
+        "-n",
+        "/home/delorenj/code/skillex/.worktrees/PJAN-105-cache-retirement/agents/hermes/pm/.scripts/01-config.sh"
+      ],
+      "rc": 0,
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "cwd": "/home/delorenj/code/skillex/.worktrees/PJAN-105-cache-retirement",
+      "argv": [
+        "bash",
+        "-n",
+        "/home/delorenj/code/skillex/.worktrees/PJAN-105-cache-retirement/agents/hermes/pm/.scripts/05-fleet-env.sh"
+      ],
+      "rc": 0,
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "cwd": "/home/delorenj/code/skillex/.worktrees/PJAN-105-cache-retirement",
+      "argv": [
+        "bash",
+        "-n",
+        "/home/delorenj/code/skillex/.worktrees/PJAN-105-cache-retirement/agents/hermes/pm/.scripts/10-hermes-profile.sh"
+      ],
+      "rc": 0,
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "cwd": "/home/delorenj/code/skillex/.worktrees/PJAN-105-cache-retirement",
+      "argv": [
+        "bash",
+        "-n",
+        "/home/delorenj/code/skillex/.worktrees/PJAN-105-cache-retirement/agents/hermes/pm/.scripts/20-runtime-repo.sh"
+      ],
+      "rc": 0,
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "cwd": "/home/delorenj/code/skillex/.worktrees/PJAN-105-cache-retirement",
+      "argv": [
+        "bash",
+        "-n",
+        "/home/delorenj/code/skillex/.worktrees/PJAN-105-cache-retirement/agents/hermes/pm/.scripts/30-telegram.sh"
+      ],
+      "rc": 0,
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "cwd": "/home/delorenj/code/skillex/.worktrees/PJAN-105-cache-retirement",
+      "argv": [
+        "bash",
+        "-n",
+        "/home/delorenj/code/skillex/.worktrees/PJAN-105-cache-retirement/agents/hermes/pm/.scripts/31-slack.sh"
+      ],
+      "rc": 0,
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "cwd": "/home/delorenj/code/skillex/.worktrees/PJAN-105-cache-retirement",
+      "argv": [
+        "bash",
+        "-n",
+        "/home/delorenj/code/skillex/.worktrees/PJAN-105-cache-retirement/agents/hermes/pm/.scripts/40-plane.sh"
+      ],
+      "rc": 0,
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "cwd": "/home/delorenj/code/skillex/.worktrees/PJAN-105-cache-retirement",
+      "argv": [
+        "bash",
+        "-n",
+        "/home/delorenj/code/skillex/.worktrees/PJAN-105-cache-retirement/agents/hermes/pm/.scripts/42-ticket-provider.sh"
+      ],
+      "rc": 0,
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "cwd": "/home/delorenj/code/skillex/.worktrees/PJAN-105-cache-retirement",
+      "argv": [
+        "bash",
+        "-n",
+        "/home/delorenj/code/skillex/.worktrees/PJAN-105-cache-retirement/agents/hermes/pm/.scripts/60-bloodbank.sh"
+      ],
+      "rc": 0,
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "cwd": "/home/delorenj/code/skillex/.worktrees/PJAN-105-cache-retirement",
+      "argv": [
+        "bash",
+        "-n",
+        "/home/delorenj/code/skillex/.worktrees/PJAN-105-cache-retirement/agents/hermes/pm/.scripts/70-systemd.sh"
+      ],
+      "rc": 0,
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "cwd": "/home/delorenj/code/skillex/.worktrees/PJAN-105-cache-retirement",
+      "argv": [
+        "bash",
+        "-n",
+        "/home/delorenj/code/skillex/.worktrees/PJAN-105-cache-retirement/agents/hermes/pm/.scripts/80-registry.sh"
+      ],
+      "rc": 0,
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "cwd": "/home/delorenj/code/skillex/.worktrees/PJAN-105-cache-retirement",
+      "argv": [
+        "bash",
+        "-n",
+        "/home/delorenj/code/skillex/.worktrees/PJAN-105-cache-retirement/agents/hermes/pm/.scripts/99-summary.sh"
+      ],
+      "rc": 0,
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "cwd": "/home/delorenj/code/skillex/.worktrees/PJAN-105-cache-retirement",
+      "argv": [
+        "bash",
+        "-n",
+        "/home/delorenj/code/skillex/.worktrees/PJAN-105-cache-retirement/agents/hermes/pm/.scripts/_lib.sh"
+      ],
+      "rc": 0,
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "cwd": "/home/delorenj/code/skillex/.worktrees/PJAN-105-cache-retirement",
+      "argv": [
+        "bash",
+        "-n",
+        "/home/delorenj/code/skillex/.worktrees/PJAN-105-cache-retirement/agents/hermes/pm/.scripts/checkpoint.sh"
+      ],
+      "rc": 0,
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "cwd": "/home/delorenj/code/skillex/.worktrees/PJAN-105-cache-retirement",
+      "argv": [
+        "bash",
+        "-n",
+        "/home/delorenj/code/skillex/.worktrees/PJAN-105-cache-retirement/agents/hermes/pm/.scripts/credential-launch.sh"
+      ],
+      "rc": 0,
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "cwd": "/home/delorenj/code/skillex/.worktrees/PJAN-105-cache-retirement",
+      "argv": [
+        "bash",
+        "-n",
+        "/home/delorenj/code/skillex/.worktrees/PJAN-105-cache-retirement/agents/hermes/pm/.scripts/heartbeat.sh"
+      ],
+      "rc": 0,
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "cwd": "/home/delorenj/code/skillex/.worktrees/PJAN-105-cache-retirement",
+      "argv": [
+        "bash",
+        "-n",
+        "/home/delorenj/code/skillex/.worktrees/PJAN-105-cache-retirement/agents/hermes/pm/.scripts/lib/fleet-env.sh"
+      ],
+      "rc": 0,
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "cwd": "/home/delorenj/code/skillex/.worktrees/PJAN-105-cache-retirement",
+      "argv": [
+        "bash",
+        "-n",
+        "/home/delorenj/code/skillex/.worktrees/PJAN-105-cache-retirement/agents/hermes/pm/.scripts/lib/ticket-provider.sh"
+      ],
+      "rc": 0,
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "cwd": "/home/delorenj/code/skillex/.worktrees/PJAN-105-cache-retirement",
+      "argv": [
+        "bash",
+        "-n",
+        "/home/delorenj/code/skillex/.worktrees/PJAN-105-cache-retirement/agents/hermes/pm/.scripts/lifecycle.sh"
+      ],
+      "rc": 0,
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "cwd": "/home/delorenj/code/skillex/.worktrees/PJAN-105-cache-retirement",
+      "argv": [
+        "bash",
+        "-n",
+        "/home/delorenj/code/skillex/.worktrees/PJAN-105-cache-retirement/agents/hermes/pm/.scripts/providers/linear.sh"
+      ],
+      "rc": 0,
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "cwd": "/home/delorenj/code/skillex/.worktrees/PJAN-105-cache-retirement",
+      "argv": [
+        "bash",
+        "-n",
+        "/home/delorenj/code/skillex/.worktrees/PJAN-105-cache-retirement/agents/hermes/pm/.scripts/providers/plane.sh"
+      ],
+      "rc": 0,
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "cwd": "/home/delorenj/code/skillex/.worktrees/PJAN-105-cache-retirement",
+      "argv": [
+        "bash",
+        "-n",
+        "/home/delorenj/code/skillex/.worktrees/PJAN-105-cache-retirement/agents/hermes/pm/.scripts/providers/trello.sh"
+      ],
+      "rc": 0,
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "cwd": "/home/delorenj/code/skillex/.worktrees/PJAN-105-cache-retirement",
+      "argv": [
+        "bash",
+        "-n",
+        "/home/delorenj/code/skillex/.worktrees/PJAN-105-cache-retirement/agents/hermes/pm/.scripts/sentinel/bin/issue-autonomous-review.sh"
+      ],
+      "rc": 0,
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "cwd": "/home/delorenj/code/skillex/.worktrees/PJAN-105-cache-retirement",
+      "argv": [
+        "bash",
+        "-n",
+        "/home/delorenj/code/skillex/.worktrees/PJAN-105-cache-retirement/agents/hermes/pm/.scripts/sentinel/bin/issue-close-gate.sh"
+      ],
+      "rc": 0,
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "cwd": "/home/delorenj/code/skillex/.worktrees/PJAN-105-cache-retirement",
+      "argv": [
+        "git",
+        "diff",
+        "--cached",
+        "--binary"
+      ],
+      "rc": 0,
+      "stdout": "[Repeated snapshot output omitted; exact SHA-256 and byte count retained. Raw commands available in profile scratch.]",
+      "stderr": "",
+      "stdout_bytes": 48856,
+      "stdout_sha256": "0ce2fcca37481d04464036e22a919d08d5a90988983560a4da2a3b70916301da",
+      "stdout_line_count": 1060
+    },
+    {
+      "cwd": "/home/delorenj/.cache/skillex-adr0002",
+      "argv": [
+        "git",
+        "apply",
+        "--check",
+        "--index",
+        "/home/delorenj/.hermes/profiles/pjangler-pm/cache/scratch/PJAN-105/cache-retirement-candidate.patch"
+      ],
+      "rc": 0,
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "cwd": "/home/delorenj/.cache/skillex-adr0002",
+      "argv": [
+        "git",
+        "ls-files",
+        "--stage"
+      ],
+      "rc": 0,
+      "stdout": "[Repeated snapshot output omitted; exact SHA-256 and byte count retained. Raw commands available in profile scratch.]",
+      "stderr": "",
+      "stdout_bytes": 166379,
+      "stdout_sha256": "295c7ad00926ba52be0d7d5460bf606b35bf318cef6192e0745b7c84afdd6478",
+      "stdout_line_count": 1762
+    },
+    {
+      "cwd": "/home/delorenj/.cache/skillex-adr0002",
+      "argv": [
+        "git",
+        "rev-parse",
+        "HEAD"
+      ],
+      "rc": 0,
+      "stdout": "9ca911b6a71136f435e09f37ead6f67a60703369\n",
+      "stderr": ""
+    },
+    {
+      "cwd": "/home/delorenj/.cache/skillex-adr0002",
+      "argv": [
+        "git",
+        "status",
+        "--porcelain=v1",
+        "--untracked-files=all"
+      ],
+      "rc": 0,
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "cwd": "/home/delorenj/.cache/skillex-adr0002",
+      "argv": [
+        "git",
+        "ls-files",
+        "--others",
+        "--exclude-standard"
+      ],
+      "rc": 0,
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "cwd": "/home/delorenj/code/skillex/.worktrees/PJAN-105-cache-retirement",
+      "argv": [
+        "git",
+        "diff",
+        "--cached",
+        "--numstat"
+      ],
+      "rc": 0,
+      "stdout": "0\t116\tagents/hermes/pm/.scripts/75-scrum-master.sh\n0\t42\tagents/hermes/pm/.scripts/90-chain-scrum-master.sh\n0\t106\tagents/hermes/pm/.scripts/scrum-master/bin/emit-event.py\n0\t115\tagents/hermes/pm/.scripts/scrum-master/bin/issue-autonomous-review.sh\n0\t48\tagents/hermes/pm/.scripts/scrum-master/bin/issue-close-gate.sh\n0\t93\tagents/hermes/pm/.scripts/scrum-master/continuous-ticket-sentinel.prompt.md\n0\t201\tagents/hermes/pm/.scripts/scrum-master/continuous-ticket-sentinel.sh\n0\t162\tagents/hermes/pm/.scripts/scrum-master/docs/autonomous-delegated-review.md\n0\t42\tagents/hermes/pm/.scripts/scrum-master/docs/bloodbank-events.md\n0\t75\tagents/hermes/pm/.scripts/scrum-master/docs/continuous-ticket-orchestration.md\n",
+      "stderr": ""
+    },
+    {
+      "cwd": "/home/delorenj/code/skillex/.worktrees/PJAN-105-cache-retirement",
+      "argv": [
+        "git",
+        "apply",
+        "--reverse",
+        "--check",
+        "--index",
+        "/home/delorenj/.hermes/profiles/pjangler-pm/cache/scratch/PJAN-105/cache-retirement-candidate.patch"
+      ],
+      "rc": 0,
+      "stdout": "",
+      "stderr": ""
+    }
+  ],
+  "raw_command_log_scratch": "/home/delorenj/.hermes/profiles/pjangler-pm/cache/scratch/PJAN-105/cache-preparation-commands.json"
+}
