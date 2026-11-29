@@ -1118,25 +1118,23 @@ test("PJAN-166: scripts and manifest both missing skips, says the scripts are mi
   }
 });
 
-test("PJAN-166: a g33-enabled project is pointed at bmad.scaffold, never at a bare installer run, and told the g33 prerequisite while its adapter is unavailable", async () => {
-  const bareInstaller = /npx -y bmad-method@|--action quick-update/;
+test("PJAN-166: a retained g33 bmad.companion block changes nothing: the remedy is the ordinary reinstall, with no g33 route (g33 is retired)", async () => {
   const cases = [
-    ["g33 on, no adapter configured", { enabled: true }, false, [/run `pj migrate bmad\.scaffold` \(it re-runs the BMAD installer and keeps the g33 companion, but it stays blocked while the g33 adapter is unavailable: no bmad\.companion\.adapter is configured; run `pj skills enable skill g33-33god-integration` first\); a bare installer run would bypass the g33 update boundary/], [bareInstaller]],
-    ["g33 on, adapter source absent (a fresh clone)", { enabled: true, adapter: { module: "./adapter.mjs", exportName: "g33Adapter" } }, false, [/stays blocked while the g33 adapter is unavailable: its adapter source \.\/adapter\.mjs is absent; run `pj skills enable skill g33-33god-integration` first/], [bareInstaller]],
-    ["g33 on, adapter source present", { enabled: true, adapter: { module: "./adapter.mjs", exportName: "g33Adapter" } }, true, [/run `pj migrate bmad\.scaffold` \(it re-runs the BMAD installer and keeps the g33 companion\); a bare installer run would bypass the g33 update boundary/], [/stays blocked/, /pj skills enable/, bareInstaller]],
-    ["g33 explicitly off", { enabled: false }, false, [REINSTALL(trackedVersion)], [/pj migrate bmad\.scaffold/, /g33/]],
+    ["opted in, no adapter", { enabled: true }],
+    ["adapter configured by an earlier enrollment", { adapter: { module: "./adapter.mjs", exportName: "g33Adapter" } }],
+    ["explicitly off", { enabled: false }],
   ];
-  for (const [label, companion, adapterPresent, wanted, unwanted] of cases) {
+  for (const [label, companion] of cases) {
     const project = realInstall();
     try {
       rmSync(join(project, "_bmad", "scripts", "memlog.py"));
       writeFileSync(join(project, ".project.json"), JSON.stringify({ bmad: { companion } }));
-      if (adapterPresent) writeFileSync(join(project, "adapter.mjs"), "export const g33Adapter = () => ({});\n");
+      writeFileSync(join(project, "adapter.mjs"), "export const g33Adapter = () => ({});\n");
       await withNpxShim(async ({ calls }) => {
         const finding = await setup.audit(ctx(project, false));
         assert.equal(finding.status, "skip", `${label}: ${JSON.stringify(finding)}`);
-        for (const pattern of wanted) assert.match(finding.summary, pattern, label);
-        for (const pattern of unwanted) assert.doesNotMatch(finding.summary, pattern, label);
+        assert.match(finding.summary, REINSTALL(trackedVersion), label);
+        for (const pattern of [/pj migrate bmad\.scaffold/, /g33/, /stays blocked/, /pj skills enable/]) assert.doesNotMatch(finding.summary, pattern, label);
         assert.match(finding.summary, OPTIONAL_MEMLOG, `${label}: the declined script is optional, and the remedy says so`);
         assert.equal(calls(), "", label);
       });

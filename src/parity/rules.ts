@@ -1,26 +1,16 @@
 import { normalizeProjectId } from "../project/registryClient";
-import {
-  companionDetails,
-  G33_OWNED_SURFACES,
-  G33_SKILL,
-  g33AdapterGap,
-  g33BmadUpdateBoundary,
-  g33CompanionEnabled,
-  isInstalledBmadProject,
-  runBmadUpdateWithCompanionPreservation,
-  runG33Companion,
-  runG33PreUpdateCompanion,
-  type CompanionResult,
-} from "../bmad/companion";
 import { changedTreePaths, snapshotTree } from "../utils/tree-diff";
-import { deriveBmadUpdateScope, type BmadInstallerPackage } from "../bmad/update-scope";
+import { VERIFIED_BMAD_INSTALLERS, type BmadInstallerPackage } from "../bmad/verified-installers";
 import { existsSync, lstatSync, mkdirSync, readFileSync, readlinkSync, readdirSync, realpathSync, renameSync, symlinkSync, unlinkSync, writeFileSync, chmodSync, copyFileSync, rmSync } from "node:fs";
 import { planBmadSetupScripts, applyBmadSetupScripts, describeDeclined, inspectBmadSetupScripts, REQUIRED_BMAD_SETUP_SCRIPTS, type DeclinedScript } from "../bmad/setup-scripts";
 import { basename, dirname, isAbsolute, join, parse, relative, resolve, sep } from "node:path";
 import { spawnSync } from "node:child_process";
 import YAML from "yaml";
 import { evictReservedModuleEntries, isLegacyReservedModuleEntry } from "../bmad/reserved-modules";
+import { createG33RetireCheck, RETIRED_BMAD_MODULES } from "../bmad/g33-retire";
+import { createBmadIntegrityCheck } from "../bmad/bmad-integrity";
 import { parse as parseToml } from "smol-toml";
+import { createFleetChecks } from "./krebs-scope";
 import { bold, dim, green, red, yellow, gray, glyph, statusStyle, joinDot } from "../utils/style";
 import { SUPPORTED_BMAD_TOOLS, SUPPORTED_CLIS, SUPPORTED_CLI_ROOTS } from "../recipes/supported-clis";
 import { auditProjectSkills, currentSkillActivations, PJ_SKILLS, dropLegacyRegistryField, legacyRegistryField, reconcileInstallerSkills, synchronizeProjectSkills } from "./skills";
@@ -91,11 +81,10 @@ export interface MigrationRuleResult {
   summary: string;
   changedFiles: string[];
   details: string[];
-  bmadCompanion?: CompanionResult;
   /**
    * PJAN-211: set only by the init transaction, on a `blocked`/`partial` result
    * whose rule's own audit does not gate the project (a `warn`, for example
-   * `bmad.version`'s withheld update). It is shown as a warning and does not
+   * `bmad.version`'s failed upgrade that wrote nothing). It is shown as a warning and does not
    * fail init. Absent everywhere else, so `pj migrate` keeps its strict exit.
    */
   advisory?: boolean;
@@ -154,6 +143,12 @@ export interface Context {
   homeDir: string;
   /** Exact BMAD package version used by an in-flight fresh-project transaction. */
   bmadVersionPin?: string;
+  /**
+   * The exact bmad-method version bmad.scaffold's migrate installs with; absent means the
+   * verified pin (BMAD_INSTALLER_VERSION). Only bmad.integrity sets it, to repair an install at its
+   * own verified version instead of moving it to the pin.
+   */
+  bmadInstallerVersion?: string;
   // PJAN-28: opt-in gate for mapping legacy committed skills into
   // .agents/skills.json. Absent/false => migrate only REPORTS the proposal.
   acceptRegistryMatches?: boolean;
@@ -1747,7 +1742,7 @@ const BMAD_INSTALL_TOOLS = SUPPORTED_BMAD_TOOLS;
 
 type ManifestBmadModuleSelection =
   | { status: "absent" }
-  | { status: "valid"; modules: string[]; hasG33: boolean }
+  | { status: "valid"; modules: string[] }
   | { status: "invalid"; error: string };
 
 
@@ -1761,7 +1756,6 @@ function manifestBmadModules(repoRoot: string): ManifestBmadModuleSelection {
       return { status: "invalid", error: `${manifestPath} must define a modules array` };
     }
     const declared: string[] = [];
-    let hasG33 = false;
     for (const entry of parsed.modules) {
       // A legacy reserved-name record is evicted before the installer runs; it is not a selection.
       if (isLegacyReservedModuleEntry(entry)) continue;
@@ -1773,12 +1767,10 @@ function manifestBmadModules(repoRoot: string): ManifestBmadModuleSelection {
       if (typeof name !== "string" || !/^[A-Za-z0-9][A-Za-z0-9_-]*$/.test(name)) {
         return { status: "invalid", error: `${manifestPath} contains an invalid module entry` };
       }
-      if (name === "g33") hasG33 = true;
-      // g33 is reconciled by its owner after upstream installs; never ask the
-      // upstream package to fetch this independently owned companion.
-      if (name !== "core" && name !== "custom" && name !== "g33") declared.push(name);
+      // A retired module (bmad.g33-retire removes its entry) is never asked of the installer: it cannot fetch it.
+      if (name !== "core" && name !== "custom" && !RETIRED_BMAD_MODULES.includes(name)) declared.push(name);
     }
-    return { status: "valid", modules: Array.from(new Set(declared)), hasG33 };
+    return { status: "valid", modules: Array.from(new Set(declared)) };
   } catch (error) {
     return {
       status: "invalid",
@@ -1788,13 +1780,11 @@ function manifestBmadModules(repoRoot: string): ManifestBmadModuleSelection {
 }
 
 
-function configuredBmadModuleSelection(repoRoot: string): { modules: string[]; hasG33: boolean } | undefined {
+function configuredBmadModuleSelection(repoRoot: string): { modules: string[] } | undefined {
   const raw = safeReadText(join(repoRoot, "_bmad", "config.toml"));
   if (raw === null) return undefined;
   const modules = [...raw.matchAll(/^\[modules\.([A-Za-z0-9][A-Za-z0-9_-]*)\]\s*$/gm)].map((match) => match[1]!);
-  // Keep preservation evidence separate from upstream args, even when YAML
-  // takes precedence for module selection or the companion is opted out.
-  return { modules: Array.from(new Set(modules)).filter((name) => name !== "g33"), hasG33: modules.includes("g33") };
+  return { modules: Array.from(new Set(modules)).filter((name) => !RETIRED_BMAD_MODULES.includes(name)) };
 }
 
 
@@ -1810,15 +1800,12 @@ type ScaffoldModuleSelection =
     status: "ok";
     /** What the installer is asked for and the per-module sentinels are judged against. */
     modules: string[];
-    hadManifestG33: boolean;
-    hadTomlG33: boolean;
   };
 
 /**
  * The one module selection bmad.scaffold's audit, migrate and scripts restore
  * share: the install record's (manifest.yaml), else config.toml's, else the
  * defaults. An invalid install record is never papered over with a fallback.
- * The g33 flags are the retained-declaration evidence the update boundary reads.
  */
 function scaffoldModuleSelection(repoRoot: string): ScaffoldModuleSelection {
   const manifest = manifestBmadModules(repoRoot);
@@ -1827,9 +1814,22 @@ function scaffoldModuleSelection(repoRoot: string): ScaffoldModuleSelection {
   return {
     status: "ok",
     modules: manifest.status === "valid" ? manifest.modules : configured?.modules ?? [...DEFAULT_BMAD_MODULES],
-    hadManifestG33: manifest.status === "valid" && manifest.hasG33,
-    hadTomlG33: Boolean(configured?.hasG33),
   };
+}
+
+/**
+ * An installed BMAD tree: the install record, the core module or the config
+ * resolver's config.toml is present. A tree with none of them is a fresh
+ * install's to write. Any lstat failure other than ENOENT is thrown.
+ */
+function isInstalledBmadProject(repoRoot: string): boolean {
+  return [["_config", "manifest.yaml"], ["core"], ["config.toml"]].some((segments) => {
+    try { lstatSync(join(repoRoot, "_bmad", ...segments)); return true; }
+    catch (error) {
+      if ((error as NodeJS.ErrnoException).code === "ENOENT") return false;
+      throw error;
+    }
+  });
 }
 
 
@@ -1878,8 +1878,7 @@ function consolidatedBmadConfig(repoRoot: string): ConsolidatedBmadConfig {
  * files-manifest.csv attests that package's bytes for each of them (and the
  * package resolves and verifies), with no reinstall; everything else (the
  * install record, a module config, config.toml, project_name, or scripts it
- * cannot attest) goes to the installer, which the g33 update boundary can
- * withhold. See withScaffoldScriptRestore.
+ * cannot attest) goes to the installer. See withScaffoldScriptRestore.
  *
  * Contract A's sentinels are all this rule audits: catalog files such as
  * `_config/bmad-help.csv` or `skill-manifest.csv` are not among them, so a
@@ -1887,23 +1886,6 @@ function consolidatedBmadConfig(repoRoot: string): ConsolidatedBmadConfig {
  * regenerate them.
  */
 const BMAD_SCAFFOLD_REMEDY = "pj migrate bmad.scaffold";
-
-/**
- * Why `pj migrate bmad.scaffold` cannot run the BMAD installer on this project,
- * as a phrase that follows "which is ", or undefined when nothing withholds it.
- * Read-only and disk-only (the same checks the migrate makes before any write),
- * so an audit line never names the installer as the repair where it is withheld.
- */
-function scaffoldInstallerWithheld(repoRoot: string, selection: Extract<ScaffoldModuleSelection, { status: "ok" }>): string | undefined {
-  const gap = g33AdapterGap(repoRoot);
-  if (gap) return `withheld until the g33 companion adapter is available: ${gap}; run \`${PJ_SKILLS} enable skill ${G33_SKILL}\` first`;
-  const boundary = g33BmadUpdateBoundary(repoRoot, selection.hadManifestG33 || selection.hadTomlG33);
-  return boundary ? `withheld on this project (${boundary.summary})` : undefined;
-}
-
-/** The installer clause an audit line's remedy carries, or "" when the installer can run. */
-const installerClause = (withheld: string | undefined): string =>
-  withheld ? `, which re-runs the BMAD installer here, ${withheld}` : "";
 
 /**
  * Does git exclude `rel` (repo-relative) in this checkout: the repo's
@@ -1927,7 +1909,7 @@ function gitIgnoresPath(repoRoot: string, rel: string): boolean {
  * is different: a fresh clone or a new worktree of a repo that does not track
  * it never has it, and git says so.
  */
-function bmadManifestGapDetail(repoRoot: string, withheld: string | undefined): string {
+function bmadManifestGapDetail(repoRoot: string): string {
   const path = "_bmad/_config/manifest.yaml";
   const bmad = join(repoRoot, "_bmad");
   // With no `_bmad/` at all nothing was installed: the bare path, no claim about a cause.
@@ -1937,24 +1919,12 @@ function bmadManifestGapDetail(repoRoot: string, withheld: string | undefined): 
     catch { return false; }
   };
   const record = `${path} (the installer's install record)`;
-  // Only the installer writes the install record, so the remedy says when it is withheld here.
-  const remedy = `Restore it with: ${BMAD_SCAFFOLD_REMEDY}${installerClause(withheld)}`;
+  const remedy = `Restore it with: ${BMAD_SCAFFOLD_REMEDY}`;
   if (!present("_config") && !present("core") && existsSync(join(bmad, "config.yaml"))) {
     return `${record}. BMB setup's \`--also-remove _config\` cleanup is the likely cause: it deletes all of _bmad/_config. ${remedy}`;
   }
   if (gitIgnoresPath(repoRoot, path)) return `${record} is git-ignored in this checkout, so a fresh clone or worktree lacks it. ${remedy}`;
   return `${record} is missing. ${remedy}`;
-}
-
-/**
- * Would the targeted restore close every one of `missing` (sentinel script
- * names)? Decided from the disk alone, as bmad.setup-scripts' inspection does:
- * the install's files-manifest.csv must attest the pinned package's bytes for
- * each. The migrate still resolves and verifies the package before it writes.
- */
-function scaffoldScriptsAttested(repoRoot: string, missing: readonly string[]): boolean {
-  const inspection = inspectBmadSetupScripts(repoRoot, BMAD_INSTALLER_VERSION);
-  return inspection.state === "missing" && missing.every((name) => inspection.restorable.includes(name));
 }
 
 /**
@@ -1974,10 +1944,6 @@ function scaffoldScriptsAttested(repoRoot: string, missing: readonly string[]): 
  *   `core/` into the second and deletes the first.
  * - `core/config.yaml` is not required: nothing in 6.12.1 reads it, `[core]` in
  *   `config.toml` carries the same values, and BMB's setup deletes it by design.
- *
- * A remedy that needs the installer says so when the g33 update boundary
- * withholds it here: the install record always needs it, the scripts only when
- * the targeted restore cannot attest them.
  */
 function bmadSentinelGaps(repoRoot: string, selection: Extract<ScaffoldModuleSelection, { status: "ok" }>): BmadSentinelGap[] {
   const bmad = join(repoRoot, "_bmad");
@@ -1986,12 +1952,10 @@ function bmadSentinelGaps(repoRoot: string, selection: Extract<ScaffoldModuleSel
   const installed = existsSync(bmad);
   const missingScripts = BMAD_RUNTIME_SCRIPT_SENTINELS.filter((script) => absent("scripts", script));
   const manifestMissing = absent("_config", "manifest.yaml");
-  const withheld = installed && (missingScripts.length || manifestMissing) ? scaffoldInstallerWithheld(repoRoot, selection) : undefined;
-  const scriptsWithheld = withheld !== undefined && missingScripts.length > 0 && !scaffoldScriptsAttested(repoRoot, missingScripts) ? withheld : undefined;
   if (absent("config.toml")) gaps.push({ path: "config.toml", detail: "_bmad/config.toml" });
   for (const script of missingScripts) {
     const rel = `_bmad/scripts/${script}`;
-    const remedy = `restore it with: ${BMAD_SCAFFOLD_REMEDY}${installerClause(scriptsWithheld)}`;
+    const remedy = `restore it with: ${BMAD_SCAFFOLD_REMEDY}`;
     // Like the manifest: a never-installed tree gets the bare path; an installed one, the cause git confirms and the repair.
     const detail = !installed ? rel
       : gitIgnoresPath(repoRoot, rel) ? `${rel} (git-ignored in this checkout, so a fresh clone or worktree lacks it; ${remedy})`
@@ -1999,7 +1963,7 @@ function bmadSentinelGaps(repoRoot: string, selection: Extract<ScaffoldModuleSel
     gaps.push({ path: join("scripts", script), detail });
   }
   if (manifestMissing) {
-    gaps.push({ path: join("_config", "manifest.yaml"), detail: bmadManifestGapDetail(repoRoot, withheld) });
+    gaps.push({ path: join("_config", "manifest.yaml"), detail: bmadManifestGapDetail(repoRoot) });
   }
   let consolidated: ConsolidatedBmadConfig | undefined;
   for (const module of selection.modules) {
@@ -2290,11 +2254,10 @@ const EXACT_VERSION = /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/;
 export const BMAD_RESOLVE_DEFAULT_TIMEOUT_MS = 180_000;
 
 /**
- * PJAN-180: the bmad-method package that will actually run, so its installer
- * code can be fingerprinted (deriveBmadUpdateScope) and then executed directly:
- * a dist-tag cannot move between the fingerprint and the run. Anything that is
- * not a real bmad-method package (a fake test installer) resolves no root, and
- * the update keeps the whole-tree rollback with the reason.
+ * The bmad-method package at `version`, so its installer code can be
+ * fingerprinted against VERIFIED_BMAD_INSTALLERS before its files are trusted
+ * (the targeted `_bmad/scripts` restore). Anything that is not a real
+ * bmad-method package (a fake test installer) resolves no root, with the reason.
  */
 export function resolveBmadInstallerPackage(version = BMAD_INSTALLER_VERSION, options: { timeoutMs?: number } = {}): BmadInstallerPackage {
   const timeoutMs = options.timeoutMs ?? BMAD_RESOLVE_DEFAULT_TIMEOUT_MS;
@@ -2398,9 +2361,6 @@ export const BMAD_FIRST_SCRIPTS_RELEASE = "6.3.1-next.13";
  * Recovery from the pinned package cannot help there, and what does work depends
  * on the install, so it is chosen by what is known about it:
  *
- * - g33-enabled: pjangler withholds a BMAD update until the owner adapter can
- *   preserve the companion, so `pj migrate bmad.scaffold` is the only route (a
- *   bare installer run would bypass that boundary) and it needs that adapter.
  * - older than the first release that ships scripts: re-running the installer at
  *   its own version cannot create them; `pj migrate bmad.version` upgrades it.
  * - no manifest.yaml (git-ignored, so absent on a fresh clone): the version is
@@ -2423,12 +2383,6 @@ function reinstallRemedy(repoRoot: string, names: readonly string[] = []): strin
 function reinstallRoute(repoRoot: string): string {
   const installed = readInstalledBmadVersion(repoRoot);
   const version = installed && EXACT_VERSION.test(installed) ? installed : undefined;
-  let g33 = false;
-  try { g33 = g33CompanionEnabled(repoRoot); } catch { /* an unreadable .project.json is another rule's finding */ }
-  if (g33) {
-    const gap = g33AdapterGap(repoRoot);
-    return `run \`pj migrate bmad.scaffold\` (it re-runs the BMAD installer and keeps the g33 companion${gap ? `, but it stays blocked while the g33 adapter is unavailable: ${gap}; run \`${PJ_SKILLS} enable skill ${G33_SKILL}\` first` : ""}); a bare installer run would bypass the g33 update boundary`;
-  }
   if (version && compareBmadVersions(version, BMAD_FIRST_SCRIPTS_RELEASE) < 0) {
     return `this install (${BMAD_NPM_PACKAGE}@${version}) predates the first release that ships _bmad/scripts (${BMAD_FIRST_SCRIPTS_RELEASE}), so re-running its own installer cannot create them: run \`pj migrate bmad.version\` to upgrade it`;
   }
@@ -2597,16 +2551,14 @@ export function preflightBmadLifecycle(_ctx: Context): BmadLifecyclePreflightRes
 }
 
 
-/** Exported for the PJAN-180 real-installer oracle, which must run pjangler's exact invocation. */
-export function invokeBmadInstallerProcess(
+/** Run the non-interactive BMAD installer/upgrader against `repoRoot`. */
+function runBmadInstall(
   repoRoot: string,
   modules = selectedBmadModules(repoRoot),
   version = BMAD_INSTALLER_VERSION,
   extraArgs: string[] = [],
-  pkg?: BmadInstallerPackage,
 ): { ok: boolean; error?: string; stdout: string } {
-  // PJAN-180: a resolved package runs its fingerprinted entry directly.
-  const invocation = pkg?.entry ? { command: process.execPath, prefixArgs: [pkg.entry] } : bmadInstallerInvocation(version);
+  const invocation = bmadInstallerInvocation(version);
   const result = spawnSync(invocation.command, [...invocation.prefixArgs, ...bmadInstallerArgs(repoRoot, modules, extraArgs)], {
     encoding: "utf8", maxBuffer: 64 * 1024 * 1024,
     env: { ...process.env, FORCE_COLOR: "0", NO_COLOR: "1" },
@@ -2622,21 +2574,6 @@ export function invokeBmadInstallerProcess(
     return { ok: false, error: error || result.error?.message || `installer exited ${result.status}`, stdout };
   }
   return { ok: true, stdout };
-}
-
-/** Run the non-interactive BMAD installer/upgrader against `repoRoot`. */
-async function runBmadInstall(
-  repoRoot: string,
-  modules = selectedBmadModules(repoRoot),
-  version = BMAD_INSTALLER_VERSION,
-  extraArgs: string[] = [],
-): Promise<{ ok: boolean; error?: string; companion?: CompanionResult }> {
-  const installedSelection = manifestBmadModules(repoRoot);
-  const preservation = g33BmadUpdateBoundary(repoRoot, (installedSelection.status === "valid" && installedSelection.hasG33) || configuredBmadModuleSelection(repoRoot)?.hasG33);
-  if (preservation) return { ok: false, error: preservation.summary, companion: preservation };
-  const invoked = invokeBmadInstallerProcess(repoRoot, modules, version, extraArgs);
-  if (!invoked.ok) return invoked;
-  return { ok: true, companion: await runG33Companion(repoRoot, false, "bmad-install") };
 }
 
 
@@ -3328,7 +3265,7 @@ function removeMalformedCommentOpReferences(text: string): { text: string; chang
     return line.replace(/op:\/\/[^\s"'`]+/g, (value) => {
       if (isValidOpReference(value)) return value;
       changed = true;
-      return "<invalid 1Password reference removed by pjangler>";
+      return "<invalid DeLoSecrets reference removed by pjangler>";
     });
   });
   return { text: lines.join("\n"), changed };
@@ -4552,16 +4489,13 @@ function withInstallerSkillHandoff(check: RecipeOwnedCheck): RecipeOwnedCheck {
  * install made at the verified pin) and the pinned package resolves and
  * verifies. It is not every clone: a repo that does not track the install record
  * either also lacks `_config/manifest.yaml`, which only the installer writes, so
- * there the scripts come back and the installer path takes the rest (on a linked
- * g33 project with no companion adapter the update boundary withholds it, and
- * the result is `partial`, not `blocked`). An install off the pin declines the
+ * there the scripts come back and the installer path takes the rest. An install off the pin declines the
  * restore and converges only through the installer (the version work, PJAN-208).
  *
  * The same state machine and writer as bmad.setup-scripts
  * (bmadSetupScriptsState, applyBmadSetupScripts): the verified pinned package,
  * each file attested by the install's files-manifest.csv, nothing overwritten.
- * No upstream code runs, so it comes before the g33 update boundary, the dry run
- * and the installer, and outside the installer-skill handoff (no installer wrote
+ * No upstream code runs, so it comes before the dry run and the installer, and outside the installer-skill handoff (no installer wrote
  * any skills). The dry run previews what the real run does.
  *
  * - No sentinel gap, a tree with no installed BMAD, or an invalid install record
@@ -4642,7 +4576,7 @@ function setupScriptsDeclineReason(repoRoot: string, summary: string): string {
 function restoreScaffoldScripts(ctx: Context, finding: AuditFinding): ScaffoldScriptRestore {
   const selection = scaffoldModuleSelection(ctx.repoRoot);
   // A never-installed tree is a fresh install's to write; an invalid install record blocks in the base migrate.
-  if (selection.status === "invalid" || !isInstalledBmadProject(ctx.repoRoot, selection.hadManifestG33 || selection.hadTomlG33)) return { kind: "none" };
+  if (selection.status === "invalid" || !isInstalledBmadProject(ctx.repoRoot)) return { kind: "none" };
   const issues = bmadScaffoldIssues(ctx.repoRoot, selection);
   const missing = issues.gaps.filter((gap) => isScaffoldScriptGap(gap.path)).map((gap) => join(ctx.repoRoot, "_bmad", gap.path));
   if (!missing.length) return { kind: "none" };
@@ -4700,7 +4634,7 @@ function restoredScriptsAndRest(ctx: Context, restore: Extract<ScaffoldScriptRes
 }
 
 export function createBmadChecks(): RecipeOwnedCheck[] {
-return ([
+const bmadChecks = ([
   {
     id: "bmad.scaffold",
     title: "BMAD modules/docs scaffold",
@@ -4740,35 +4674,17 @@ return ([
         };
       }
       const selectedModules = selection.modules;
-      const { hadManifestG33, hadTomlG33 } = selection;
       const linkPlan = planRetiredBmadLinks(ctx, await skillActivations(ctx));
       if (linkPlan.conflicts.length) return {
         id: finding.id, title: finding.title, status: "blocked",
         summary: "BMAD skill links have unknown provenance; refusing installer before any change",
         changedFiles: [], details: linkPlan.conflicts, wroteNothing: true,
       };
-      const installedBmad = isInstalledBmadProject(ctx.repoRoot, hadManifestG33 || hadTomlG33);
-      const preservation = g33BmadUpdateBoundary(ctx.repoRoot, hadManifestG33 || hadTomlG33);
-      const channelArgs = bmadUpgradeChannelArgs(ctx.repoRoot, BMAD_INSTALLER_VERSION);
-      if (preservation) return {
-        id: finding.id, title: finding.title, status: "blocked", summary: preservation.summary,
-        changedFiles: [], details: companionDetails(preservation), bmadCompanion: preservation,
-      };
+      const installedBmad = isInstalledBmadProject(ctx.repoRoot);
+      const installerVersion = ctx.bmadInstallerVersion?.trim() || BMAD_INSTALLER_VERSION;
+      const channelArgs = bmadUpgradeChannelArgs(ctx.repoRoot, installerVersion);
       if (ctx.dryRun) {
         const issues = bmadScaffoldIssues(ctx.repoRoot, selection);
-        // An installed project's real run goes through the preservation preflight, so the preview mirrors it.
-        const companion = installedBmad ? await runG33PreUpdateCompanion(ctx.repoRoot) : await runG33Companion(ctx.repoRoot, true, "bmad-install");
-        if (installedBmad && ["unavailable", "conflict", "error"].includes(companion.status)) {
-          return {
-            id: finding.id,
-            title: finding.title,
-            status: "blocked",
-            summary: companion.summary,
-            changedFiles: [],
-            details: companionDetails(companion),
-            bmadCompanion: companion,
-          };
-        }
         changedFiles.push(...issues.gaps.map((gap) => join(ctx.repoRoot, "_bmad", gap.path)));
         changedFiles.push(...issues.nameIssues.paths);
         const previewLinks = evictLegacyBmadPackState(ctx, changedFiles, linkPlan);
@@ -4783,58 +4699,8 @@ return ([
           details: [
             ...previewLinks,
             ...(reservedPreview?.details ?? []),
-            `Would run: ${bmadInstallDisplay(ctx.repoRoot, selectedModules, BMAD_INSTALLER_VERSION, channelArgs)}`,
-            ...companionDetails(companion),
+            `Would run: ${bmadInstallDisplay(ctx.repoRoot, selectedModules, installerVersion, channelArgs)}`,
           ],
-          bmadCompanion: companion,
-        };
-      }
-
-      if (installedBmad && g33CompanionEnabled(ctx.repoRoot)) {
-        const before = bmadScaffoldIssues(ctx.repoRoot, selection);
-        const expectedChangedPaths = [
-          ...before.gaps.map((gap) => join(ctx.repoRoot, "_bmad", gap.path)),
-          ...before.nameIssues.paths,
-        ];
-        // PJAN-180: the rollback covers only the verified installer surface, or the whole tree with the reason.
-        const pkg = resolveBmadInstallerPackage(BMAD_INSTALLER_VERSION);
-        const scope = deriveBmadUpdateScope(ctx.repoRoot, { tools: BMAD_INSTALL_TOOLS, installer: pkg, companionSurfaces: G33_OWNED_SURFACES });
-        const update = await runBmadUpdateWithCompanionPreservation(ctx.repoRoot, {
-          hadManifestG33,
-          hadTomlG33,
-          scope,
-          beforeInstall: async () => {
-            const evictedChanges: string[] = [];
-            const details = evictLegacyBmadPackState(ctx, evictedChanges, linkPlan);
-            // Inside the update's backup window: a failed update rolls this edit back with the rest.
-            const reserved = evictReservedModuleEntries(ctx.repoRoot, ctx.dryRun);
-            return { changedFiles: [...evictedChanges, ...reserved.changedFiles], details: [...reserved.details, ...details] };
-          },
-          runInstaller: () => invokeBmadInstallerProcess(ctx.repoRoot, selectedModules, BMAD_INSTALLER_VERSION, channelArgs, pkg),
-        });
-        if (!update.ok) {
-          return {
-            id: finding.id,
-            title: finding.title,
-            status: "blocked",
-            summary: update.error ?? "Failed to run bmad-method install",
-            changedFiles: update.changedFiles,
-            details: [...update.details, ...await restoreInheritedActivationLinks(ctx, linkPlan)],
-            bmadCompanion: update.companion,
-          };
-        }
-        const finalChanged = Array.from(new Set([
-          ...expectedChangedPaths.filter(existsSync),
-          ...update.changedFiles,
-        ])).sort();
-        return {
-          id: finding.id,
-          title: finding.title,
-          status: finalChanged.length ? "applied" : "noop",
-          summary: finalChanged.length ? "Installed BMAD scaffold via bmad-method" : "No changes required",
-          changedFiles: finalChanged,
-          details: update.details,
-          bmadCompanion: update.companion,
         };
       }
 
@@ -4847,10 +4713,10 @@ return ([
       // that no longer holds the pack, and the installer must be able to write
       // real directories at those names.
       const evicted = evictLegacyBmadPackState(ctx, changedFiles, linkPlan);
-      // No whole-tree backup on this path, so the manifest edit carries its own undo.
+      // No backup is taken, so the manifest edit carries its own undo.
       const reserved = installedBmad ? evictReservedModuleEntries(ctx.repoRoot, false) : undefined;
       if (reserved) evicted.unshift(...reserved.details);
-      const install = await runBmadInstall(ctx.repoRoot, selectedModules, BMAD_INSTALLER_VERSION, channelArgs);
+      const install = runBmadInstall(ctx.repoRoot, selectedModules, installerVersion, channelArgs);
       if (!install.ok && reserved?.original !== undefined) {
         writeFileSync(reserved.changedFiles[0]!, reserved.original, "utf8");
         evicted.push("restored _bmad/_config/manifest.yaml after the failed install");
@@ -4867,7 +4733,7 @@ return ([
         };
       }
 
-      changedFiles.push(...expectedChangedPaths.filter(existsSync), ...(reserved?.changedFiles ?? []), ...(install.companion?.changedFiles ?? []));
+      changedFiles.push(...expectedChangedPaths.filter(existsSync), ...(reserved?.changedFiles ?? []));
 
       return {
         id: finding.id,
@@ -4875,8 +4741,7 @@ return ([
         status: changedFiles.length ? "applied" : "noop",
         summary: changedFiles.length ? "Installed BMAD scaffold via bmad-method" : "No changes required",
         changedFiles,
-        details: [...evicted, ...(install.companion ? companionDetails(install.companion) : [])],
-        bmadCompanion: install.companion,
+        details: evicted,
       };
     },
   },
@@ -5102,35 +4967,15 @@ return ([
       const selectedModules = manifestSelection.status === "valid"
         ? manifestSelection.modules
         : configuredBmadModuleSelection(ctx.repoRoot)?.modules ?? [...DEFAULT_BMAD_MODULES];
-      const hadManifestG33 = manifestSelection.status === "valid" && manifestSelection.hasG33;
-      const hadTomlG33 = Boolean(configuredBmadModuleSelection(ctx.repoRoot)?.hasG33);
       const linkPlan = planRetiredBmadLinks(ctx, await skillActivations(ctx));
       if (linkPlan.conflicts.length) return {
         id: finding.id, title: finding.title, status: "blocked",
         summary: "BMAD skill links have unknown provenance; refusing installer before any change",
         changedFiles: [], details: linkPlan.conflicts, wroteNothing: true,
       };
-      const preservation = g33BmadUpdateBoundary(ctx.repoRoot, hadManifestG33 || hadTomlG33);
-      if (preservation) return {
-        id: finding.id, title: finding.title, status: "blocked", summary: preservation.summary,
-        changedFiles: [], details: companionDetails(preservation), bmadCompanion: preservation, wroteNothing: true,
-      };
       const channelArgs = bmadUpgradeChannelArgs(ctx.repoRoot, available ?? BMAD_TARGET_CHANNEL);
 
       if (ctx.dryRun) {
-        const companion = await runG33PreUpdateCompanion(ctx.repoRoot);
-        if (["unavailable", "conflict", "error"].includes(companion.status)) {
-          return {
-            id: finding.id,
-            title: finding.title,
-            status: "blocked",
-            summary: companion.summary,
-            changedFiles: [],
-            details: companionDetails(companion),
-            bmadCompanion: companion,
-            wroteNothing: true,
-          };
-        }
         return {
           id: finding.id,
           title: finding.title,
@@ -5141,59 +4986,12 @@ return ([
             ...evictLegacyBmadPackState(ctx, [], linkPlan),
             ...evictReservedModuleEntries(ctx.repoRoot, true).details,
             `Would run: ${bmadInstallDisplay(ctx.repoRoot, selectedModules, available ?? BMAD_TARGET_CHANNEL, channelArgs)}`,
-            ...companionDetails(companion),
           ],
-          bmadCompanion: companion,
         };
       }
 
-      if (g33CompanionEnabled(ctx.repoRoot)) {
-        // PJAN-180: the rollback covers only the verified installer surface, or the whole tree with the reason.
-        const pkg = resolveBmadInstallerPackage(available ?? BMAD_TARGET_CHANNEL);
-        const scope = deriveBmadUpdateScope(ctx.repoRoot, { tools: BMAD_INSTALL_TOOLS, installer: pkg, companionSurfaces: G33_OWNED_SURFACES });
-        const update = await runBmadUpdateWithCompanionPreservation(ctx.repoRoot, {
-          hadManifestG33,
-          hadTomlG33,
-          scope,
-          beforeInstall: async () => {
-            const evictedChanges: string[] = [];
-            const details = evictLegacyBmadPackState(ctx, evictedChanges, linkPlan);
-            // Inside the update's backup window: a failed update rolls this edit back with the rest.
-            const reserved = evictReservedModuleEntries(ctx.repoRoot, ctx.dryRun);
-            return { changedFiles: [...evictedChanges, ...reserved.changedFiles], details: [...reserved.details, ...details] };
-          },
-          runInstaller: () => invokeBmadInstallerProcess(ctx.repoRoot, selectedModules, available ?? BMAD_TARGET_CHANNEL, channelArgs, pkg),
-        });
-        if (!update.ok) {
-          return {
-            id: finding.id,
-            title: finding.title,
-            status: "blocked",
-            summary: update.error ?? "Failed to upgrade BMAD via installer",
-            changedFiles: update.changedFiles,
-            details: [...update.details, ...await restoreInheritedActivationLinks(ctx, linkPlan)],
-            bmadCompanion: update.companion,
-          };
-        }
-        const nowInstalled = readInstalledBmadVersion(ctx.repoRoot);
-        const upgraded = Boolean(nowInstalled && installed && compareBmadVersions(nowInstalled, installed) > 0);
-        const changed = Array.from(new Set([
-          ...(upgraded ? [manifestPath] : []),
-          ...update.changedFiles,
-        ])).sort();
-        return {
-          id: finding.id,
-          title: finding.title,
-          status: changed.length ? "applied" : "noop",
-          summary: upgraded ? `Upgraded BMAD ${installed} -> ${nowInstalled}` : `BMAD reinstalled (${nowInstalled ?? "?"})`,
-          changedFiles: changed,
-          details: update.details,
-          bmadCompanion: update.companion,
-        };
-      }
-
-      // No whole-tree backup on this path, so the manifest edit carries its own undo.
-      // PJAN-212: this path has no rollback, so a failed installer may have half-written the repo.
+      // No backup is taken, so the manifest edit carries its own undo.
+      // PJAN-212: there is no rollback, so a failed installer may have half-written the repo.
       // The snapshot is taken before any write here; after a failure (and the manifest's own undo)
       // the tree either still matches it, provably untouched, or the damage is named.
       // Clear proven pack links before the installer, not afterwards: its
@@ -5202,7 +5000,7 @@ return ([
       const evictedChanges: string[] = [];
       const evicted = evictLegacyBmadPackState(ctx, evictedChanges, linkPlan);
       const reserved = evictReservedModuleEntries(ctx.repoRoot, false);
-      const install = await runBmadInstall(ctx.repoRoot, selectedModules, available ?? BMAD_TARGET_CHANNEL, channelArgs);
+      const install = runBmadInstall(ctx.repoRoot, selectedModules, available ?? BMAD_TARGET_CHANNEL, channelArgs);
       if (!install.ok) {
         if (reserved.original !== undefined) writeFileSync(reserved.changedFiles[0]!, reserved.original, "utf8");
         const damaged = changedTreePaths(ctx.repoRoot, beforeInstall, snapshotTree(ctx.repoRoot, { tolerateUnreadable: true, tolerateVanished: true }))
@@ -5230,7 +5028,6 @@ return ([
       const changed = Array.from(new Set([
         ...(upgraded ? [manifestPath] : []),
         ...evictedChanges,
-        ...(install.companion?.changedFiles ?? []),
       ]));
       return {
         id: finding.id,
@@ -5238,8 +5035,7 @@ return ([
         status: changed.length ? "applied" : "noop",
         summary: upgraded ? `Upgraded BMAD ${installed} -> ${nowInstalled}` : `BMAD reinstalled (${nowInstalled ?? "?"})`,
         changedFiles: changed,
-        details: [...reserved.details, ...evicted, ...(install.companion ? companionDetails(install.companion) : [])],
-        bmadCompanion: install.companion,
+        details: [...reserved.details, ...evicted],
       };
     },
   },
@@ -5314,6 +5110,18 @@ return ([
     },
   },
 ] satisfies RecipeOwnedCheck[]).map(withInstallerSkillHandoff).map(withScaffoldScriptRestore);
+// g33 is retired: one `pj migrate --all` removes its footprint first, so the installer runs over a clean tree
+// (nothing waits on it). bmad.integrity repairs through scaffold's own (wrapped) installer migrate, so it is
+// built from the finished scaffold check and sits after bmad.version, ahead of the CLI root projection.
+const scaffold = bmadChecks.find((check) => check.id === "bmad.scaffold");
+const integrity = scaffold ? createBmadIntegrityCheck(scaffold, {
+  pin: BMAD_INSTALLER_VERSION,
+  installedVersion: readInstalledBmadVersion,
+  verifiedVersions: Object.values(VERIFIED_BMAD_INSTALLERS),
+  compareVersions: compareBmadVersions,
+}) : undefined;
+const ordered = bmadChecks.flatMap((check) => check.id === "bmad.cli-roots" && integrity ? [integrity, check] : [check]);
+return [createG33RetireCheck(), ...(integrity && !ordered.includes(integrity) ? [...ordered, integrity] : ordered)];
 }
 
 
@@ -5574,6 +5382,8 @@ export function createProjectChecks(): RecipeOwnedCheck[] {
     ...createProjectProvenanceChecks(),
     ...createProjectMomoChecks(),
     ...createBoardSchemaChecks(),
+    // After the board rules: a Krebs scope needs a linked board to own.
+    ...createFleetChecks(),
   ];
 }
 

@@ -48,6 +48,15 @@ export function isLegacyReservedModuleEntry(entry: unknown): boolean {
 
 /** Read-only: the manifest text with legacy reserved-name entries removed, or undefined when there are none. */
 export function stripReservedModuleEntries(raw: string): { text: string; evicted: string[] } | undefined {
+  return stripModuleItems(raw, (entry) => isLegacyReservedModuleEntry(entry) ? String((entry as Record<string, unknown>).name) : undefined);
+}
+
+/**
+ * Read-only: the manifest text with every `modules:` list item `classify` names removed, or undefined
+ * when there are none. `classify` gets the parsed YAML item and returns its label to evict it. The
+ * line-level edit and the comment-ownership rules are the ones stripReservedModuleEntries always had.
+ */
+export function stripModuleItems(raw: string, classify: (entry: unknown) => string | undefined): { text: string; evicted: string[] } | undefined {
   const lines = raw.split(/(?<=\n)/);
   const key = lines.findIndex((line) => /^modules:\s*(#.*)?\r?\n?$/.test(line));
   if (key < 0) return undefined;
@@ -91,8 +100,8 @@ export function stripReservedModuleEntries(raw: string): { text: string; evicted
     let entry: unknown;
     try { entry = (YAML.parse(lines.slice(item.start, item.stop).join("")) as unknown[] | undefined)?.[0]; }
     catch { continue; }
-    if (!isLegacyReservedModuleEntry(entry)) continue;
-    const name = (entry as Record<string, unknown>).name as string;
+    const name = classify(entry);
+    if (name === undefined) continue;
     evicted.push(name);
     for (let index = item.start; index < item.stop; index++) drop.add(index);
   }

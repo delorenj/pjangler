@@ -1,5 +1,6 @@
 // Legacy relational adapter below is retained for explicit migration tooling only.
 import { Pool } from "pg";
+import { observeRegistryPoolErrors } from "./poolErrors";
 import { normalizeProjectId, resolveRegistryLocation } from "./registryClient";
 import type { PoolClient } from "pg";
 import type {
@@ -120,6 +121,7 @@ export class PgRegistryStore implements RegistryStore {
       password: config.password,
       database: config.database,
     });
+    observeRegistryPoolErrors(this.pool);
   }
 
   async load(): Promise<ProjectRegistry> {

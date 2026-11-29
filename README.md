@@ -72,10 +72,8 @@ disabled until explicitly enabled in `.project.json`.
 
 ## Parity audit
 
-BMAD recipes support an optional owner-provided g33 companion, opt-in only
-(`bmad.companion.enabled: true`; a linked 33god board does not enroll), with explicit opt-in/out, no-write previews, and structured
-optional outcomes. See [g33 companion](docs/g33-companion.md) for the callable
-configuration and the actual `pj recipe run bmad --dry-run --json` commands.
+g33 is retired: `bmad.g33-retire` removes any footprint it left behind and BMAD updates
+run with no g33 gate. See [g33 retired](docs/g33-retired.md).
 
 `pjangler audit` runs the deterministic 33god parity rules against a repository
 and exits nonzero when any of them fails. `pjangler migrate` applies the

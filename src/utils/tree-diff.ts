@@ -8,8 +8,7 @@ const TOP_LEVEL_EXCLUDED = new Set([".git", ".worktrees"]);
 // Live processes rewrite these while pj runs: the repo's own Hermes agent homes
 // (agents/hermes/<agent>/runtime: sqlite, logs, locks), dependency trees,
 // indexes, and any sqlite database with a live journal. They are never
-// installer or companion output, so a write there is not the subject's write,
-// and a rollback must never rewind a running daemon.
+// installer output, so a write there is not the subject's write.
 const RUNTIME_SEGMENTS = new Set(["node_modules", ".codegraph", "__pycache__"]);
 const RUNTIME_SUFFIXES = [".pid", ".sock", ".log", ".db-wal", ".db-shm", ".db-journal"];
 

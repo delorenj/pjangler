@@ -391,7 +391,7 @@ for (const ruleId of ["bmad.scaffold", "bmad.version"]) {
         const packSuffix = ["packs", "bmad", "6.0.0", "skills", name];
         mkdirSync(skills, { recursive: true });
         for (const dir of [home, ...["all-skills", "sets", "packs"].map((name) => join(catalog, name))]) mkdirSync(dir, { recursive: true });
-        writeFileSync(join(project, ".project.json"), JSON.stringify({ project_name: "project", bmad: { companion: { enabled: false } } }));
+        writeFileSync(join(project, ".project.json"), JSON.stringify({ project_name: "project" }));
         writeFileSync(join(project, ".agents", "skills.json"), JSON.stringify({ inherit_global: false, skills: scenario === "current-noncolliding" ? [name] : [] }));
         if (ruleId === "bmad.version") {
           mkdirSync(join(project, "_bmad", "_config"), { recursive: true });

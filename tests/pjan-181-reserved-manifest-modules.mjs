@@ -10,7 +10,7 @@ import { createBmadInstallerFixture } from "./helpers/pack-fixture.mjs";
 // (`- name: custom`, version null, source unknown) makes bmad-method's
 // _removeDeselectedModules delete _bmad/custom -- every team override and custom
 // workflow -- and then crash. The pre-install step must drop that entry (and only
-// that entry, byte-for-byte elsewhere) inside the update's backup window.
+// that entry, byte-for-byte elsewhere), undoing the edit if the installer fails.
 // The installer fixture mimics _removeDeselectedModules, so these assertions fail
 // without the fix. Cold CI has no ~/code/skillex; everything lives in /tmp scratch.
 const root = resolve(import.meta.dirname, "..");
@@ -18,7 +18,6 @@ const scratch = mkdtempSync(join("/tmp", "pjan-181-reserved-"));
 const cli = join(root, "dist", "index.js");
 const isolatedHome = join(scratch, "home");
 const catalog = join(scratch, "catalog");
-const adapter = join(scratch, "adapter.mjs");
 const seen = join(scratch, "installer-saw.json");
 const failOnceState = join(scratch, "fail-once");
 const put = (path, content) => { mkdirSync(dirname(path), { recursive: true }); writeFileSync(path, content); };
@@ -55,25 +54,6 @@ process.exit(run.status??1);
 `);
 chmodSync(recorder, 0o755);
 
-put(adapter, `
-import {existsSync,mkdirSync,readFileSync,writeFileSync} from 'node:fs';
-import {dirname,join} from 'node:path';
-export async function companion(request) {
-  const {operation,projectRoot}=request;
-  const content=join(projectRoot,'_bmad','g33','companion.md');
-  const mapping=join(projectRoot,'_bmad','_config','g33-mapping.json');
-  const expected='PJangler reserved-module fixture companion\\n';
-  const mapped='{"g33":"fixture reference"}\\n';
-  const valid=existsSync(content)&&readFileSync(content,'utf8')===expected&&existsSync(mapping)&&readFileSync(mapping,'utf8')===mapped;
-  const result=(status,summary,evidence=[])=>({schemaVersion:1,status,summary,details:['PJangler fixture only',request.reason],evidence});
-  if(operation==='observe')return result(valid?'installed':'missing',valid?'Content and mappings observed':'Missing content or mapping',valid?['Exact companion bytes verified','Exact mapping bytes verified']:[]);
-  if(operation==='plan')return result(valid?'unchanged':'planned',valid?'Companion converged':'Would reconcile fixture companion');
-  if(operation!=='apply')throw new Error('unexpected operation');
-  for(const [path,text]of [[content,expected],[mapping,mapped]]){mkdirSync(dirname(path),{recursive:true});writeFileSync(path,text);}
-  return result('changed','Applied fixture companion');
-}
-`);
-
 const env = hermeticEnv({
   HOME: isolatedHome,
   XDG_CONFIG_HOME: join(isolatedHome, ".config"), XDG_CACHE_HOME: join(isolatedHome, ".cache"),
@@ -101,15 +81,14 @@ const LEGACY_CUSTOM = [
   "    repoUrl: null",
   "",
 ].join("\n");
-const manifestText = ({ g33, custom = LEGACY_CUSTOM }) => [
+const manifestText = ({ custom = LEGACY_CUSTOM }) => [
   "installation:", "  version: 6.11.0", "  installDate: 2026-03-08T19:53:52.586Z",
   "modules:",
   "  - name: core", "    version: 6.11.0", "    source: built-in", "    npmPackage: null",
   custom.replace(/\n$/, ""),
-  ...(g33 ? ["  - name: g33", "    version: 1.0.0", "    source: custom"] : []),
   "ides:", "  - claude-code", "  - codex", "",
 ].filter((line) => line !== "").join("\n");
-const WITHOUT_CUSTOM = (g33) => manifestText({ g33, custom: "" });
+const WITHOUT_CUSTOM = () => manifestText({ custom: "" });
 const CUSTOM_FILES = {
   "config.toml": "[workflow]\nteam = \"override\"\n",
   "bmad-build.toml": "persistent_facts = [\"team fact\"]\n",
@@ -117,14 +96,12 @@ const CUSTOM_FILES = {
 };
 
 /** An installed project at BMAD 6.11.0 with `_bmad/custom` content and a manifest built by `manifest`. */
-function project(name, { g33 = false, manifest = manifestText({ g33 }) } = {}) {
+function project(name, { manifest = manifestText({}) } = {}) {
   const target = join(scratch, name);
   mkdirSync(target);
   put(join(target, ".project.json"), JSON.stringify({
     project_id: name, project_name: name,
     ticket_provider: { type: "plane", state: "linked", workspace: "33god", board_id: "fixture-board" },
-    // A linked 33god project defaults to g33 enrolment; opting out is what selects the plain (no whole-tree backup) path.
-    bmad: { companion: g33 ? { adapter: { module: adapter, exportName: "companion", options: {} } } : { enabled: false } },
   }));
   put(join(target, ".agents", "skills.json"), '{"inherit_global":false,"skills":[]}\n');
   put(join(target, ".agents", "skills", "bmad-fixture", "SKILL.md"), "Native BMAD CLI fixture\n");
@@ -142,12 +119,10 @@ const recorded = () => JSON.parse(readFileSync(seen, "utf8"));
 const recording = { PJ_BMAD_INSTALLER: recorder };
 
 try {
-  for (const g33 of [false, true]) {
-    const flavor = g33 ? "g33 path (whole-tree backup)" : "plain path";
-
+  {
     // 1. Dry run reports the eviction and writes nothing.
     {
-      const { target, manifestPath } = project(`dry-${g33}`, { g33 });
+      const { target, manifestPath } = project("dry");
       const before = snapshot(target);
       const preview = run(target, ["migrate", "bmad.version", "--dry-run"], 0);
       assert.equal(preview.results[0].status, "applied");
@@ -155,34 +130,34 @@ try {
       assert.deepEqual(snapshot(target), before, "dry run writes nothing");
       assert.match(readFileSync(manifestPath, "utf8"), /- name: custom/);
       rmSync(seen, { force: true });
-      checkpoint(`bmad.version dry run reports the eviction without writing (${flavor})`);
+      checkpoint("bmad.version dry run reports the eviction without writing");
     }
 
     // 2. A real run: the installer is handed the manifest minus the entry, byte-for-byte otherwise,
     //    and _bmad/custom survives the (fixture-mimicked) deselected-module removal.
     {
-      const { target, manifestPath } = project(`real-${g33}`, { g33 });
+      const { target, manifestPath } = project("real");
       const upgraded = run(target, ["migrate", "bmad.version"], 0, recording);
       assert.equal(upgraded.results[0].status, "applied", JSON.stringify(upgraded.results[0]));
       assert.match(upgraded.results[0].details.join("\n"), /removed legacy manifest module "custom" \(no version or source\)/);
-      assert.equal(recorded().manifest, WITHOUT_CUSTOM(g33), "installer saw the manifest with only the custom entry removed");
+      assert.equal(recorded().manifest, WITHOUT_CUSTOM(), "installer saw the manifest with only the custom entry removed");
       assert.equal(recorded().customExists, true);
       assert.match(readFileSync(manifestPath, "utf8"), /version:\s*6\.12\.\d+/, "BMAD upgraded");
       customIntact(target);
       assert.equal(existsSync(join(target, "_bmad", "custom", ".gitignore")), false, "fixture crash path was not taken");
-      checkpoint(`bmad.version evicts the legacy custom entry and keeps _bmad/custom (${flavor})`);
+      checkpoint("bmad.version evicts the legacy custom entry and keeps _bmad/custom");
     }
 
     // 3. A failed update restores the manifest, entry included.
     {
-      const { target, manifestPath } = project(`fail-${g33}`, { g33 });
+      const { target, manifestPath } = project("fail");
       const original = readFileSync(manifestPath, "utf8");
       rmSync(failOnceState, { force: true });
       const failed = run(target, ["migrate", "bmad.version"], 1, { ...recording, PJ_BMAD_FIXTURE_FAIL_ONCE_STATE: failOnceState });
       assert.equal(failed.results[0].status, "blocked");
       assert.equal(readFileSync(manifestPath, "utf8"), original, "failed update restores the manifest byte-for-byte");
       customIntact(target);
-      checkpoint(`a failed update restores the evicted entry (${flavor})`);
+      checkpoint("a failed update restores the evicted entry");
     }
   }
 
@@ -193,7 +168,7 @@ try {
     rmSync(join(target, "_bmad", "scripts", "resolve_config.py"), { force: true });
     const result = run(target, ["migrate", "bmad.scaffold"], undefined, recording);
     assert.equal(result.results[0].status, "applied", JSON.stringify(result.results[0]));
-    assert.equal(recorded().manifest, WITHOUT_CUSTOM(false));
+    assert.equal(recorded().manifest, WITHOUT_CUSTOM());
     assert.match(result.results[0].details.join("\n"), /removed legacy manifest module "custom"/);
     customIntact(target);
     checkpoint("bmad.scaffold evicts the legacy custom entry too");
@@ -206,7 +181,7 @@ try {
     ["a custom entry with a real source", "  - name: custom\n    version: null\n    source: external\n"],
     ["a non-reserved name with null version/source", "  - name: tiller\n    version: null\n    source: unknown\n"],
   ]) {
-    const { target, manifestPath } = project(`keep-${label.replace(/\W+/g, "-")}`, { manifest: manifestText({ g33: false, custom }) });
+    const { target, manifestPath } = project(`keep-${label.replace(/\W+/g, "-")}`, { manifest: manifestText({ custom }) });
     const original = readFileSync(manifestPath, "utf8");
     rmSync(seen, { force: true });
     run(target, ["migrate", "bmad.version"], undefined, recording);
@@ -217,7 +192,7 @@ try {
   // 6. Every reserved name is covered, and a manifest with nothing to drop is not rewritten.
   for (const name of ["custom", "scripts", "_config", "_memory", "memory", "render"]) {
     const entry = `  - name: ${name}\n    version: null\n    source: unknown\n`;
-    const { target } = project(`reserved-${name}`, { manifest: manifestText({ g33: false, custom: entry }) });
+    const { target } = project(`reserved-${name}`, { manifest: manifestText({ custom: entry }) });
     rmSync(seen, { force: true });
     const preview = run(target, ["migrate", "bmad.version", "--dry-run"], 0);
     assert.match(preview.results[0].details.join("\n"), new RegExp(`would remove legacy manifest module "${name}"`));
@@ -234,7 +209,7 @@ try {
     const manifest = [...head, ...LEGACY_CUSTOM.replace(/\n$/, "").split("\n"), "ides:", "  - claude-code", "  - codex"].join("\n");
     // Same manifest with only the legacy `custom` lines gone; both comments survive.
     const expected = [...head, "ides:", "  - claude-code", "  - codex"].join("\n");
-    const { target } = project("commented-manifest", { g33: false, manifest });
+    const { target } = project("commented-manifest", { manifest });
     const preview = run(target, ["migrate", "bmad.version", "--dry-run"], 0);
     assert.match(preview.results[0].details.join("\n"), /would remove legacy manifest module "custom" \(no version or source\)/);
     rmSync(seen, { force: true });

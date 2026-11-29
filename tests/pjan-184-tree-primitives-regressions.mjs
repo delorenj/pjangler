@@ -7,7 +7,7 @@ import { spawnSync } from "node:child_process";
 import { hermeticEnv } from "./helpers/hermetic-env.mjs";
 import { buildHermeticSuite } from "./helpers/hermetic-bundle.mjs";
 
-// Hermetic wrapper (the pjan-178 pattern): bundle the .ts suite against src/
+// Hermetic wrapper: bundle the .ts suite against src/
 // and run it in a clean environment. No network.
 const root = resolve(import.meta.dirname, "..");
 const scratch = mkdtempSync(join(tmpdir(), "pjan-184-tree-primitives-build-"));

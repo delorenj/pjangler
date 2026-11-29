@@ -7,7 +7,7 @@ import { spawnSync } from "node:child_process";
 import { hermeticEnv } from "./helpers/hermetic-env.mjs";
 import { buildHermeticSuite } from "./helpers/hermetic-bundle.mjs";
 
-// PJAN-180 real-installer surface oracle: a network/cache-backed release gate
+// PJAN-180 real-installer fingerprint oracle (file name kept for CI, mise and the PJAN-198 probe): a network/cache-backed release gate
 // (like test:bmad-installer-contract), NOT part of the hermetic npm test. It
 // fails, never skips. `mise run bmad:verify-surface <version>` runs it for one
 // version with --print-fingerprint to produce the VERIFIED_BMAD_INSTALLERS line.

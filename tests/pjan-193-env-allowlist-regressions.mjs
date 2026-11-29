@@ -75,7 +75,7 @@ process.on("exit", () => writeFileSync(${JSON.stringify(dump)}, JSON.stringify({
       assert.equal(Object.hasOwn(seen.env, name), false, `${name} reached the pj child (value ${JSON.stringify(seen.env[name])})`);
     }
     // Not just the planted names: nothing outside the allowlist may arrive.
-    const allowed = new Set([...Object.keys(PASSTHROUGH), "TMPDIR", "PYTHONDONTWRITEBYTECODE", "HOME", "PJ_FIXTURE_VALUE"]);
+    const allowed = new Set([...Object.keys(PASSTHROUGH), "TMPDIR", "PYTHONDONTWRITEBYTECODE", "PJ_SKIP_KREBS_SCOPE", "HOME", "PJ_FIXTURE_VALUE"]);
     const unexpected = Object.keys(seen.env).filter((name) => !allowed.has(name) && !/^LC_[A-Z]+$/.test(name));
     assert.deepEqual(unexpected, [], `variables outside the allowlist reached the pj child: ${unexpected.join(", ")}`);
     assert.equal(seen.env.HOME, fixtureHome, "the fixture HOME wins, never the operator's");

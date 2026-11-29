@@ -63,7 +63,7 @@ const checkpoint = (label) => { checks++; console.log(`PASS ${label}`); };
 try {
   assert.ok(shield, "the suite preamble did not run: in-process code sees the operator env");
   const grants = new Set(Object.keys(SUITE_PASSTHROUGH).filter((name) => SUITE_PASSTHROUGH[name].suites.includes(shield.suite)));
-  const allowed = new Set([...Object.keys(PASSTHROUGH), ...grants, "HOME", "TMPDIR", "PYTHONDONTWRITEBYTECODE"]);
+  const allowed = new Set([...Object.keys(PASSTHROUGH), ...grants, "HOME", "TMPDIR", "PYTHONDONTWRITEBYTECODE", "PJ_SKIP_KREBS_SCOPE"]);
   const outside = seen.keys.filter((name) => !allowed.has(name) && !/^LC_[A-Z]+$/.test(name));
   assert.deepEqual(outside, [], `operator variables reached in-process code: ${outside.join(", ")}`);
   checkpoint(`in-process env holds only the allowlist (${seen.keys.length} names, none outside it)`);
