@@ -1,6 +1,6 @@
 import { normalizeProjectId } from "../project/registryClient";
 import { changedTreePaths, snapshotTree } from "../utils/tree-diff";
-import type { BmadInstallerPackage } from "../bmad/verified-installers";
+import { VERIFIED_BMAD_INSTALLERS, type BmadInstallerPackage } from "../bmad/verified-installers";
 import { existsSync, lstatSync, mkdirSync, readFileSync, readlinkSync, readdirSync, realpathSync, renameSync, symlinkSync, unlinkSync, writeFileSync, chmodSync, copyFileSync, rmSync } from "node:fs";
 import { planBmadSetupScripts, applyBmadSetupScripts, describeDeclined, inspectBmadSetupScripts, REQUIRED_BMAD_SETUP_SCRIPTS, type DeclinedScript } from "../bmad/setup-scripts";
 import { basename, dirname, isAbsolute, join, parse, relative, resolve, sep } from "node:path";
@@ -143,6 +143,12 @@ export interface Context {
   homeDir: string;
   /** Exact BMAD package version used by an in-flight fresh-project transaction. */
   bmadVersionPin?: string;
+  /**
+   * The exact bmad-method version bmad.scaffold's migrate installs with; absent means the
+   * verified pin (BMAD_INSTALLER_VERSION). Only bmad.integrity sets it, to repair an install at its
+   * own verified version instead of moving it to the pin.
+   */
+  bmadInstallerVersion?: string;
   // PJAN-28: opt-in gate for mapping legacy committed skills into
   // .agents/skills.json. Absent/false => migrate only REPORTS the proposal.
   acceptRegistryMatches?: boolean;
@@ -4675,7 +4681,8 @@ const bmadChecks = ([
         changedFiles: [], details: linkPlan.conflicts, wroteNothing: true,
       };
       const installedBmad = isInstalledBmadProject(ctx.repoRoot);
-      const channelArgs = bmadUpgradeChannelArgs(ctx.repoRoot, BMAD_INSTALLER_VERSION);
+      const installerVersion = ctx.bmadInstallerVersion?.trim() || BMAD_INSTALLER_VERSION;
+      const channelArgs = bmadUpgradeChannelArgs(ctx.repoRoot, installerVersion);
       if (ctx.dryRun) {
         const issues = bmadScaffoldIssues(ctx.repoRoot, selection);
         changedFiles.push(...issues.gaps.map((gap) => join(ctx.repoRoot, "_bmad", gap.path)));
@@ -4692,7 +4699,7 @@ const bmadChecks = ([
           details: [
             ...previewLinks,
             ...(reservedPreview?.details ?? []),
-            `Would run: ${bmadInstallDisplay(ctx.repoRoot, selectedModules, BMAD_INSTALLER_VERSION, channelArgs)}`,
+            `Would run: ${bmadInstallDisplay(ctx.repoRoot, selectedModules, installerVersion, channelArgs)}`,
           ],
         };
       }
@@ -4709,7 +4716,7 @@ const bmadChecks = ([
       // No backup is taken, so the manifest edit carries its own undo.
       const reserved = installedBmad ? evictReservedModuleEntries(ctx.repoRoot, false) : undefined;
       if (reserved) evicted.unshift(...reserved.details);
-      const install = runBmadInstall(ctx.repoRoot, selectedModules, BMAD_INSTALLER_VERSION, channelArgs);
+      const install = runBmadInstall(ctx.repoRoot, selectedModules, installerVersion, channelArgs);
       if (!install.ok && reserved?.original !== undefined) {
         writeFileSync(reserved.changedFiles[0]!, reserved.original, "utf8");
         evicted.push("restored _bmad/_config/manifest.yaml after the failed install");
@@ -5107,7 +5114,12 @@ const bmadChecks = ([
 // (nothing waits on it). bmad.integrity repairs through scaffold's own (wrapped) installer migrate, so it is
 // built from the finished scaffold check and sits after bmad.version, ahead of the CLI root projection.
 const scaffold = bmadChecks.find((check) => check.id === "bmad.scaffold");
-const integrity = scaffold ? createBmadIntegrityCheck(scaffold, { pin: BMAD_INSTALLER_VERSION, installedVersion: readInstalledBmadVersion }) : undefined;
+const integrity = scaffold ? createBmadIntegrityCheck(scaffold, {
+  pin: BMAD_INSTALLER_VERSION,
+  installedVersion: readInstalledBmadVersion,
+  verifiedVersions: Object.values(VERIFIED_BMAD_INSTALLERS),
+  compareVersions: compareBmadVersions,
+}) : undefined;
 const ordered = bmadChecks.flatMap((check) => check.id === "bmad.cli-roots" && integrity ? [integrity, check] : [check]);
 return [createG33RetireCheck(), ...(integrity && !ordered.includes(integrity) ? [...ordered, integrity] : ordered)];
 }
