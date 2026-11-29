@@ -24,8 +24,7 @@ import { FIXTURE_COMPARABLE_PATHS, applyBmbSetupModel, bmadTreeShape } from "./h
 //   4. repeats setup and repair (AC3: the two flows flip-flop for good, and must converge at each step)
 //   5. deletes config.toml / scripts/ / cis/config.yaml from the real tree -> rows 5, 6, 7
 //   6. deletes only scripts/ and runs `pj migrate bmad.scaffold`: the missing scripts come back from
-//      the verified pinned package with no reinstall (install record byte-identical), also on a
-//      project the g33 boundary would withhold a reinstall from
+//      the verified pinned package with no reinstall (install record byte-identical)
 // and it keeps the hermetic suite honest: the structural BMB model and the installer fixture that
 // tests/pjan-166-config-authority-regressions.mjs runs on are compared with what really happened,
 // the model after EVERY real setup run. Row 4 is built from real outputs too: the real post-BMB
@@ -221,7 +220,7 @@ function assertScriptLines(label, finding, scripts = RUNTIME_SCRIPTS) {
 try {
   assert.ok(existsSync(cli), "build first: npm run build (the contract drives dist/index.js)");
   mkdirSync(target, { recursive: true });
-  writeFileSync(join(target, ".project.json"), `${JSON.stringify({ project_id: "pjan-166-contract", project_name: projectName, bmad: { companion: { enabled: false } } })}\n`);
+  writeFileSync(join(target, ".project.json"), `${JSON.stringify({ project_id: "pjan-166-contract", project_name: projectName })}\n`);
   const foreign = join(target, "notes-operator-dirty.txt");
   writeFileSync(foreign, "operator's uncommitted work\n");
   mkdirSync(bmad("custom"), { recursive: true });
@@ -378,8 +377,7 @@ try {
   // ---- 6. scripts are the only gap: restored from the verified pinned package, never reinstalled ----
   // `_bmad/scripts/` is git-ignored machine-wide, so every fresh clone and new worktree of a repo that
   // does not track it starts exactly here. A reinstall rewrites tracked files and the install record,
-  // and on a linked g33 project with no companion adapter it is withheld outright (`blocked`), though
-  // bmad.setup-scripts closes the same gap from the pinned package with no reinstall.
+  // though bmad.setup-scripts closes the same gap from the pinned package with no reinstall.
   const scriptsDir = bmad("scripts");
   const heldScripts = join(scratch, "held-installed-scripts");
   cpSync(scriptsDir, heldScripts, { recursive: true });
@@ -404,30 +402,6 @@ try {
     assert.equal(sha(path), sha(join(heldScripts, path.slice(scriptsDir.length + 1))), `${path} must be byte-identical to what the real installer wrote`);
   }
   assert.equal(audit("scripts restored").status, "pass");
-
-  // The same gap on a project the g33 boundary governs: enabled, with no adapter configured.
-  const projectJson = readFileSync(join(target, ".project.json"), "utf8");
-  writeFileSync(join(target, ".project.json"), `${JSON.stringify({ project_id: "pjan-166-contract", project_name: projectName, bmad: { companion: { enabled: true } } })}\n`);
-  try {
-    const cisConfig = readFileSync(bmad("cis", "config.yaml"));
-    rmSync(scriptsDir, { recursive: true });
-    rmSync(bmad("cis", "config.yaml"));
-    // Control: a second gap makes the repair a reinstall, which the boundary withholds. Without it
-    // the next step proves nothing about the boundary.
-    const withheld = migrate("scripts and cis missing, g33 enabled with no adapter");
-    // The scripts are still restorable from attested bytes, so that part lands ("partial"); the
-    // installer-only gap (cis/config.yaml) stays withheld and is named, never reinstalled around.
-    assert.equal(withheld.result.status, "partial", JSON.stringify(withheld.result));
-    assert.match(withheld.result.summary, /BMAD update withheld: optional g33 companion adapter is not configured/);
-    assert.equal(existsSync(bmad("cis", "config.yaml")), false, "the withheld installer must not have rewritten cis/config.yaml");
-    rmSync(scriptsDir, { recursive: true });
-    writeFileSync(bmad("cis", "config.yaml"), cisConfig);
-    assertScriptsRestored("scripts only, g33 enabled with no adapter: restore, not blocked");
-    assert.equal(sha(bmad("_config", "manifest.yaml")), recordBefore, "no reinstall under the boundary either");
-    assert.equal(audit("scripts restored under the g33 boundary").status, "pass");
-  } finally {
-    writeFileSync(join(target, ".project.json"), projectJson);
-  }
 
   console.log("PJAN-166 BMB config-authority contract passed (real bmad-method install, real bmad-bmb-setup scripts, Contract A rows 1-7 on real trees, repeat setup/repair x3 each checked against the model, scripts-only restore with no reinstall)");
 } catch (error) {

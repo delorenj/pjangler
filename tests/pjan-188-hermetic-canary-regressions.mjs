@@ -11,7 +11,7 @@ import { HERMETIC_TMP_BASE, hermeticEnv, hermeticScratch, pickHermeticTmpBase } 
 // hermetic-env.mjs passes identically standalone, under scripts/run-tests.mjs,
 // and in CI — even when the surrounding environment is actively hostile.
 //
-// The regression it guards against is real history: pjan-167-g33-companion
+// The regression it guards against is real history: a BMAD recipe suite
 // failed standalone (`recipe run bmad --dry-run` → "skills.project-manifest:
 // 10 Skillex finding(s)") while passing under the runner, because the suite's
 // scratch — and with it the isolated home and XDG_STATE_HOME, the Skillex
@@ -28,14 +28,14 @@ import { HERMETIC_TMP_BASE, hermeticEnv, hermeticScratch, pickHermeticTmpBase } 
 //     state back inside a source repository and the recipe below fails);
 //   - HOME is a populated fake home (a global skills selection, a Skillex
 //     checkout mapping, a gitconfig) that would change behavior if inherited;
-//   - PLANE_*/TRELLO_* carry junk credentials; SKILLEX_* and PJ_G33_ADAPTER_*
-//     point at nonexistent paths.
+//   - PLANE_*/TRELLO_* carry junk credentials; SKILLEX_* points at nonexistent
+//     paths.
 //
 // Since PJAN-193 the hostile values are planted in THIS process's env, the
 // place an operator's shell puts them, and the child env is built by the
 // allowlist helper hermeticEnv(), which must keep every one of them out.
 //
-// Then the canary runs exactly what PJAN-167 runs — a 33god-enrolled project
+// Then the canary runs exactly what failed there — a 33god-linked project
 // and `recipe run bmad --dry-run` — through the helper's scratch and env, and
 // asserts the hermetic outcome: planned, exit 0, no Skillex refusal.
 
@@ -67,7 +67,6 @@ const hostileEnv = {
   PLANE_AUTOMATICAI_API_KEY: "junk", PLANE_INTELLIFORIA_API_KEY: "junk", PLANE_LASERTOAST_API_KEY: "junk",
   TRELLO_KEY: "junk", TRELLO_API_KEY: "junk", TRELLO_TOKEN: "junk",
   SKILLEX_HOME: "/definitely/not/skillex", SKILLEX_SOURCE_ROOT: "/definitely/not/here",
-  PJ_G33_ADAPTER_MODULE: "/definitely/not/an-adapter.mjs", PJ_G33_ADAPTER_EXPORT: "hostileExport",
   HERMES_FLEET_ENV: join(hostileHome, "fleet.env"),
   XDG_STATE_HOME: join(hostileHome, ".local", "state"), XDG_CONFIG_HOME: join(hostileHome, ".config"),
   XDG_CACHE_HOME: join(hostileHome, ".cache"), XDG_DATA_HOME: join(hostileHome, ".local", "share"),
@@ -111,38 +110,18 @@ try {
   }
   checkpoint("hermetic base and child-env allowlist hold under a poisoned TMPDIR and env");
 
-  // 4. The PJAN-167 fixture pattern, built entirely through the helper.
+  // 4. The fixture pattern, built entirely through the helper.
   const isolatedHome = join(scratch, "home");
   const catalog = join(scratch, "catalog");
-  const adapter = join(scratch, "callable-fixture.mjs");
   put(join(isolatedHome, ".agents", "skills.json"), '{"inherit_global":false,"skills":[]}\n');
   for (const name of ["all-skills", "sets", "packs"]) mkdirSync(join(catalog, name), { recursive: true });
   const upstream = createBmadInstallerFixture(scratch);
-  put(adapter, `
-import {existsSync,mkdirSync,readFileSync,writeFileSync} from 'node:fs';
-import {dirname,join} from 'node:path';
-export async function companion(request) {
-  const {operation,projectRoot}=request;
-  const content=join(projectRoot,'_bmad','g33','companion.md');
-  const mapping=join(projectRoot,'_bmad','_config','g33-mapping.json');
-  const expected='PJangler callable fixture companion\\n';
-  const mapped='{"g33":"fixture reference"}\\n';
-  const valid=existsSync(content)&&readFileSync(content,'utf8')===expected&&existsSync(mapping)&&readFileSync(mapping,'utf8')===mapped;
-  const result=(status,summary,evidence=[])=>({schemaVersion:1,status,summary,details:[],evidence,changedFiles:[]});
-  if(operation==='observe')return result(valid?'installed':'missing',valid?'Content and mappings observed':'Missing content or mapping');
-  if(operation==='plan')return result(valid?'unchanged':'planned',valid?'Companion converged':'Would reconcile fixture companion');
-  if(operation!=='apply')throw new Error('unexpected operation');
-  for(const [path,text]of [[content,expected],[mapping,mapped]]){mkdirSync(dirname(path),{recursive:true});writeFileSync(path,text);}
-  return result('changed','Applied fixture companion');
-}
-`);
   put(join(isolatedHome, ".cache", "pjangler", "bmad-dist-tags.json"), JSON.stringify({ fetchedAt: Date.now(), distTags: { latest: "6.12.0", next: "6.12.0" } }));
   const target = join(scratch, "eligible");
   mkdirSync(target);
   put(join(target, ".project.json"), JSON.stringify({
     project_id: "eligible", project_name: "eligible",
     ticket_provider: { type: "plane", state: "linked", workspace: "33god", board_id: "fixture-board" },
-    bmad: { companion: { adapter: { module: adapter, exportName: "companion", options: {} } } },
   }));
   put(join(target, ".agents", "skills.json"), '{"inherit_global":false,"skills":[]}\n');
   put(join(target, ".agents", "skills", "bmad-fixture", "SKILL.md"), "Native BMAD CLI fixture\n");
@@ -159,7 +138,7 @@ export async function companion(request) {
     GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_NOSYSTEM: "1",
   });
 
-  // 6. The exact command that failed standalone in PJAN-167.
+  // 6. The exact command that failed standalone.
   const run = spawnSync(process.execPath, [cli, "recipe", "run", "bmad", "--dry-run", "--json"], {
     cwd: target, env, encoding: "utf8", timeout: 120_000, maxBuffer: 20 * 1024 * 1024,
   });
@@ -169,7 +148,6 @@ export async function companion(request) {
   assert.deepEqual(payload.errors, [], "no phase errors, in particular no Skillex refusal");
   assert.doesNotMatch(run.stdout, /E_RECEIPT_UNSAFE_PATH/, "the Skillex receipt must never sit inside a source repository");
   assert.doesNotMatch(run.stdout, /Skillex finding/, "the skills phase must not carry Skillex findings");
-  assert.equal(payload.bmadCompanion.status, "planned", "the hostile PJ_G33_ADAPTER_MODULE must not reach the fixture adapter's verdict");
   const skillsPhase = [...(payload.phases ?? []), ...(payload.dependencyResults ?? []).flatMap((d) => d.phases ?? [])].find((p) => p.id === "skills.project-manifest");
   assert.equal(skillsPhase?.status, "planned", JSON.stringify(skillsPhase));
   checkpoint("recipe run bmad --dry-run is hermetic against a hostile TMPDIR/HOME/credentials env");

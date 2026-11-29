@@ -39,10 +39,6 @@ const SUITE_TIMEOUT_MS = 10 * 60 * 1000;
  */
 const QUARANTINED = new Map([
   // ["some-suite", "why it cannot pass here + what a fix requires"],
-  // Not environmental: a debt, quarantined 2026-11-19 so main can publish again
-  // (CI red since 2026-11-13). Owner: the pjangler PM desk. Remove this entry
-  // when the two blocks pass.
-  ["pjan-167-g33-companion", "c9f5643 added regression blocks for BMAD update behaviour src does not implement: 'Issue 2' (unknown-baseline native BMAD skill preserved) fails because `pj migrate bmad.version` returns noop where the test expects applied; 'Issue 3' (external symlink in .agents/skills refuses the update) runs after it and is unverified. Fix: implement them in the bmad.version update path, or move the blocks to the ticket that will. 'Issue 1' passes since the migrate result carries bmadCompanion."],
 ]);
 
 /** Repository gates. Cheap, and a failure here invalidates the suites below. */
@@ -112,7 +108,6 @@ const SUITES = [
   "tests/pjan-147-env-materialization-opt-out-regressions.mjs",
   "tests/pjan-57-lifecycle-recipes-regressions.mjs",
   "tests/pjan-113-notebook-bulk-regressions.mjs",
-  "tests/pjan-167-g33-companion.mjs",
   "tests/pjan-188-hermetic-canary-regressions.mjs",
   "tests/pjan-193-env-allowlist-regressions.mjs",
   "tests/pjan-196-suite-env-probe.mjs",
@@ -120,11 +115,7 @@ const SUITES = [
   "tests/pjan-198-operator-home-guard.mjs",
   "tests/pjan-198-pjan75-cli-src.mjs",
   "tests/pjan-198-installer-env-sentinel.mjs",
-  "tests/pjan-167-enrollment.mjs",
-  "tests/pjan-177-g33-enrollment.mjs",
-  "tests/pjan-178-g33-scoped-contract.mjs",
-  "tests/pjan-179-g33-preupdate-gap.mjs",
-  "tests/pjan-180-scoped-rollback.mjs",
+  "tests/pjan-g33-retire-regressions.mjs",
   "tests/pjan-181-reserved-manifest-modules.mjs",
   "tests/pjan-184-tree-primitives-regressions.mjs",
   "tests/pjan-57-dogfood-regressions.mjs",
@@ -153,6 +144,7 @@ const SUITES = [
   "tests/pjan-17-provider-parity-regressions.mjs",
   "tests/pjan-17-canonical-binding-regressions.mjs",
   "tests/board-schema-regressions.mjs",
+  "tests/pjan-krebs-scope-regressions.mjs",
   "tests/pjan-126-gitignore-policy-regressions.mjs",
   "tests/skillex-init-regressions.mjs",
   "tests/pjan-84-registry-flag-regressions.mjs",
@@ -296,9 +288,9 @@ if (!skipBuild) {
  * Why the runner does not build that env itself: the preamble makes
  * `node tests/<suite>.mjs` from the operator shell and this runner
  * EQUIVALENT BY CONSTRUCTION. An env built here would hold only under the
- * runner, which is the masking that hid PJAN-188 (pjan-167-g33-companion passed
- * here and failed standalone). Passing the env through unchanged keeps one
- * mechanism, applied the same way in both.
+ * runner, which is the masking that hid PJAN-188 (a suite, since deleted with
+ * the g33 companion, passed here and failed standalone). Passing the env
+ * through unchanged keeps one mechanism, applied the same way in both.
  *
  * Children are isolated as before (PJAN-193): every child a suite starts gets
  * a COMPLETE env from hermeticEnv(), never an overlay.
