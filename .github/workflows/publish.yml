@@ -312,13 +312,26 @@ jobs:
       # the sourcemaps are what makes the numbers describe src/*.ts instead of
       # the bundle. A failing suite fails here, exactly as `npm test` would.
       - name: Test with coverage
+        id: test
         run: npm run test:coverage
 
       # On a PR the ratchet only reports. On main it raises the floor, and the
       # raise rides along in the publish job's release commit (handed over
-      # below).
+      # below). It runs only on a green suite, so a floor is only ever raised
+      # from a complete measurement.
       - name: Coverage ratchet
         run: ${{ github.ref == 'refs/heads/main' && 'npm run coverage:apply' || 'npm run coverage:check' }}
+
+      # PJAN-158: a red suite must not hide a coverage slip. 94 consecutive runs
+      # (Sep 2 - Oct 1) failed before the ratchet step, so a large coverage
+      # change went unseen for a month (PJAN-156). c8 still writes its summary
+      # when a suite fails, so the ratchet reports against the floor here too.
+      # Check only, never apply: a red run's numbers are incomplete and must
+      # never raise the floor. The job is already red, so this adds the
+      # coverage verdict to its log rather than a new failure.
+      - name: Coverage ratchet (report on a red suite)
+        if: ${{ !cancelled() && steps.test.outcome == 'failure' }}
+        run: npm run coverage:check
 
       - name: Upload coverage
         if: always()

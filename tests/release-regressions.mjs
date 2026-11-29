@@ -242,6 +242,17 @@ try {
     "on main the ratchet raises the floor; elsewhere it only reports",
   );
   assert.ok(npmTestStepIndex < ratchet, "the ratchet reads the coverage the suite just measured");
+  assert.equal(ciSteps[ratchet].if, undefined, "the floor-raising ratchet runs only on a green suite (the default success() gate)");
+  // PJAN-158: a red suite still gets a coverage verdict, check-only.
+  assert.equal(ciSteps[npmTestStepIndex].id, "test", "the coverage suite has an id the red-suite ratchet can read");
+  const redRatchet = stepIndex(
+    ciSteps,
+    (step) => step.name === "Coverage ratchet (report on a red suite)",
+    "ci must report coverage against the floor even when the suite fails (PJAN-158)",
+  );
+  assert.equal(ciSteps[redRatchet].if, "${{ !cancelled() && steps.test.outcome == 'failure' }}", "it runs exactly when the suite failed, never on cancel");
+  assert.equal(ciSteps[redRatchet].run, "npm run coverage:check", "a red run only checks: its incomplete numbers never raise the floor");
+  assert.ok(npmTestStepIndex < redRatchet, "the red-suite ratchet reads the coverage the suite just measured");
   for (const step of ciSteps) {
     const label = step.name ?? step.uses ?? step.run;
     assert.doesNotMatch(String(step.run ?? ""), /\bnpm\s+publish\b|release-version\.mjs|\bnpm\s+version\b/, `ci must not bump or publish: ${label}`);
