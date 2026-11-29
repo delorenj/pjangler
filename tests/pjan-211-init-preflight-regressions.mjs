@@ -145,15 +145,16 @@ function fallBehind(target) {
 }
 
 /**
- * g33 is opt-in only: a merely linked repo is never enrolled and never gated. The "update withheld:
- * g33 companion adapter not configured" shape therefore needs an explicit `bmad.companion.enabled:
- * true` with no adapter, which is the one state where the BMAD update boundary still refuses.
+ * g33 is retired: bmad.g33-retire clears every footprint it can, an opt-in included. The "update withheld"
+ * shape therefore needs g33 state the retirement REFUSES to touch: a `[modules.g33]` table that is not the
+ * g33 installer's (a conflict, left in place), which the BMAD update boundary still treats as retained g33
+ * state and withholds the update for.
  */
-function optIntoG33(target) {
-  const path = join(target, ".project.json");
-  const manifest = JSON.parse(readFileSync(path, "utf8"));
-  manifest.bmad = { ...manifest.bmad, companion: { ...manifest.bmad?.companion, enabled: true } };
-  writeFileSync(path, `${JSON.stringify(manifest, null, 2)}\n`);
+function retainForeignG33Table(target) {
+  const path = join(target, "_bmad", "custom", "config.toml");
+  const current = existsSync(path) ? readFileSync(path, "utf8") : "";
+  mkdirSync(join(target, "_bmad", "custom"), { recursive: true });
+  writeFileSync(path, `${current}${current && !current.endsWith("\n") ? "\n" : ""}\n[modules.g33]\ncode = "someone-else"\n`);
 }
 const PATH_ARTIFACT = "/tmp/pjtest-211/transcripts/spec.md";
 
@@ -249,7 +250,7 @@ try {
   });
 
   check("the rule that could not finish is reported as a warning, not an error", () => {
-    optIntoG33(legacyTarget);
+    retainForeignG33Table(legacyTarget);
     fallBehind(legacyTarget);
     const again = apply(legacy, "Badshape", legacyTarget, ["--json"]);
     assert.equal(again.result.status, 0, `a warn-only rule must not fail init:\n${again.text}`);
