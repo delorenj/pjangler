@@ -115,10 +115,11 @@ try {
   const noRule = refuses(["--json"], /JSON output requires a rule-id, --rules or --all/, existing);
   assert.ok(noRule.validRuleIds.includes("bmad.cli-roots"), "the missing-rule refusal lists what to pass");
   refuses([], /Provide a rule-id, use --rules or --all, or run in an interactive terminal/, existing);
-  for (const args of [["", existing], ["bmad.cli-roots", ""], ["--all", ""], ["--rules", "bmad.cli-roots", ""]]) {
-    const payload = refuses([...args, "--json"], /empty positional argument/, existing);
-    assert.ok(payload.validRuleIds.length, `${JSON.stringify(args)} lists the valid ids`);
-    refuses(args, /empty positional argument/, existing);
+  for (const [args, what] of [[["", existing], "rule id"], [["bmad.cli-roots", ""], "repo path"], [["--all", ""], "repo path"], [["--rules", "bmad.cli-roots", ""], "repo path"]]) {
+    const payload = refuses([...args, "--json"], new RegExp(`^empty ${what} argument$`), existing);
+    assert.equal(Boolean(payload.validRuleIds), what === "rule id", `${JSON.stringify(args)}: valid ids only for an empty rule id`);
+    assert.ok(payload.hint, `${JSON.stringify(args)} says what to give instead`);
+    refuses(args, new RegExp(`empty ${what} argument`), existing);
   }
   assert.deepEqual(readdirSync(existing), [], "PJAN-237 refusals write nothing to the target or cwd");
   assert.deepEqual(readdirSync(home), [], "PJAN-237 refusals write nothing to HOME");

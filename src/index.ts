@@ -1580,7 +1580,12 @@ program
       // An empty positional is never a rule id or a repo: resolve("") is the cwd, so `pj migrate "" repo`
       // would otherwise validate one directory and migrate another.
       if (ruleId === "" || repo === "") {
-        refuse("empty positional argument: give a rule id or a repo path", { validIds: true });
+        // With --rules or --all the first positional is the repo, not a rule id.
+        const emptyIsRule = ruleId === "" && !hasRulesOption && !all;
+        refuse(`empty ${emptyIsRule ? "rule id" : "repo path"} argument`, {
+          hint: emptyIsRule ? "give a rule id (or use --rules / --all)" : "give a repo path, or omit it to use the current directory",
+          validIds: emptyIsRule,
+        });
       }
       if (ruleId && repo && knownRules.includes(repo) && knownRules.includes(ruleId)) {
         refuse(`unexpected positional: ${repo}; did you mean --rules ${ruleId},${repo}?`);
