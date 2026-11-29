@@ -4,9 +4,47 @@
 
 The immediately neighboring level is supported-project bootstrap/guidance, not a new workflow or provider abstraction. Recover only skipped-binding preservation, canonical Flume input refusal, provider-scoped current PM/review guidance, and the supported Plane adapter mirror. Global owner publication authority was verified independently for pjangler, Flume and Hermes. This phase publishes `PJAN-17-recovery` task branches for independent review; no main landing, Plane mutation, live rollout, configuration or credential changes.
 
-Baselines: pjangler `ed80fff3953c0fa81dc1788a697f030be8fc22f7`; Flume `c3851872c687c63b022717e910b29c3adb9163d2`; Hermes `228edf107bac8a2f5c6969828f88cda306e98260`. Existing recovery branches and unrelated dirty main files remain untouched. The sections below are historical evidence, not current full-gate claims.
+Baselines: pjangler `ed80fff3953c0fa81dc1788a697f030be8fc22f7`; Flume `c3851872c687c63b022717e910b29c3adb9163d2`; Hermes `228edf107bac8a2f5c6969828f88cda306e98260`. Existing recovery branches and unrelated dirty main files remain untouched.
 
-## Change boundary
+### Published recovery candidates
+
+All three use branch `PJAN-17-recovery`. These are implementation candidates for independent parent review, not landed or deployed work.
+
+| Owner | Tested source revision / remote commit | Isolated worktree |
+| --- | --- | --- |
+| pjangler | [`c83aadeac84b149b608dc1ab1fb361169869feaa`](https://github.com/delorenj/pjangler/commit/c83aadeac84b149b608dc1ab1fb361169869feaa); this evidence receives a separate documentation-only follow-up | `/home/delorenj/code/33GOD/pjangler/.worktrees/PJAN-17-recovery` |
+| Flume | [`a63bdeef3fef6560a610862ffa8ccc721c8c5fdb`](https://github.com/delorenj/flume/commit/a63bdeef3fef6560a610862ffa8ccc721c8c5fdb) | `/home/delorenj/code/33GOD/flume/.worktrees/PJAN-17-recovery` |
+| Hermes | [`898086f1fb500565b3471591ae986018b0e96e29`](https://github.com/delorenj/hermes-agent-template/commit/898086f1fb500565b3471591ae986018b0e96e29) | `/home/delorenj/code/33GOD/hermes-agent-template/.worktrees/PJAN-17-recovery` |
+
+- pjangler preserves existing absent/none/skipped binding intent without an explicit supported selection or board link. The CLI no longer passes a derived display default as an explicit request. Preview keeps manifest/registry bytes unchanged; apply retains binding semantics while using the existing required-field and provenance normalization. Fresh-project Plane defaults and explicit supported opt-in remain. Two preflight provisioning fixtures now explicitly select Plane rather than relying on the removed implicit adoption behavior.
+- Flume validates canonical input before prompts, validation effects, or Copier execution, refusing unsupported, malformed, untyped board-bearing and conflicting bindings. Current PM, launch and polish guidance is provider-gated without changing independent-review, launch/polish or owner-only human protections. No new Trello workflow is added.
+- Hermes gates the consumed autonomous-review document on canonical Plane identity and states the existing Trello read-only boundary. Only the current canonical Plane adapter's one-line diagnostic drift is synchronized; Plane and Trello mirrors compare byte-identically with Krebs.
+- Flume's committed `templates/hermes-agent` gitlink and materialized checkout both equal `898086f1fb500565b3471591ae986018b0e96e29`. Pjangler's unchanged CommonProject gitlink and checkout both equal `d00d0e63a90186cce50b885c8717131eae45df91`.
+
+### Recovery verification (actual child exits)
+
+All logs below share the prefix `/home/delorenj/.hermes/profiles/pjangler-pm/cache/scratch/pjan17-recovery-gates/`. Tests used committed isolated source, disposable HOME/XDG state, allowlisted environment and scratch-backed temporary files, not shared dirty source. PostgreSQL-dependent pjangler checks used a newly initialized PostgreSQL 17 cluster under scratch, Unix socket only (`listen_addresses=''`); the server was stopped after the gates. No live board services, fleet rollout, credentials, registry migration, or Plane writes were used.
+
+| Command / boundary | Exit / result | Log |
+| --- | --- | --- |
+| pjangler `npm test` at `c83aade` | **0; typecheck/build passed; 133/133 suites passed**, 947.3 seconds including wrapper | `pjangler-full-final.log` |
+| pjangler `node scripts/run-tests.mjs init-board-ingress pjan-211-init-preflight pjan-17` at `c83aade` | 0; typecheck/build; 6/6 selected suites passed | `pjangler-provider-final.log` |
+| Flume focused runner (`pjan-17-provider pm-launch-mode pm-launch-copy-gate scaffold-conditional role-hire project-modes`) at `99e3ed7` | 0; typecheck/build; 6/6 suites passed | `flume-focused-final.log` |
+| Flume final runner (`pjan-17-provider pm-launch-mode`) at `a63bdee` after test-only temporary-directory fallback | 0; typecheck/build; 2/2 suites passed; 12 rejection matrices through direct and recipe dry/apply paths, zero requests, unchanged bytes; both providers rendered through committed Hermes gitlink | `flume-provider-final.log` |
+| Hermes pytest: `test_two_provider_dispatch.py test_plane_board_control.py test_ticket_provider_skip_contract.py test_tp_adapter_vendoring.py`, with canonical `KREBS_TP_ADAPTERS` | 0; 132 passed | `hermes-focused.log` |
+| Consumed CommonProject `test_two_provider_binding.py` | 0; 5 passed | `commonproject-consumed.log` |
+| Real Copier Plane and Trello render through pjangler's committed CommonProject pin, tasks skipped | 0; both canonical bindings/guidance verified; Plane workspace/project URL and Trello board URL correct | `commonproject-real-render.log` |
+| All three scoped diffs `git diff --check`; both adapter mirror `cmp` checks | 0 | direct terminal output |
+
+Initial namespace/device/ownership attempts were corrected in the disposable harness, not by weakening receipt safety. An initial full run lacking PostgreSQL was aborted (`pjangler-full-missing-pg-aborted.log`). The first complete PostgreSQL-backed run was 132/133, exit 1 (`pjangler-full.log`): the sole failing suite contained two implicit-provider provisioning fixtures directly affected by the new adoption contract. Those fixtures now explicitly select Plane; targeted and complete reruns both pass. No unrelated failure is silently attributed or fixed.
+
+### Review and landing limits
+
+Independent review is still required; no main merge or rollout occurred. Complete Flume/Hermes repository regressions were not run; only the named gates above are certified. Remote mains advanced independently: observed pjangler `15262e5fffba294f35113f176c53867380b94f64`, Flume `42e9b2469619852d1313cca3ab1bc3ac50d69086`, Hermes `22ba76dc8d3670c4883d69614cd6f39e74550a55`. A later landing must freshly reconcile source/authority, land dependencies before consumers and rerun affected checks against integrated source and actual nested checkout. Do not merge obsolete recovery branches wholesale.
+
+`git unpushed` was executed and returned 1 for pre-existing host-wide unrelated work; it is not a clean-host claim or permission to alter other workers' changes. The worker-created Flume dependency symlink was removed after testing; candidate worktrees are retained for review. Scoped branch upstreams match their published tips. Historical sections below remain provenance only and do not override these recovery results.
+
+## Historical change boundary
 
 Candidate branches: pjangler `PJAN-17-two-providers`, CommonProject `PJAN-17-commonproject`, Hermes `PJAN-17-hermes-template`, Flume `PJAN-17-flume-guidance`, Krebs `PJAN-17-krebs-adapters`. No live board, deployment, or migration was changed. The protected CommonProject `AGENTS.md` was not edited. Published refs were checked with `git ls-remote`; this is review evidence, not a merge recommendation.
 
