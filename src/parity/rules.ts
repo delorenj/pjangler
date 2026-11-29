@@ -9,6 +9,7 @@ import YAML from "yaml";
 import { evictReservedModuleEntries, isLegacyReservedModuleEntry } from "../bmad/reserved-modules";
 import { createG33RetireCheck, RETIRED_BMAD_MODULES } from "../bmad/g33-retire";
 import { createBmadIntegrityCheck } from "../bmad/bmad-integrity";
+import { createBmadModulePathsCheck, repairModuleConfigPaths } from "../bmad/module-paths";
 import { parse as parseToml } from "smol-toml";
 import { createFleetChecks } from "./krebs-scope";
 import { createLifecycleDeclarationChecks } from "./lifecycle-declaration";
@@ -2561,7 +2562,7 @@ function runBmadInstall(
   modules = selectedBmadModules(repoRoot),
   version = BMAD_INSTALLER_VERSION,
   extraArgs: string[] = [],
-): { ok: boolean; error?: string; stdout: string } {
+): { ok: boolean; error?: string; stdout: string; repairs?: string[]; repairedFiles?: string[] } {
   const invocation = bmadInstallerInvocation(version);
   const result = spawnSync(invocation.command, [...invocation.prefixArgs, ...bmadInstallerArgs(repoRoot, modules, extraArgs)], {
     encoding: "utf8", maxBuffer: 64 * 1024 * 1024,
@@ -2585,7 +2586,16 @@ function runBmadInstall(
     const error = stderr || stdoutTail;
     return { ok: false, error: error || result.error?.message || `installer exited ${result.status}`, stdout };
   }
-  return { ok: true, stdout };
+  // PJAN-236: the installer resolves some module defaults through another module's output folder
+  // (and writes list defaults as strings) whenever a `--set core.*` is passed, which pj always does.
+  // Every install therefore ends with the repair, so no migrate leaves that damage behind.
+  // A failed repair never hides the successful install: it is reported, and the audit still flags the values.
+  try {
+    const repaired = repairModuleConfigPaths(repoRoot, false);
+    return { ok: true, stdout, repairs: repaired.details, repairedFiles: repaired.changedFiles };
+  } catch (error) {
+    return { ok: true, stdout, repairs: [`bmad.module-paths repair after the install failed: ${(error as Error).message}`] };
+  }
 }
 
 
@@ -4745,7 +4755,10 @@ const bmadChecks = ([
         };
       }
 
-      changedFiles.push(...expectedChangedPaths.filter(existsSync), ...(reserved?.changedFiles ?? []));
+      for (const path of [...expectedChangedPaths.filter(existsSync), ...(reserved?.changedFiles ?? []), ...(install.repairedFiles ?? [])]) {
+        if (!changedFiles.includes(path)) changedFiles.push(path);
+      }
+      evicted.push(...(install.repairs ?? []));
 
       return {
         id: finding.id,
@@ -5040,6 +5053,7 @@ const bmadChecks = ([
       const changed = Array.from(new Set([
         ...(upgraded ? [manifestPath] : []),
         ...evictedChanges,
+        ...(install.repairedFiles ?? []),
       ]));
       return {
         id: finding.id,
@@ -5047,7 +5061,7 @@ const bmadChecks = ([
         status: changed.length ? "applied" : "noop",
         summary: upgraded ? `Upgraded BMAD ${installed} -> ${nowInstalled}` : `BMAD reinstalled (${nowInstalled ?? "?"})`,
         changedFiles: changed,
-        details: [...reserved.details, ...evicted],
+        details: [...reserved.details, ...evicted, ...(install.repairs ?? [])],
       };
     },
   },
@@ -5132,7 +5146,11 @@ const integrity = scaffold ? createBmadIntegrityCheck(scaffold, {
   verifiedVersions: Object.values(VERIFIED_BMAD_INSTALLERS),
   compareVersions: compareBmadVersions,
 }) : undefined;
-const ordered = bmadChecks.flatMap((check) => check.id === "bmad.cli-roots" && integrity ? [integrity, check] : [check]);
+// bmad.module-paths repairs what an earlier install left misresolved (PJAN-236); right after bmad.version,
+// whose own installs already end with the same repair.
+const modulePaths = createBmadModulePathsCheck();
+const ordered = bmadChecks.flatMap((check) => check.id === "bmad.cli-roots" && integrity ? [integrity, check]
+  : check.id === "bmad.version" ? [check, modulePaths] : [check]);
 return [createG33RetireCheck(), ...(integrity && !ordered.includes(integrity) ? [...ordered, integrity] : ordered)];
 }
 

@@ -118,6 +118,7 @@ const SUITES = [
   "tests/pjan-g33-retire-regressions.mjs",
   "tests/pjan-181-reserved-manifest-modules.mjs",
   "tests/pjan-184-tree-primitives-regressions.mjs",
+  "tests/pjan-236-bmad-module-paths-regressions.mjs",
   "tests/pjan-57-dogfood-regressions.mjs",
   "tests/generated-project-lifecycle-regressions.mjs",
   "tests/pjan-23-regressions.mjs",
