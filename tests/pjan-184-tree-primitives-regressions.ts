@@ -187,6 +187,49 @@ try {
     assert.deepEqual(evictReservedModuleEntries(unreadableRepo, false), { evicted: [], changedFiles: [], details: [] }, "an unreadable manifest is skipped, not thrown");
     console.log("PASS reserved-modules: only legacy reserved records are dropped, every other byte survives, dry run writes nothing");
   }
+
+  // 4. Inside a git work tree, git-ignored files are fingerprinted by metadata, never read;
+  //    tracked and untracked non-ignored files stay sha256; a write to an ignored file is still a change.
+  {
+    const repo = fresh("git-ignored");
+    mkdirSync(repo, { recursive: true });
+    const git = (...args: string[]) => {
+      const out = spawnSync("git", ["-C", repo, ...args], { encoding: "utf8" });
+      assert.equal(out.status, 0, `git ${args.join(" ")}: ${out.stderr}`);
+    };
+    git("init", "-q");
+    put(join(repo, ".gitignore"), "target/\n*.bin\n");
+    put(join(repo, "src", "main.rs"), "fn main() {}\n");
+    put(join(repo, "notes.txt"), "untracked, not ignored\n");
+    put(join(repo, "target", "debug", "huge.o"), "build output");
+    put(join(repo, "blob.bin"), "ignored by glob");
+    put(join(repo, "skills", "x", "SKILL.md"), "scoped under ignored");
+    put(join(repo, ".git", "info", "exclude"), "skills/\n");
+    git("add", ".gitignore", "src/main.rs");
+    const snap = snapshotTree(repo);
+    assert.match(snap.get("src/main.rs") ?? "", /^file:[0-9a-f]{64}:\d+$/, "a tracked file stays sha256");
+    assert.match(snap.get("notes.txt") ?? "", /^file:[0-9a-f]{64}:\d+$/, "an untracked non-ignored file stays sha256");
+    assert.match(snap.get("target/debug/huge.o") ?? "", /^file:meta:\d+:12:/, "a file under an ignored dir is metadata");
+    assert.match(snap.get("blob.bin") ?? "", /^file:meta:\d+:15:/, "a file matched by an ignore glob is metadata");
+    assert.match(snap.get("skills/x/SKILL.md") ?? "", /^file:meta:/, "info/exclude counts as ignored");
+    assert.match(snapshotTree(repo, { roots: ["skills/x"] }).get("skills/x/SKILL.md") ?? "", /^file:meta:/, "a scoped root below an ignored dir is metadata");
+    assert.match(snapshotTree(repo, { hashIgnored: true }).get("target/debug/huge.o") ?? "", /^file:[0-9a-f]{64}:\d+$/, "hashIgnored restores sha256");
+    // Unreadable ignored files are never opened, so they need no tolerance.
+    if (!isRoot) {
+      chmodSync(join(repo, "blob.bin"), 0o000);
+      assert.match(snapshotTree(repo).get("blob.bin") ?? "", /^file:meta:0:15:/, "an unreadable ignored file is not read");
+      chmodSync(join(repo, "blob.bin"), 0o644);
+    }
+    const before = snapshotTree(repo);
+    Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 25); // past coarse timestamp granularity
+    writeFileSync(join(repo, "target", "debug", "huge.o"), "build output"); // same bytes, new write
+    put(join(repo, "target", "debug", "new.o"), "fresh");
+    const after = snapshotTree(repo);
+    assert.deepEqual(changedTreePaths(repo, before, after), [join(repo, "target", "debug", "huge.o"), join(repo, "target", "debug", "new.o")],
+      "a rewrite and a new file under an ignored dir are both changes");
+    assert.deepEqual(changedTreePaths(repo, after, snapshotTree(repo)), [], "an untouched tree has no changes");
+    console.log("PASS snapshotTree: git-ignored files are metadata-fingerprinted, tracked/untracked stay byte-exact");
+  }
 } finally {
   try { chmodSync(scratch, 0o700); } catch { /* gone */ }
   rmSync(scratch, { recursive: true, force: true });

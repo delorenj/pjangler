@@ -1,8 +1,34 @@
+import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync, lstatSync, readFileSync, readdirSync, readlinkSync } from "node:fs";
 import { join, relative } from "node:path";
 
 export type TreeSnapshot = Map<string, string>;
+
+/**
+ * Paths under `root` that git ignores (untracked and matched by an ignore
+ * rule), relative to `root`, with directories collapsed to the directory
+ * itself. Undefined when `root` is not inside a git work tree or git fails,
+ * so a non-repo snapshot stays byte-exact everywhere.
+ *
+ * A real project's ignored paths are build output and caches: in one game
+ * repo they held 46 of 48 GiB, and hashing them made `pj migrate --all` sit
+ * silent for minutes on bmad.version. They are recorded by metadata instead.
+ */
+export function gitIgnoredPaths(root: string): Set<string> | undefined {
+  const result = spawnSync(
+    "git",
+    ["-C", root, "ls-files", "--others", "--ignored", "--exclude-standard", "--directory", "-z"],
+    { encoding: "utf8", maxBuffer: 256 * 1024 * 1024, timeout: 60_000 },
+  );
+  if (result.error || result.status !== 0) return undefined;
+  const paths = new Set<string>();
+  for (const entry of (result.stdout ?? "").split("\0")) {
+    const path = entry.replace(/\/+$/, "");
+    if (path) paths.add(path);
+  }
+  return paths;
+}
 
 const TOP_LEVEL_EXCLUDED = new Set([".git", ".worktrees"]);
 // Live processes rewrite these while pj runs: the repo's own Hermes agent homes
@@ -40,6 +66,14 @@ export interface TreeSnapshotOptions {
   tolerateUnreadable?: boolean;
   /** An entry that vanishes between the lstat and the read is absent, not an error (a rollback verifying a live tree). */
   tolerateVanished?: boolean;
+  /**
+   * Hash git-ignored files too. By default, inside a git work tree a file git
+   * ignores is recorded by metadata (mode, size, mtime, ctime) rather than
+   * sha256: any write still moves ctime, so a write there is still a change,
+   * but the walk no longer reads every build artifact. Tracked and untracked
+   * non-ignored files, which are what `git` can recover, stay byte-exact.
+   */
+  hashIgnored?: boolean;
 }
 
 const unreadable = (error: unknown): string | undefined => {
@@ -56,7 +90,18 @@ export function snapshotTree(root: string, options: TreeSnapshotOptions = {}): T
   const snapshot: TreeSnapshot = new Map();
   const tolerate = Boolean(options.tolerateUnreadable);
   const vanished = (error: unknown): boolean => Boolean(options.tolerateVanished) && (error as NodeJS.ErrnoException).code === "ENOENT";
-  const walk = (current: string): void => {
+  const ignoredPaths = options.hashIgnored ? undefined : gitIgnoredPaths(root);
+  // An entry point (a scoped root) may sit below an ignored directory; the
+  // recursion below carries the flag down instead of re-checking ancestors.
+  const underIgnored = (rel: string): boolean => {
+    if (!ignoredPaths?.size || rel === ".") return false;
+    const segments = rel.split(/[\\/]/);
+    for (let depth = 1; depth <= segments.length; depth++) {
+      if (ignoredPaths.has(segments.slice(0, depth).join("/"))) return true;
+    }
+    return false;
+  };
+  const walk = (current: string, parentIgnored?: boolean): void => {
     let lstat;
     try { lstat = lstatSync(current); }
     catch (error) {
@@ -70,9 +115,12 @@ export function snapshotTree(root: string, options: TreeSnapshotOptions = {}): T
     const rel = relative(root, current) || ".";
     if (excludedFromTreeSnapshot(rel, current)) return;
     const fingerprint = (code: string) => `unreadable:${code}:${stat.mode & 0o7777}:${stat.size}:${stat.mtimeMs}:${stat.ctimeMs}`;
+    const ignored = parentIgnored ?? underIgnored(rel);
     if (stat.isSymbolicLink()) {
       try { snapshot.set(rel, `link:${readlinkSync(current)}`); }
       catch (error) { if (!vanished(error)) throw error; }
+    } else if (stat.isFile() && ignored) {
+      snapshot.set(rel, `file:meta:${stat.mode & 0o7777}:${stat.size}:${stat.mtimeMs}:${stat.ctimeMs}`);
     } else if (stat.isFile()) {
       let bytes: Buffer;
       try { bytes = readFileSync(current); }
@@ -95,7 +143,10 @@ export function snapshotTree(root: string, options: TreeSnapshotOptions = {}): T
         return;
       }
       snapshot.set(rel, `dir:${stat.mode & 0o7777}`);
-      for (const name of names) walk(join(current, name));
+      for (const name of names) {
+        const child = join(current, name);
+        walk(child, ignored || (ignoredPaths?.has(relative(root, child)) ?? false));
+      }
     } else {
       snapshot.set(rel, `other:${stat.mode}`);
     }
