@@ -327,7 +327,7 @@ try {
     assert.equal(envelope.ok, false);
     assert.match(envelope.error, /JSON output requires a rule-id/, "the JSON guard names what is missing");
     assert.equal(envelope.results, undefined, "the JSON guard must not print a picker or a report");
-    assert.equal(jsonNoRule.stderr, "", "under --json the refusal is on stdout only");
+    assert.doesNotMatch(jsonNoRule.stderr, /JSON output requires|\u2716/, "under --json the refusal is on stdout only");
   }
 
   console.log("PJAN-36 regressions: passed");

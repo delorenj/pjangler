@@ -28,7 +28,9 @@ function refuses(args, expected, cwd = scratch) {
     assert.equal(payload.ok, false);
     assert.equal(payload.results, undefined, "refusal must not print a migration report");
     assert.match(payload.error, expected);
-    assert.equal(result.stderr, "", "under --json the refusal is on stdout only");
+    // Only the refusal is ours to keep off stderr: a runtime warning (FORCE_COLOR vs NO_COLOR in CI) may land there.
+    assert.doesNotMatch(result.stderr, expected, "under --json the refusal is on stdout only");
+    assert.doesNotMatch(result.stderr, /\u2716/, "under --json no xmark line reaches stderr");
     return payload;
   }
   assert.equal(result.stdout, "", "refusal must not print a migration report");
@@ -146,7 +148,7 @@ require("node:module").syncBuiltinESMExports();
   assert.equal(crashEnvelope.ok, false);
   assert.match(crashEnvelope.error, /^migrate failed: pjan-237 boom /, "the catch-all names the failure in the envelope");
   assert.equal(crashEnvelope.results, undefined);
-  assert.equal(crashed.stderr, "", "under --json the catch-all is on stdout only");
+  assert.doesNotMatch(crashed.stderr, /migrate failed|\u2716/, "under --json the catch-all is on stdout only");
   const crashedPlain = crash(false);
   assert.equal(crashedPlain.status, 1);
   assert.equal(crashedPlain.stdout, "");
