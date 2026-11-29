@@ -3265,7 +3265,7 @@ function removeMalformedCommentOpReferences(text: string): { text: string; chang
     return line.replace(/op:\/\/[^\s"'`]+/g, (value) => {
       if (isValidOpReference(value)) return value;
       changed = true;
-      return "<invalid 1Password reference removed by pjangler>";
+      return "<invalid DeLoSecrets reference removed by pjangler>";
     });
   });
   return { text: lines.join("\n"), changed };
