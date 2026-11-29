@@ -9,6 +9,7 @@ import {
   normalizeProjectId,
   type ProjectDoctorResult,
 } from "./index";
+import { legacySlugProjectId, manifestProjectId } from "./registryClient";
 
 type Manifest = Record<string, unknown>;
 export interface ProjectInfo {
@@ -34,9 +35,9 @@ function readManifest(root: string): { manifest: Manifest; projectId: string } {
   } catch (error) {
     throw new Error(`Cannot read project manifest ${path}: ${error instanceof Error ? error.message : String(error)}`);
   }
-  const raw = manifest.project_id ?? manifest.project_slug;
-  const projectId = normalizeProjectId(raw);
-  if (manifest.project_id && manifest.project_slug && normalizeProjectId(manifest.project_slug) !== projectId) throw new Error(`Conflicting project identities in ${path}`);
+  // PJAN-140: a legacy dotted project_slug reads as its canonical id.
+  const projectId = manifestProjectId(manifest) ?? normalizeProjectId(undefined);
+  if (manifest.project_id && manifest.project_slug && legacySlugProjectId(manifest.project_slug) !== projectId) throw new Error(`Conflicting project identities in ${path}`);
   const { project_slug: _legacy, ...fields } = manifest;
   return { manifest: { ...fields, project_id: projectId }, projectId };
 }

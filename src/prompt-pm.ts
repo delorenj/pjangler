@@ -4,6 +4,7 @@
 
 import { readFileSync } from "node:fs";
 import { basename, join } from "node:path";
+import { manifestDisplayId } from "./project/registryClient";
 
 export interface ProjectPm {
   /** The `agents` key: the employee id Flume knows the PM by. */
@@ -26,8 +27,8 @@ export function readProjectManifest(root: string): ProjectManifestFacts {
   const facts: ProjectManifestFacts = { slug: basename(root) };
   try {
     const manifest = JSON.parse(readFileSync(join(root, ".project.json"), "utf8")) as Record<string, unknown>;
-    const projectId = manifest.project_id ?? manifest.project_slug;
-    if (typeof projectId === "string" && projectId.trim()) facts.slug = projectId.trim().toLowerCase();
+    const projectId = manifestDisplayId(manifest);
+    if (projectId) facts.slug = projectId;
     const provider = manifest.ticket_provider as Record<string, unknown> | undefined;
     if (provider && typeof provider.identifier === "string" && provider.identifier) facts.identifier = provider.identifier;
     facts.agents = manifest.agents;

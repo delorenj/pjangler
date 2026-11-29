@@ -15,7 +15,7 @@ import {
   type TrustedCopierIdentity,
 } from "../lifecycle/preflight";
 import { dotenvValue, workspaceEnvKey } from "./boardQuery";
-import { isRegistryServiceLocation, resolveRegistryLocation, registryRequest, normalizeProjectId } from "./registryClient";
+import { isRegistryServiceLocation, resolveRegistryLocation, registryRequest, normalizeProjectId, manifestProjectId, slugifyProjectId } from "./registryClient";
 import { sharedBoardConflict } from "./ticketScope";
 export { isRegistryServiceLocation, resolveRegistryLocation, registryRequest, normalizeProjectId };
 
@@ -1116,7 +1116,7 @@ export function provisionTicketProviderBoard(
 }
 
 export function slugifyProjectName(value: string): string {
-  return value.trim().toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "") || "project";
+  return slugifyProjectId(value) || "project";
 }
 
 const SAFE_PATH_SEGMENT = /^[A-Za-z0-9](?:[A-Za-z0-9._-]*[A-Za-z0-9])?$/;
@@ -1356,7 +1356,7 @@ export function planProjectInit(input: ProjectInitInput): ProjectInitPlan {
     manifestNotes.push(...normalized.notes);
     validateManifestShape(localManifest, localManifestPath);
   }
-  const localId = localManifest?.project_id ?? localManifest?.project_slug;
+  const localId = localManifest ? manifestProjectId(localManifest) : undefined;
   const slug = normalizeProjectId(input.projectSlug ?? localId ?? slugifyProjectName(input.name));
   if (localId && normalizeProjectId(localId) !== slug) throw new Error(`Project ID ${slug} conflicts with authoritative manifest ${localId}`);
   // …and neither is a NAME.

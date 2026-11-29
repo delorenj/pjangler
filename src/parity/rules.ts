@@ -1,4 +1,4 @@
-import { normalizeProjectId } from "../project/registryClient";
+import { manifestProjectId, normalizeProjectId, slugifyProjectId } from "../project/registryClient";
 import { changedTreePaths, snapshotTree } from "../utils/tree-diff";
 import { VERIFIED_BMAD_INSTALLERS, type BmadInstallerPackage } from "../bmad/verified-installers";
 import { existsSync, lstatSync, mkdirSync, readFileSync, readlinkSync, readdirSync, realpathSync, renameSync, symlinkSync, unlinkSync, writeFileSync, chmodSync, copyFileSync, rmSync } from "node:fs";
@@ -348,7 +348,7 @@ function tryParseJson(text: string | null): Record<string, unknown> | null {
 
 
 function slugifyRepoName(name: string): string {
-  return name.trim().toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "") || "project";
+  return slugifyProjectId(name) || "project";
 }
 
 
@@ -1526,7 +1526,9 @@ function projectProviderProblem(ctx: Context): string | undefined {
 function canonicalProjectJson(ctx: Context): Record<string, unknown> & { dropped: string[]; unprovisioned: string[] } {
   const roles = discoverRoles(ctx.repoRoot);
   const existing = readProjectJson(ctx) ?? {};
-  const slug = normalizeProjectId(existing.project_id ?? existing.project_slug ?? slugifyRepoName(basename(ctx.repoRoot)));
+  // PJAN-140: a legacy dotted project_slug (`cal.diy`) is derived to its
+  // canonical id (`cal-diy`) instead of blocking the migration for good.
+  const slug = manifestProjectId(existing) ?? normalizeProjectId(slugifyRepoName(basename(ctx.repoRoot)));
   const firstRole = roles[0];
   const binding = existing.ticket_provider as Record<string, unknown> | undefined;
   // A declared canonical provider owns even its empty board identity. Only a
@@ -1640,7 +1642,17 @@ function projectJsonFinding(ctx: Context): AuditFinding {
   for (const key of ["project_name", "project_description", "project_id", "repo_path", "ticket_provider", "agents"]) {
     if (!(key in data)) details.push(`missing key: ${key}`);
   }
-  if ("project_slug" in data) details.push("legacy project_slug should be migrated to project_id");
+  if ("project_slug" in data) {
+    // PJAN-140: name the id the migration will write when the slug is not one.
+    const slug = data.project_slug;
+    let derived: string | undefined;
+    if ((data.project_id === undefined || data.project_id === null) && typeof slug === "string") {
+      try { derived = manifestProjectId({ project_slug: slug }); } catch { derived = undefined; }
+    }
+    details.push(derived !== undefined && derived !== slug
+      ? `legacy project_slug ${JSON.stringify(slug)} should be migrated to project_id ${JSON.stringify(derived)}`
+      : "legacy project_slug should be migrated to project_id");
+  }
   if (typeof data.project_id === "string" && data.project_id !== data.project_id.toLowerCase()) details.push("project_id must be lowercase");
   if (!repoPathNamesRoot(data.repo_path, ctx.repoRoot, ctx.homeDir)) details.push(`repo_path should be ${ctx.repoRoot}`);
   const agents = (data.agents as Record<string, unknown> | undefined) ?? {};

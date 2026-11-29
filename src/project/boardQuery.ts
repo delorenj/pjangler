@@ -26,6 +26,7 @@ import {
   type TicketProviderFacts,
 } from "./boardUrl";
 import { PJANGLER_VERSION } from "../utils/version";
+import { manifestDisplayId } from "./registryClient";
 
 /** Providers a `.project.json` may bind a board to. */
 export const BOARD_PROVIDERS = ["plane", "trello"] as const;
@@ -118,8 +119,8 @@ export class BoardError extends Error {
 export function readProjectSlug(root: string): string {
   try {
     const manifest = JSON.parse(readFileSync(join(root, ".project.json"), "utf8")) as Record<string, unknown>;
-    const slug = manifest.project_id ?? manifest.project_slug;
-    if (typeof slug === "string" && slug.trim()) return slug.trim().toLowerCase();
+    const slug = manifestDisplayId(manifest);
+    if (slug) return slug;
   } catch {
     // fall through to the directory name
   }

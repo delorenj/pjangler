@@ -60,3 +60,57 @@ export function normalizeProjectId(value: unknown): string {
   }
   return id;
 }
+
+/**
+ * The one way a free-form name (a project name, a repo directory, a legacy
+ * slug) becomes a project_id: every run of characters outside [a-z0-9] turns
+ * into one hyphen, and edge hyphens go. "cal.diy" -> "cal-diy". Returns "" when
+ * nothing usable is left; callers choose their own fallback.
+ */
+export function slugifyProjectId(value: string): string {
+  return value.trim().toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
+}
+
+/**
+ * PJAN-140: the identity a .project.json declares, or undefined when it
+ * declares none. An explicit project_id is authoritative and must already be
+ * canonical. A legacy project_slug is not: CommonProject's old slug default
+ * kept dots, so a repo named `cal.diy` got `project_slug: "cal.diy"`, which no
+ * registry ever accepted. Such a slug is derived the way a fresh name is, so
+ * the repo can be migrated instead of being blocked for good. The registry
+ * service refuses every id that is not already canonical, so it can hold no
+ * record under the dotted spelling; a derived id that collides with another
+ * repo's record is refused at registration (repo_path / identity_collision).
+ */
+export function manifestProjectId(manifest: { project_id?: unknown; project_slug?: unknown }): string | undefined {
+  if (manifest.project_id !== undefined && manifest.project_id !== null) return normalizeProjectId(manifest.project_id);
+  if (manifest.project_slug === undefined || manifest.project_slug === null) return undefined;
+  return legacySlugProjectId(manifest.project_slug);
+}
+
+/**
+ * The id to SHOW for a manifest (prompt, `pj board slug`, describe): the same
+ * id manifestProjectId gives, or, for a manifest whose explicit id is invalid,
+ * that id as written (lowercased) so the display still names it. Undefined
+ * when the manifest declares no identity. Never use it to write or register.
+ */
+export function manifestDisplayId(manifest: { project_id?: unknown; project_slug?: unknown } | undefined): string | undefined {
+  if (!manifest) return undefined;
+  try {
+    const id = manifestProjectId(manifest);
+    if (id !== undefined) return id;
+  } catch { /* fall through to the raw spelling */ }
+  const raw = manifest.project_id ?? manifest.project_slug;
+  return typeof raw === "string" && raw.trim() ? raw.trim().toLowerCase() : undefined;
+}
+
+/** A legacy project_slug's canonical project_id (see manifestProjectId). */
+export function legacySlugProjectId(slug: unknown): string {
+  if (typeof slug !== "string") return normalizeProjectId(slug);
+  try { return normalizeProjectId(slug); }
+  catch (error) {
+    const derived = slugifyProjectId(slug);
+    if (!derived) throw error;
+    return normalizeProjectId(derived);
+  }
+}

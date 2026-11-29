@@ -6,7 +6,7 @@ import { homedir } from "node:os";
 import { resolve, join, dirname } from "node:path";
 import { createHash } from "node:crypto";
 import YAML from "yaml";
-import { normalizeProjectId } from "../src/project/registryClient.ts";
+import { legacySlugProjectId, manifestProjectId, normalizeProjectId } from "../src/project/registryClient.ts";
 
 const args = process.argv.slice(2);
 const option = (name, fallback) => { const i = args.indexOf(name); return i < 0 ? fallback : args[i + 1]; };
@@ -45,8 +45,9 @@ for (const [repo, { id: legacyId, record }] of projects) {
   const original = readFileSync(path, "utf8");
   const manifest = JSON.parse(original);
   if (!manifest || typeof manifest !== "object" || Array.isArray(manifest)) throw new Error(`Expected a manifest object: ${path}`);
-  const id = normalizeProjectId(manifest.project_id ?? manifest.project_slug ?? legacyId);
-  if (manifest.project_id && manifest.project_slug && normalizeProjectId(manifest.project_slug) !== id) throw new Error(`Conflicting identities in ${path}`);
+  // PJAN-140: a legacy dotted project_slug derives its canonical id.
+  const id = manifestProjectId(manifest) ?? normalizeProjectId(legacyId);
+  if (manifest.project_id && manifest.project_slug && legacySlugProjectId(manifest.project_slug) !== id) throw new Error(`Conflicting identities in ${path}`);
   if (ids.has(id) && ids.get(id) !== path) throw new Error(`Duplicate project_id ${id}: ${path} and ${ids.get(id)}`);
   ids.set(id, path);
   const { name, description, slug: _slug, project_id: _id, repo_path: _repo, notebook, ...extensions } = record;

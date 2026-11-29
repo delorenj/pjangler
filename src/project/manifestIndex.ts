@@ -4,7 +4,7 @@ import { constants, lstatSync, readFileSync, realpathSync, renameSync } from 'no
 import { lstat, open, readFile, realpath, unlink } from 'node:fs/promises';
 import { basename, dirname, join, resolve } from 'node:path';
 import type { Pool, PoolClient } from 'pg';
-import { normalizeProjectId as normalizeIdentity } from './registryClient';
+import { normalizeProjectId as normalizeIdentity, manifestProjectId as manifestIdentity, legacySlugProjectId } from './registryClient';
 import { validateGlobalNotebookConfig } from './notebookSettingsValidation';
 
 type Json = Record<string, any>;
@@ -13,6 +13,18 @@ export class RegistryError extends Error {
 }
 export function normalizeProjectId(value: unknown): string {
   try { return normalizeIdentity(value); }
+  catch (error) { throw new RegistryError(error instanceof Error ? error.message : String(error)); }
+}
+/** PJAN-140: a manifest's identity; a legacy dotted project_slug is derived, never refused (registryClient.manifestProjectId). */
+function manifestProjectId(manifest: Json): string {
+  try {
+    const id = manifestIdentity(manifest);
+    if (id === undefined) return normalizeIdentity(undefined);
+    return id;
+  } catch (error) { throw new RegistryError(error instanceof Error ? error.message : String(error)); }
+}
+function slugProjectId(slug: unknown): string {
+  try { return legacySlugProjectId(slug); }
   catch (error) { throw new RegistryError(error instanceof Error ? error.message : String(error)); }
 }
 function object(value: unknown): value is Json { return !!value && typeof value === 'object' && !Array.isArray(value); }
@@ -87,8 +99,8 @@ export async function readManifest(path: string) {
   try { manifest = JSON.parse(raw); } catch { throw new RegistryError(`Malformed JSON: ${path}`); }
   if (!object(manifest)) throw new RegistryError(`Expected a JSON object: ${path}`);
   validateManifestShape(manifest, path);
-  const id = normalizeProjectId(manifest.project_id ?? manifest.project_slug);
-  if (manifest.project_id && manifest.project_slug && normalizeProjectId(manifest.project_slug) !== id) {
+  const id = manifestProjectId(manifest);
+  if (manifest.project_id && manifest.project_slug && slugProjectId(manifest.project_slug) !== id) {
     throw new RegistryError(`Conflicting project_id and project_slug: ${path}`, 409, 'identity_conflict');
   }
   return { path, raw, manifest, id, hash: hash(raw), mode: stat.mode & 0o777 };
@@ -96,7 +108,7 @@ export async function readManifest(path: string) {
 type ReadManifest = Awaited<ReturnType<typeof readManifest>>;
 
 export function recordFromManifest(manifest: Json, path: string): Json {
-  const id = normalizeProjectId(manifest.project_id ?? manifest.project_slug);
+  const id = manifestProjectId(manifest);
   const { project_slug: _old, project_name: _name, project_description: _description, notebook, ...rest } = manifest;
   return {
     ...rest, project_id: id, slug: id,

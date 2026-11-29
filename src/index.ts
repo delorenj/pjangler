@@ -32,6 +32,7 @@ import {
   type BoardDelivery,
 } from "./project/index";
 import { readProjectInfo, doctorCurrentProject } from "./project/info";
+import { manifestDisplayId } from "./project/registryClient";
 import { resolveBoardUrl } from "./project/boardUrl";
 import { resolveDashboardUrl } from "./project/dashboardUrl";
 import { formatIdentityReport, linkProjectBoard, reconcileProjectIdentity } from "./project/identity";
@@ -170,7 +171,9 @@ function deriveProjectDefaults(targetDir: string): LocalProjectDefaults {
   return {
     name,
     description: String(manifest?.project_description ?? pkg?.description ?? ""),
-    slug: typeof (manifest?.project_id ?? manifest?.project_slug) === "string" ? String(manifest?.project_id ?? manifest?.project_slug).trim().toLowerCase() : undefined,
+    // PJAN-140: a legacy dotted slug adopts as its canonical id; an invalid
+    // explicit id passes through as written so the plan refuses it.
+    slug: manifestDisplayId(manifest),
     identifier: typeof ticketProvider.identifier === "string" ? ticketProvider.identifier : undefined,
     boardId: typeof ticketProvider.board_id === "string" ? ticketProvider.board_id : undefined,
     ticketProvider: typeof ticketProvider.type === "string" ? ticketProvider.type : undefined,

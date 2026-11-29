@@ -1,6 +1,7 @@
 import { lstatSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { normalizeProjectId, readManifest, RegistryError } from "./manifestIndex";
+import { legacySlugProjectId } from "./registryClient";
 
 const PROJECT_HOME = "https://holocene.delo.sh/projects/";
 
@@ -56,7 +57,7 @@ export async function resolveDashboardUrl(cwd: string): Promise<string> {
   rejectDuplicateIdentityKeys(raw);
   if (!Object.hasOwn(manifest, "project_id")) throw new Error("project_id is required in .project.json");
   const id = normalizeProjectId(manifest.project_id);
-  if (Object.hasOwn(manifest, "project_slug") && normalizeProjectId(manifest.project_slug) !== id) {
+  if (Object.hasOwn(manifest, "project_slug") && legacySlugProjectId(manifest.project_slug) !== id) {
     throw new RegistryError("Conflicting project_id and project_slug in .project.json", 409, "identity_conflict");
   }
   return `${PROJECT_HOME}${encodeURIComponent(id)}`;

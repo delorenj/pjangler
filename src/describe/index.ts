@@ -19,6 +19,7 @@
 import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { recipeRegistry, lifecycleContext } from "../parity/index";
+import { manifestDisplayId } from "../project/registryClient";
 import type { LifecycleAuditFinding, LifecycleStatus } from "../recipes/types";
 import {
   loadProjectRegistry,
@@ -366,8 +367,7 @@ function describeIdentity(repo: string, registryPath: string): DescribeIdentity 
   let registryReadable = true;
   try {
     const registry = loadProjectRegistry(registryPath);
-    const identity = manifest?.project_id ?? manifest?.project_slug;
-    const slug = typeof identity === "string" ? identity.toLowerCase() : undefined;
+    const slug = manifestDisplayId(manifest);
     const resolved = resolve(repo);
     record = (slug ? registry.projects[slug] : undefined)
       ?? Object.values(registry.projects).find((project) => resolve(project.repo_path) === resolved);
@@ -441,7 +441,7 @@ function describeIdentity(repo: string, registryPath: string): DescribeIdentity 
     manifest: Boolean(manifest),
     registered: Boolean(record),
     registryPath,
-    slug: record?.slug ?? ((manifest?.project_id ?? manifest?.project_slug) as string | undefined),
+    slug: record?.slug ?? manifestDisplayId(manifest),
     name: record?.name ?? (manifest?.project_name as string | undefined),
     description: record?.description ?? (manifest?.project_description as string | undefined),
     ticketProvider: provider
