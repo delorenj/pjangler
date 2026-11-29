@@ -488,6 +488,9 @@ cmd audit help="Deterministic parity audit against 33god project standard" {
 }
 cmd migrate help="Idempotent migration recipe for a parity rule (or open the rule selector)" {
 	flag --all help="Apply every migration recipe in order"
+	flag --rules help="Comma-separated rule ids to migrate (instead of a positional rule id)" {
+		arg <RULES>
+	}
 	flag --dry-run help="Preview changes without writing files"
 	flag --accept-registry-matches help="Retired: refuses and names the reviewed path instead (pj skills migrate --project <repo> [--apply])"
 	flag --registry help="Registry service URL or fixture path (default: http://localhost:8764)" {

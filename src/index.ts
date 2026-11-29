@@ -1576,7 +1576,9 @@ program
         process.exit(1);
       }
 
-      const target = selectedRules.length || all ? ruleId : repo ?? (ruleId && !knownRules.includes(ruleId) ? ruleId : undefined);
+      // With --rules or --all the one positional is the repo; otherwise the first positional is always a
+      // rule id (an unknown one is rejected below, PJAN-114) and the second is the repo.
+      const target = selectedRules.length || all ? ruleId : repo;
       const targetPath = resolve(target ?? process.cwd());
       if (!existsSync(targetPath) || !statSync(targetPath).isDirectory()) {
         console.error(`${xmark} Target repo must be an existing directory: ${targetPath}`);
