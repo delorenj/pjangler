@@ -367,6 +367,12 @@ export interface ProjectInitExecutionResult {
   logs: string[];
   errors: string[];
   changedFiles: string[];
+  /**
+   * PJAN-172: set when this run's provider call actually CREATED a new board
+   * (the adapter said so). It is the only evidence that a board is new and
+   * empty; a linked pre-existing board never sets it.
+   */
+  createdBoard?: { provider: string; boardId: string; workspace: string };
 }
 
 export interface ProjectInitExecutionOptions {
@@ -921,6 +927,12 @@ export interface TicketProviderBoardResult {
   /** The identifier the PROVIDER assigned, read off its own response. */
   identifier?: string;
   boardUrl?: string;
+  /**
+   * PJAN-172: true only when the adapter says it just CREATED this board (a
+   * POST happened), false when it linked an existing one. Absent means the
+   * adapter did not say, and every caller must read that as "cannot tell".
+   */
+  created?: boolean;
   logs: string[];
   error?: string;
 }
@@ -1102,12 +1114,14 @@ export function provisionTicketProviderBoard(
       };
     }
     const boardUrl = isRecord(parsed) && typeof parsed.board_url === "string" ? parsed.board_url : undefined;
+    const created = isRecord(parsed) && typeof parsed.created === "boolean" ? parsed.created : undefined;
     return {
       ok: true,
       skipped: false,
       boardId,
       identifier,
       boardUrl,
+      ...(created === undefined ? {} : { created }),
       logs: [`ticket-provider: ${provider} board linked (${identifier} → ${boardId})`],
     };
   } finally {
@@ -1700,6 +1714,7 @@ export async function executeProjectInitPlan(
   const logs: string[] = [];
   const errors: string[] = [];
   const changedFiles: string[] = [];
+  let createdBoard: ProjectInitExecutionResult["createdBoard"];
   if (!plan.apply) return { ok: true, plan, logs, errors, changedFiles };
 
   const registry = loadProjectRegistry(plan.registryPath);
@@ -1817,6 +1832,9 @@ export async function executeProjectInitPlan(
           errors.push(outcome.error ?? `ticket-provider: ${action.provider} board provisioning failed`);
         } else if (outcome.boardId && outcome.identifier) {
           changedFiles.push(...linkTicketProviderBoard(plan, action, outcome.boardId, outcome.identifier));
+          if (outcome.created === true) {
+            createdBoard = { provider: action.provider, boardId: outcome.boardId, workspace: action.workspace?.trim() || "33god" };
+          }
           pendingRegistryAction ??= {
             kind: "registry.upsert",
             registryPath: plan.registryPath,
@@ -1837,7 +1855,14 @@ export async function executeProjectInitPlan(
     }
   }
 
-  return { ok: errors.length === 0, plan, logs, errors, changedFiles: [...new Set(changedFiles)].sort() };
+  return {
+    ok: errors.length === 0,
+    plan,
+    logs,
+    errors,
+    changedFiles: [...new Set(changedFiles)].sort(),
+    ...(createdBoard ? { createdBoard } : {}),
+  };
 }
 
 /**

@@ -38,6 +38,7 @@ import type { TrustedCopierIdentity } from "../lifecycle/preflight";
 import type { NotebookPlanV1 } from "../notebook/observation";
 import { NotebookRecipe } from "./NotebookRecipe";
 import { ensureKrebsScope, KREBS_SCOPE_RULE_ID, krebsScopeDisabled } from "../parity/krebs-scope";
+import { applyStandardSchemaToNewBoard } from "../parity/rules";
 
 export interface ProjectRecipeInput {
   plan: ProjectInitPlan;
@@ -295,6 +296,67 @@ export class ProjectRecipe extends Recipe<ProjectRecipeInput | ProjectInitPlan> 
     this.registry = registry;
   }
 
+  /**
+   * PJAN-172: commit the provider-confirmed board link as ONE follow-up commit.
+   *
+   * The initial commit has to precede the provider tail (a git failure must roll
+   * a fresh target back before anything external has happened), so the link the
+   * tail writes afterwards is a second, tiny commit rather than an amend of the
+   * first and rather than provisioning before the commit. The rule is as narrow
+   * as the history it touches:
+   *
+   *  - `baseHead` is the one HEAD init may build on, recorded before the
+   *    provider tail: either the initial commit THIS run made (`git init` +
+   *    first commit), or, in a repo that already existed (recovery re-run,
+   *    adopt, sync), the HEAD of a tree that was FULLY clean before the tail.
+   *    A repo whose operator left other changes behind never gets a commit from
+   *    init, and operator history is never amended;
+   *  - HEAD must still be `baseHead`, so nothing moved the history meanwhile;
+   *  - the tree must be exactly ` M .project.json` (porcelain, untracked
+   *    included). Any other path means the tree is not what init left, and
+   *    nothing is committed: it never stages unrelated changes;
+   *  - the commit is path-limited to .project.json, never `-A`;
+   *  - any failure is an advisory, never an init failure. The link is already
+   *    confirmed and on disk; an uncommitted manifest is the pre-PJAN-172 state.
+   */
+  private commitBoardLink(
+    targetDir: string,
+    provider: string | undefined,
+    baseHead: string,
+  ): { status: "committed" | "unchanged" | "skipped"; message: string } {
+    const head = this.runtime.runGit(targetDir, ["rev-parse", "HEAD"]);
+    if (head.status !== 0 || head.stdout.trim() !== baseHead) {
+      return { status: "skipped", message: "board link left uncommitted: HEAD moved since init recorded it" };
+    }
+    const status = this.runtime.runGit(targetDir, ["status", "--porcelain=v1", "-z", "--untracked-files=all"]);
+    if (status.status !== 0) return { status: "skipped", message: "board link left uncommitted: git status failed" };
+    const entries = status.stdout.split("\0").filter(Boolean);
+    if (entries.length === 0) return { status: "unchanged", message: "the board link is already part of the initial commit" };
+    if (entries.length !== 1 || entries[0] !== " M .project.json") {
+      const others = entries.filter((entry) => entry !== " M .project.json").map((entry) => entry.slice(3));
+      return {
+        status: "skipped",
+        message: `board link left uncommitted: the tree also holds ${others.length ? others.join(", ") : "changes"} besides .project.json`,
+      };
+    }
+    const label = provider?.trim() || "ticket";
+    for (const args of [
+      ["add", "--", ".project.json"],
+      ["commit", "--no-gpg-sign", "-m", `chore: link ${label} board`, "--", ".project.json"],
+    ]) {
+      const result = this.runtime.runGit(targetDir, args, { env: BOOTSTRAP_GIT_IDENTITY });
+      if (result.status !== 0) {
+        // A staged-but-uncommitted manifest would read as operator work.
+        if (args[0] === "commit") this.runtime.runGit(targetDir, ["reset", "-q", "--", ".project.json"]);
+        return {
+          status: "skipped",
+          message: `board link left uncommitted: git ${args[0]} failed: ${(result.stderr || result.stdout || result.error?.message || "unknown error").trim()}`,
+        };
+      }
+    }
+    return { status: "committed", message: `committed the ${label} board link (chore: link ${label} board)` };
+  }
+
   private async runNotebookLifecycle(plan: ProjectInitPlan, mode: "create" | "sync", ctx: LifecycleContext): Promise<NotebookPlanV1> {
     if (!this.registry) throw new Error("ProjectRecipe is not attached to a RecipeRegistry");
     const result = await this.registry.initRecipe("notebook", ctx, { plan, mode });
@@ -326,6 +388,8 @@ export class ProjectRecipe extends Recipe<ProjectRecipeInput | ProjectInitPlan> 
     let migrationReport: MigrationReport | undefined;
     let unfinishedMigrations: { result: MigrationReport["results"][number]; phase: RecipePhaseOutcome }[] = [];
     const warnings: string[] = [];
+    /** HEAD init may build the board-link commit on; see commitBoardLink(). */
+    let linkBaseHead: string | undefined;
     let audit: AuditReport | undefined;
     let notebookPlan: NotebookPlanV1 | undefined;
     let notebookRecipeForCommit: NotebookRecipe | undefined;
@@ -532,6 +596,9 @@ export class ProjectRecipe extends Recipe<ProjectRecipeInput | ProjectInitPlan> 
               phases.push({ id: "project.git:postcondition", status: "failed", changedFiles: existsSync(gitPath) ? [gitPath] : [], message: errors.at(-1) });
             } else {
               if (!changedFiles.includes(gitPath)) changedFiles.push(gitPath);
+              // PJAN-172: remember the one commit that is ours, so the
+              // post-link follow-up can prove history is still exactly that.
+              linkBaseHead = this.runtime.runGit(targetDir, ["rev-parse", "HEAD"]).stdout.trim() || undefined;
               phases.push({ id: "project.git", status: "changed", changedFiles: [gitPath], message: "Git repository initialized and committed" });
             }
           }
@@ -560,6 +627,14 @@ export class ProjectRecipe extends Recipe<ProjectRecipeInput | ProjectInitPlan> 
         if (dispatching) {
           externalDispatchStarted = true;
           rollbackEligible = false;
+          // PJAN-172: a repo init did not just create (recovery re-run, adopt,
+          // sync) may still take the link commit when it was FULLY clean going
+          // into the tail, so the only change can be our manifest write.
+          if (!linkBaseHead && !ctx.dryRun) {
+            const pre = this.runtime.runGit(targetDir, ["status", "--porcelain=v1", "-z", "--untracked-files=all"]);
+            const head = this.runtime.runGit(targetDir, ["rev-parse", "HEAD"]);
+            if (pre.status === 0 && pre.stdout === "" && head.status === 0) linkBaseHead = head.stdout.trim() || undefined;
+          }
         }
         const externalPlan: ProjectInitPlan = {
           ...plan,
@@ -575,6 +650,20 @@ export class ProjectRecipe extends Recipe<ProjectRecipeInput | ProjectInitPlan> 
           changedFiles: external.ok ? external.changedFiles : [],
           message: external.ok ? "Deferred ticket-provider phase completed" : external.errors.join("; "),
         });
+        // PJAN-172: a board this very call created is verified new and empty,
+        // so it gets the standard schema now instead of a manual
+        // `pj migrate board.schema`. Advisory only: never an init failure.
+        if (external.ok && external.createdBoard?.provider === "plane") {
+          const applied = applyStandardSchemaToNewBoard(targetDir, external.createdBoard);
+          logs.push(`board.schema (new board): ${applied.summary}`, ...applied.details.map((detail) => `  ${detail}`));
+          if (applied.status === "skipped" || applied.status === "partial") warnings.push(`board.schema: ${applied.summary}`);
+          phases.push({
+            id: "project.external:board-schema",
+            status: applied.status === "applied" ? "changed" : applied.status === "noop" ? "unchanged" : "skipped",
+            changedFiles: [],
+            message: applied.summary,
+          });
+        }
       }
 
 
@@ -652,6 +741,22 @@ export class ProjectRecipe extends Recipe<ProjectRecipeInput | ProjectInitPlan> 
           try { refreshPlanFromCanonicalManifest(plan); }
           catch (error) { warnings.push(`${KREBS_SCOPE_RULE_ID}: the hire left a manifest the registry projection could not read: ${error instanceof Error ? error.message : String(error)}`); }
         }
+      }
+
+      // PJAN-172: the board link the provider tail wrote after the initial
+      // commit would sit as ` M .project.json`. Land it as one follow-up commit
+      // (never an amend), under the rules in commitBoardLink().
+      if (errors.length === 0 && registryFinalizerEligible && !ctx.dryRun
+        && linkBaseHead && plan.project.ticket_provider.state === "linked") {
+        const linked = this.commitBoardLink(targetDir, plan.project.ticket_provider.type, linkBaseHead);
+        logs.push(`git: ${linked.message}`);
+        if (linked.status === "skipped") warnings.push(`project.git:link-commit: ${linked.message}`);
+        phases.push({
+          id: "project.git:link-commit",
+          status: linked.status === "committed" ? "changed" : linked.status === "skipped" ? "skipped" : "unchanged",
+          changedFiles: [],
+          message: linked.message,
+        });
       }
 
       // One Registry-only finalizer is the last mutation. It persists linked

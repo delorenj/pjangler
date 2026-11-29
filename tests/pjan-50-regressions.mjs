@@ -263,6 +263,45 @@ try {
     assert.deepEqual(JSON.parse(run.stdout).attachments, []);
   }
 
+  // PJAN-172: `pj init` applies the standard schema (and adopts the default
+  // state) ONLY to a board the adapter says it just created. `created` is the
+  // whole safety basis for that, so its meaning is pinned on the canonical
+  // adapter: true only when this call's POST ran, false when it linked an
+  // existing board by name or identifier.
+  //
+  // The field lives in Krebs (pjangler only reads it). An adapter that predates
+  // it prints no `created`, which pjangler reads as "cannot tell" and never
+  // touches a schema, so that is a loud notice here and not a failure; once the
+  // field exists, its semantics are enforced.
+  {
+    const listUrl = "projects/?per_page=200";
+    const created = { id: "board-new", identifier: "NEWB" };
+    const existing = [{ id: "board-old", name: "pjan-172-repo", identifier: "OLD" }];
+    const createArgs = ["create_board", "pjan-172-repo", "NEWB", "fixture"];
+
+    const fresh = runPlane(createArgs, [
+      response("GET", listUrl, { results: [] }),
+      response("POST", "projects/", created),
+    ]);
+    assert.equal(fresh.status, 0, fresh.stderr);
+    assert.equal(fresh.requests.filter((entry) => entry.method === "POST").length, 1, "a new board is one POST");
+    const freshOut = JSON.parse(fresh.stdout);
+    assert.equal(freshOut.board_id, "board-new");
+
+    const linked = runPlane(createArgs, [response("GET", listUrl, { results: existing }), response("GET", "projects/board-old/", existing[0])]);
+    assert.equal(linked.status, 0, linked.stderr);
+    assert.equal(linked.requests.filter((entry) => entry.method === "POST").length, 0, "an existing board is never POSTed");
+    const linkedOut = JSON.parse(linked.stdout);
+    assert.equal(linkedOut.board_id, "board-old");
+
+    if ("created" in freshOut || "created" in linkedOut) {
+      assert.equal(freshOut.created, true, "create_board must say created:true after its POST");
+      assert.equal(linkedOut.created, false, "create_board must say created:false when it linked an existing board");
+    } else {
+      console.log("  NOTICE PJAN-172: the Krebs plane.sh create_board does not print `created` yet; new boards will not get the init-time schema until it does (patch: PJAN-172 Krebs hunk)");
+    }
+  }
+
   console.log("PJAN-50 regressions: passed");
 } finally {
   for (const path of cleanup.reverse()) rmSync(path, { recursive: true, force: true });

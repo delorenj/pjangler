@@ -5276,7 +5276,7 @@ function linkedPlaneBoard(ctx: Context): { boardId: string; workspace: string } 
 
 
 /** Run `px schema import` and parse its JSON. Never throws. */
-function runPx(args: string[], ctx: Context): { plan?: PxPlan; error?: string } {
+function runPx(args: string[], ctx: Pick<Context, "repoRoot">): { plan?: PxPlan; error?: string; exit?: number | null } {
   const probe = spawnSync("which", ["px"], { encoding: "utf8" });
   if (probe.status !== 0) {
     return { error: "px not found on PATH — install Pilot to manage board schemas" };
@@ -5293,7 +5293,7 @@ function runPx(args: string[], ctx: Context): { plan?: PxPlan; error?: string } 
   if (!raw) return { error: `px produced no output (exit ${result.status ?? "?"})` };
   const parsed = tryParseJson(raw) as PxPlan | null;
   if (!parsed) return { error: `px returned unparseable output (exit ${result.status ?? "?"})` };
-  return { plan: parsed };
+  return { plan: parsed, exit: result.status };
 }
 
 
@@ -5314,6 +5314,60 @@ function planChanges(plan: PxPlan): { changes: string[]; suppressed: string[] } 
   const features = plan.project?.changed ?? [];
   if (features.length) changes.push(`project features: ${features.join(", ")}`);
   return { changes, suppressed };
+}
+
+
+/**
+ * The one place the `px schema import` write is spelled. Never `--prune`, and
+ * `--adopt-default` only when the caller can prove the board is new and empty.
+ */
+function boardSchemaApplyArgs(board: { boardId: string; workspace: string }, adoptDefault: boolean): string[] {
+  return [
+    "schema", "import", "--json",
+    ...(adoptDefault ? ["--adopt-default"] : []),
+    "--board", board.boardId, "--workspace", board.workspace,
+  ];
+}
+
+
+export interface NewBoardSchemaOutcome {
+  status: "applied" | "noop" | "skipped" | "partial";
+  summary: string;
+  details: string[];
+}
+
+
+/**
+ * PJAN-172: `pj init` applies the standard schema to a board IT JUST CREATED.
+ *
+ * Same Pilot seam as the `board.schema` migration (px owns the schema; nothing
+ * here writes to Plane), with one difference the caller must have earned: the
+ * board is verified new and empty, so the default state may be aligned
+ * (`--adopt-default`). Nothing else changes from the migration: no `--prune`,
+ * and every path that cannot tell (px missing, Plane unreachable, a partial
+ * apply) is reported and never thrown, because init must not be gated on, or
+ * rolled back by, a remote service. The operator's fallback is
+ * `pj migrate board.schema`, which stays correct on any board.
+ */
+export function applyStandardSchemaToNewBoard(repoRoot: string, board: { boardId: string; workspace: string }): NewBoardSchemaOutcome {
+  const fallback = "run `pj migrate board.schema` once px and Plane are reachable";
+  const { plan, error, exit } = runPx(boardSchemaApplyArgs(board, true), { repoRoot });
+  if (error) return { status: "skipped", summary: `board schema not applied (${error}); ${fallback}`, details: [] };
+  // A non-zero exit whose JSON does not itself say `ok: true` is not an apply.
+  if (!plan || plan.ok === false || (exit !== 0 && plan.ok !== true)) {
+    const failures = (plan?.failed ?? []).map((failure) => `${failure.action} ${failure.name}: ${failure.error}`);
+    return {
+      status: failures.length ? "partial" : "skipped",
+      summary: `board schema not fully applied (${plan?.error ?? "px could not apply the schema"}); ${fallback}`,
+      details: failures,
+    };
+  }
+  const { changes } = planChanges(plan);
+  return {
+    status: changes.length ? "applied" : "noop",
+    summary: changes.length ? `applied ${changes.length} board schema change(s) to the new board` : "new board already matched the standard schema",
+    details: changes,
+  };
 }
 
 
@@ -5381,10 +5435,7 @@ export function createBoardSchemaChecks(): RecipeOwnedCheck[] {
 
         // Deliberately no --prune and no --adopt-default: an automated repair
         // may add and align, never delete a state or move where new tickets land.
-        const { plan, error } = runPx(
-          ["schema", "import", "--json", "--board", board.boardId, "--workspace", board.workspace],
-          ctx,
-        );
+        const { plan, error } = runPx(boardSchemaApplyArgs(board, false), ctx);
         if (error) return { ...base, status: "blocked", summary: error, details: [] };
         if (!plan || plan.ok === false) {
           const failures = (plan?.failed ?? []).map((f) => `${f.action} ${f.name}: ${f.error}`);

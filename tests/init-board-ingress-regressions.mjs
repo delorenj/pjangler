@@ -296,6 +296,257 @@ try {
   });
 
   // -------------------------------------------------------------------------
+  // PJAN-172: a fresh `pj init` ends clean and its new board gets the schema
+  //
+  // Every fixture above pre-initializes Git, so they run init in sync mode and
+  // never see the initial-commit ordering. These start from a directory that
+  // does not exist, so ProjectRecipe runs git init/add/commit itself BEFORE the
+  // provider tail, then the tail rewrites .project.json with the confirmed board.
+  // -------------------------------------------------------------------------
+
+  /** An adapter that says whether the call made the board (`created`), or stays silent. */
+  function createdAdapter() {
+    const dir = makeDir("created-adapters");
+    const path = join(dir, "plane.sh");
+    writeFileSync(
+      path,
+      `#!/bin/sh
+set -eu
+[ "\${1:-}" = create_board ] || { echo "unexpected op: \${1:-}" >&2; exit 2; }
+printf 'create_board\\n' >> "$PJAN172_ADAPTER_LOG"
+[ -z "\${PJAN172_FAIL:-}" ] || { echo "stub provider down" >&2; exit 1; }
+case "\${PJAN172_CREATED:-}" in
+  true|false) printf '{"board_id":"${BOARD_ID}","identifier":"NEWB","created":%s}\\n' "$PJAN172_CREATED" ;;
+  *) printf '{"board_id":"${BOARD_ID}","identifier":"NEWB"}\\n' ;;
+esac
+`,
+    );
+    chmodSync(path, 0o755);
+    // The same adapter answers as Trello; init must never run px for it.
+    writeFileSync(join(dir, "trello.sh"), readFileSync(path, "utf8"));
+    chmodSync(join(dir, "trello.sh"), 0o755);
+    return dir;
+  }
+
+  /** A px that logs each call and answers a schema import the way Pilot does. */
+  function stubPx(mode = "ok") {
+    const dir = makeDir(`px-${mode}`);
+    const path = join(dir, "px");
+    writeFileSync(
+      path,
+      `#!/bin/sh
+printf '%s\\n' "$*" >> "$PJAN172_PX_LOG"
+${mode === "stray" ? "echo stray > stray.txt\n" : ""}${mode === "partial" ? `printf '{"ok":false,"error":"2 of 5 failed","failed":[{"action":"create","name":"Done","error":"boom"}]}\\n'\nexit 1\n` : ""}${mode === "down" ? "exit 1" : `case " $* " in
+  *" --dry-run "*) printf '{"ok":true,"states":{"unchanged":["Todo"]}}\\n' ;;
+  *) printf '{"ok":true,"states":{"created":["Todo","Done"]},"labels":{"created":["bug"]}}\\n' ;;
+esac`}
+`,
+    );
+    chmodSync(path, 0o755);
+    return dir;
+  }
+
+  const freshAdapters = createdAdapter();
+  const git = (dir, ...args) => {
+    const result = spawnSync("git", args, { cwd: dir, encoding: "utf8", env: hermeticEnv(NO_CREDENTIALS) });
+    assert.equal(result.status, 0, `git ${args.join(" ")}: ${result.stderr}`);
+    return result.stdout;
+  };
+  const lines = (path) => (existsSync(path) ? readFileSync(path, "utf8").split("\n").filter(Boolean) : []);
+  /** px calls that WRITE: the audit's own `--dry-run` reads are not schema applications. */
+  const pxWrites = (path) => lines(path).filter((line) => !line.includes("--dry-run"));
+
+  /** One fresh-create init against stub adapter + stub px; returns what the tests assert on. */
+  function freshInit(label, { created = "true", px = "ok", fail = "", extra = [], extraEnv = {} } = {}) {
+    const slug = `fresh-${label}`;
+    const registry = registryFor(slug);
+    const dir = join(workspace, `Fresh ${label}`);
+    const adapterLog = join(workspace, `${slug}-adapter.log`);
+    const pxLog = join(workspace, `${slug}-px.log`);
+    const env = {
+      PJ_TICKET_PROVIDER_ADAPTERS: freshAdapters,
+      PLANE_API_KEY: SECRET,
+      PJAN172_ADAPTER_LOG: adapterLog,
+      PJAN172_PX_LOG: pxLog,
+      PJAN172_CREATED: created,
+      PJAN172_FAIL: fail,
+      PATH: `${stubPx(px)}:${NO_CREDENTIALS.PATH}`,
+      ...extraEnv,
+    };
+    const args = ["init", `Fresh ${label}`, "--target-dir", dir, "--registry", registry, "--apply", "-y", "--no-tui", ...extra];
+    const run = cli(args, env);
+    return { run, dir, registry, slug, adapterLog, pxLog, env, args };
+  }
+
+  check("a fresh init that links its board ends with a clean tree and the final binding committed", () => {
+    const { run, dir, registry, adapterLog } = freshInit("clean");
+    assert.equal(run.status, 0, `${run.stdout}${run.stderr}`);
+    assert.equal(git(dir, "status", "--porcelain"), "", "init must not leave ` M .project.json` behind");
+    const onDisk = readFileSync(join(dir, ".project.json"), "utf8");
+    assert.equal(git(dir, "show", "HEAD:.project.json"), onDisk, "the committed manifest is the final provider binding");
+    const committed = JSON.parse(onDisk).ticket_provider;
+    assert.equal(committed.board_id, BOARD_ID);
+    assert.equal(committed.state, "linked");
+    assert.equal(committed.identifier_source, "provider");
+    assert.ok(committed.board_confirmed_at && committed.identifier_fetched_at, "the confirmation stamps are in the commit");
+    assert.deepEqual(git(dir, "log", "--format=%s").trim().split("\n"), ["chore: link plane board", "chore: initialize project"]);
+    assert.deepEqual(git(dir, "show", "--name-only", "--format=", "HEAD").trim().split("\n"), [".project.json"], "the link commit holds only the manifest");
+    assert.equal(record(registry, "fresh-clean").ticket_provider.board_id, BOARD_ID);
+    assert.equal(lines(adapterLog).length, 1, "exactly one provider dispatch");
+  });
+
+  check("a new board gets the standard schema, with the default adopted because it is verified new", () => {
+    const { run, pxLog, dir } = freshInit("schema");
+    assert.equal(run.status, 0, `${run.stdout}${run.stderr}`);
+    assert.deepEqual(pxWrites(pxLog), [`schema import --json --adopt-default --board ${BOARD_ID} --workspace 33god`]);
+    assert.match(run.stdout, /board\.schema \(new board\): applied 2 board schema change/);
+    assert.equal(git(dir, "status", "--porcelain"), "");
+  });
+
+  check("an existing board init only linked is never touched: no schema write, no adopt-default, no prune", () => {
+    for (const created of ["false", ""]) {
+      const { run, pxLog, dir } = freshInit(`existing${created || "unsaid"}`, { created });
+      assert.equal(run.status, 0, `${run.stdout}${run.stderr}`);
+      assert.deepEqual(pxWrites(pxLog), [], `created=${created || "(adapter silent)"}: px must not write a schema`);
+      assert.deepEqual(lines(pxLog).filter((line) => line.includes("--adopt-default") || line.includes("--prune")), []);
+      assert.doesNotMatch(run.stdout + run.stderr, /adopt-default|--prune/);
+      // The link still lands cleanly: only the schema step is conditional.
+      assert.equal(git(dir, "status", "--porcelain"), "");
+    }
+  });
+
+  check("schema tooling unavailable or failing is advisory: init succeeds, links the board, commits it and warns", () => {
+    for (const px of ["down", "partial"]) {
+      const { run, pxLog, dir, registry } = freshInit(`px${px}`, { px, extra: ["--json"] });
+      assert.equal(run.status, 0, `${px}: ${run.stdout}${run.stderr}`);
+      assert.equal(pxWrites(pxLog).length, 1, px);
+      const payload = JSON.parse(run.stdout);
+      const warnings = JSON.stringify(payload.warnings ?? payload);
+      assert.match(warnings, /board\.schema:[^"]*pj migrate board\.schema/, `${px}: the skipped schema must be a warning, not only a log line`);
+      assert.equal(record(registry, `fresh-px${px}`).ticket_provider.state, "linked");
+      assert.equal(git(dir, "status", "--porcelain"), "", px);
+    }
+  });
+
+  check("re-running init on the finished repo adds no commit, no dirt, no second board and no schema call", () => {
+    const first = freshInit("rerun");
+    assert.equal(first.run.status, 0, `${first.run.stdout}${first.run.stderr}`);
+    const head = git(first.dir, "rev-parse", "HEAD");
+    const manifest = readFileSync(join(first.dir, ".project.json"), "utf8");
+    const second = cli(first.args, first.env);
+    assert.equal(second.status, 0, `${second.stdout}${second.stderr}`);
+    assert.equal(git(first.dir, "rev-parse", "HEAD"), head, "no spurious commit");
+    assert.equal(git(first.dir, "status", "--porcelain"), "", "no timestamp-only dirt");
+    assert.equal(readFileSync(join(first.dir, ".project.json"), "utf8"), manifest);
+    assert.equal(lines(first.adapterLog).length, 1, "the provider is not dispatched again");
+    assert.equal(pxWrites(first.pxLog).length, 1, "the schema is not applied again");
+  });
+
+  /** An operator-owned repo brought into parity and committed, ready for a board link. */
+  function operatorRepo(label, { skipBoardFirst = true } = {}) {
+    const slug = `operator-${label}`;
+    const registry = registryFor(slug);
+    const dir = target(`Operator ${label}`);
+    const operator = hermeticEnv({ ...NO_CREDENTIALS, GIT_AUTHOR_NAME: "op", GIT_AUTHOR_EMAIL: "op@example.invalid", GIT_COMMITTER_NAME: "op", GIT_COMMITTER_EMAIL: "op@example.invalid" });
+    const env = {
+      PJ_TICKET_PROVIDER_ADAPTERS: freshAdapters, PLANE_API_KEY: SECRET, PJAN172_CREATED: "true",
+      PJAN172_ADAPTER_LOG: join(workspace, `${slug}-adapter.log`), PJAN172_PX_LOG: join(workspace, `${slug}-px.log`),
+      PATH: `${stubPx("ok")}:${NO_CREDENTIALS.PATH}`,
+    };
+    const args = ["init", `Operator ${label}`, "--target-dir", dir, "--registry", registry, "--apply", "-y", "--no-tui"];
+    if (skipBoardFirst) {
+      const adopted = cli([...args, "--skip-board"], env);
+      assert.equal(adopted.status, 0, `${adopted.stdout}${adopted.stderr}`);
+    }
+    git(dir, "add", "-A");
+    assert.equal(spawnSync("git", ["commit", "-q", "-m", "operator commit"], { cwd: dir, env: operator }).status, 0);
+    return { dir, args, env, registry };
+  }
+
+  check("init never commits into operator history unless the tree was fully clean going into the provider tail", () => {
+    // Dirty: an unrelated operator edit. The link is written, nothing is committed,
+    // and the operator's edit is never staged.
+    const dirty = operatorRepo("dirty");
+    writeFileSync(join(dirty.dir, "operator-notes.md"), "mine\n");
+    const head = git(dirty.dir, "rev-parse", "HEAD");
+    const run = cli([...dirty.args, "--ticket-provider", "plane"], dirty.env);
+    assert.equal(run.status, 0, `${run.stdout}${run.stderr}`);
+    assert.equal(JSON.parse(readFileSync(join(dirty.dir, ".project.json"), "utf8")).ticket_provider.board_id, BOARD_ID, "the link is still written");
+    assert.equal(git(dirty.dir, "rev-parse", "HEAD"), head, "init must not add a commit on top of dirty operator history");
+    assert.deepEqual(git(dirty.dir, "status", "--porcelain").trim().split("\n").sort(), ["?? operator-notes.md", "M .project.json"].sort());
+    assert.equal(git(dirty.dir, "diff", "--cached", "--name-only"), "", "nothing is staged");
+  });
+
+  check("a clean existing repo (adopt, sync or a recovery re-run) gets the link as one path-limited commit", () => {
+    const clean = operatorRepo("clean");
+    const head = git(clean.dir, "rev-parse", "HEAD");
+    const run = cli([...clean.args, "--ticket-provider", "plane"], clean.env);
+    assert.equal(run.status, 0, `${run.stdout}${run.stderr}`);
+    assert.equal(git(clean.dir, "status", "--porcelain"), "");
+    assert.deepEqual(git(clean.dir, "log", "--format=%s").trim().split("\n"), ["chore: link plane board", "operator commit"], "no amend: the operator commit is untouched");
+    assert.equal(git(clean.dir, "rev-parse", "HEAD~1"), head);
+    assert.deepEqual(git(clean.dir, "show", "--name-only", "--format=", "HEAD").trim().split("\n"), [".project.json"]);
+  });
+
+  check("a provider failure on a fresh init commits no link and calls no px; the re-run then lands the link clean", () => {
+    const failed = freshInit("recover", { fail: "1" });
+    assert.notEqual(failed.run.status, 0, "an unconfirmed board fails init");
+    assert.deepEqual(git(failed.dir, "log", "--format=%s").trim().split("\n"), ["chore: initialize project"]);
+    assert.equal(git(failed.dir, "status", "--porcelain"), "");
+    assert.equal(lines(failed.pxLog).length, 0, "no px call without a created board");
+    assert.notEqual(JSON.parse(readFileSync(join(failed.dir, ".project.json"), "utf8")).ticket_provider.state, "linked", "never masked as linked");
+    // The same init again, provider back up: a repo init did not create THIS run.
+    const rerun = cli(failed.args, { ...failed.env, PJAN172_FAIL: "" });
+    assert.equal(rerun.status, 0, `${rerun.stdout}${rerun.stderr}`);
+    assert.equal(git(failed.dir, "status", "--porcelain"), "", "the recovery re-run must not end with ` M .project.json`");
+    assert.deepEqual(git(failed.dir, "log", "--format=%s").trim().split("\n"), ["chore: link plane board", "chore: initialize project"]);
+    assert.equal(git(failed.dir, "show", "HEAD:.project.json"), readFileSync(join(failed.dir, ".project.json"), "utf8"));
+  });
+
+  check("a stray change makes init leave the link uncommitted and stage nothing else", () => {
+    // stub px writes stray.txt into the repo mid-tail, after the initial commit.
+    const { run, dir } = freshInit("stray", { px: "stray" });
+    assert.equal(run.status, 0, `${run.stdout}${run.stderr}`);
+    assert.deepEqual(git(dir, "log", "--format=%s").trim().split("\n"), ["chore: initialize project"], "no link commit over a dirty tree");
+    assert.equal(git(dir, "diff", "--cached", "--name-only"), "", "nothing is staged");
+    assert.deepEqual(git(dir, "status", "--porcelain").trim().split("\n").sort(), ["?? stray.txt", "M .project.json"].sort());
+    assert.match(run.stdout + run.stderr, /stray\.txt/, "the warning names the extra path the operator has to deal with");
+  });
+
+  check("--skip-board on a fresh init commits no link, calls nothing, and leaves a clean tree", () => {
+    const { run, dir, adapterLog, pxLog } = freshInit("skip", { extra: ["--skip-board"] });
+    assert.equal(run.status, 0, `${run.stdout}${run.stderr}`);
+    assert.deepEqual(git(dir, "log", "--format=%s").trim().split("\n"), ["chore: initialize project"]);
+    assert.equal(git(dir, "status", "--porcelain"), "");
+    assert.equal(existsSync(adapterLog) || existsSync(pxLog), false);
+  });
+
+  check("a Trello board link is committed under its own provider name and never reaches px", () => {
+    const { run, dir, pxLog } = freshInit("trello", {
+      extra: ["--ticket-provider", "trello"],
+      extraEnv: { TRELLO_KEY: "k", TRELLO_TOKEN: "t", TRELLO_API_KEY: "k" },
+    });
+    assert.equal(run.status, 0, `${run.stdout}${run.stderr}`);
+    assert.deepEqual(git(dir, "log", "--format=%s").trim().split("\n"), ["chore: link trello board", "chore: initialize project"]);
+    assert.equal(git(dir, "status", "--porcelain"), "");
+    assert.equal(existsSync(pxLog), false, "a Plane schema tool is never run for another provider");
+  });
+
+  check("a dry run of a fresh init writes nothing: no directory, no provider call, no px call", () => {
+    const slug = "fresh-dry";
+    const registry = registryFor(slug);
+    const dir = join(workspace, "Fresh dry");
+    const adapterLog = join(workspace, `${slug}-adapter.log`), pxLog = join(workspace, `${slug}-px.log`);
+    const run = cli(["init", "Fresh dry", "--target-dir", dir, "--registry", registry, "-y", "--no-tui", "--dry-run"], {
+      PJ_TICKET_PROVIDER_ADAPTERS: freshAdapters, PLANE_API_KEY: SECRET, PJAN172_CREATED: "true",
+      PJAN172_ADAPTER_LOG: adapterLog, PJAN172_PX_LOG: pxLog, PATH: `${stubPx("ok")}:${NO_CREDENTIALS.PATH}`,
+    });
+    assert.equal(run.status, 0, `${run.stdout}${run.stderr}`);
+    assert.equal(existsSync(dir), false);
+    assert.equal(existsSync(adapterLog) || existsSync(pxLog), false, "a preview touches neither the provider nor px");
+  });
+
+  // -------------------------------------------------------------------------
   // pj project remove
   // -------------------------------------------------------------------------
 
