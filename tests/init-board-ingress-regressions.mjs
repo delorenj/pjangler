@@ -198,7 +198,7 @@ try {
       const applied = cli([...args, "--apply"], env);
       assert.equal(applied.status, 0, applied.stdout + applied.stderr);
       const persisted = { workspace: "", identifier: "", board_id: "", ...(binding ?? { type: "none", state: "skipped" }) };
-      assert.deepEqual(record(registry, slug).ticket_provider, persisted);
+      assert.deepEqual(record(registry, slug).ticket_provider, { ...persisted, identifier_source: "proposed" });
       assert.deepEqual(JSON.parse(readFileSync(manifestPath, "utf8")).ticket_provider, persisted);
       assert.equal(existsSync(marker), false);
     }
