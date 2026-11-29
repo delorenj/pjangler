@@ -18,7 +18,7 @@ scaffolded on their own.
 | `agent-hooks` | `mise` | `CopyAgentHooksTree`, `WireMiseAgentHooks` | `skills.project-manifest`, `sot.agent-symlinks` |
 | `bmad` | `agent-hooks` | — | `bmad.scaffold`, `bmad.version`, `bmad.cli-roots` |
 | `notebook` | — | — | the seven `notebook.*` rules |
-| `project` | `mise`, `agent-hooks`, `bmad`, `notebook` | — | `sot.project-json`, `provenance.copier`, `momo-lifecycle-plane`, `board.schema` |
+| `project` | `mise`, `agent-hooks`, `bmad`, `notebook` | — | `sot.project-json`, `provenance.copier`, `momo-lifecycle-plane`, `board.schema`, `lifecycle.declaration` |
 | `docker` | — | `AddDockerfile`, `AddDockerCompose`, `AddDockerignore` | none |
 | `node` | — | `NodeCommands` | none |
 
@@ -71,6 +71,7 @@ blocked | skipped | partial`. 19 rules are registered:
 | `provenance.copier` | `.copier-answers.yml` provenance + drift report | `.copier-answers.yml` with its overwrite header and `_src_path`, and name/description drift against `.project.json` |
 | `momo-lifecycle-plane` | Momo lifecycle-plane readiness profile | The repo can be driven by Momo; opt-in via `pj audit --profile momo-lifecycle-plane` |
 | `board.schema` | Board schema | The Plane board's own schema (states, labels, modules). pjangler owns board *identity*; Pilot (`px`) owns board *schema*, and this rule is the seam — audit is `px --dry-run --json`, a pure read |
+| `lifecycle.declaration` | Lifecycle declaration (.launch.yaml) | A committed `.launch.yaml` (regular file, `mode:` develop\|launch\|polish\|live\|steady) so no project's lifecycle is unknown. Migrate only ever creates the explicit default (`mode: develop`); an existing file is never rewritten, and a symlink or unknown mode fails non-fixable. `pj init` seeds it through its migrate-all step; purely local, never gates on a remote service |
 
 Every `notebook.*` rule `skip`s when the repo declares no notebook, and
 `sot.agent-symlinks` skips without an `AGENTS.md`. A rule carries `scope`:

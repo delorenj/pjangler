@@ -486,6 +486,8 @@ test("every pj/pjangler command in pjangler's own strings resolves; skillex is n
   for (const literal of stringLiterals()) {
     for (const mention of mentions(literal.text)) {
       if (mention.lenient && help([mention.tokens[0]]).path[0] !== mention.tokens[0]) continue;
+      // The default .launch.yaml's comment names "the pj status line" (the shell prompt segment), prose and not a command.
+      if (literal.where.startsWith("src/parity/lifecycle-declaration.ts:") && mention.text === "pj status line") continue;
       checked++;
       const failure = unresolved(mention);
       if (failure) failures.push(`${literal.where}: ${failure}`);

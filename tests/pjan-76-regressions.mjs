@@ -189,7 +189,7 @@ check("an init on a cold cache installs BMAD and emits only supported CLI roots"
   assert.deepEqual(declaredBmad, [], ".agents/skills.json records bmad-* skills that bmad-method owns");
 
   // The deluge check: only the six supported roots, nothing else.
-  const ALLOWED_OTHER = [".agents", ".github", ".mise", ".git", ".gitignore", ".env.op", ".project.json", ".copier-answers.yml"];
+  const ALLOWED_OTHER = [".agents", ".github", ".mise", ".git", ".gitignore", ".env.op", ".project.json", ".copier-answers.yml", ".launch.yaml"];
   const unexpected = readdirSync(target)
     .filter((name) => name.startsWith("."))
     .filter((name) => !SUPPORTED.includes(name) && !SKILLEX_ALIAS_ROOTS.includes(name) && !ALLOWED_OTHER.includes(name));

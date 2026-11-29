@@ -11,6 +11,7 @@ import { createG33RetireCheck, RETIRED_BMAD_MODULES } from "../bmad/g33-retire";
 import { createBmadIntegrityCheck } from "../bmad/bmad-integrity";
 import { parse as parseToml } from "smol-toml";
 import { createFleetChecks } from "./krebs-scope";
+import { createLifecycleDeclarationChecks } from "./lifecycle-declaration";
 import { bold, dim, green, red, yellow, gray, glyph, statusStyle, joinDot } from "../utils/style";
 import { SUPPORTED_BMAD_TOOLS, SUPPORTED_CLIS, SUPPORTED_CLI_ROOTS } from "../recipes/supported-clis";
 import { auditProjectSkills, currentSkillActivations, PJ_SKILLS, dropLegacyRegistryField, legacyRegistryField, reconcileInstallerSkills, synchronizeProjectSkills } from "./skills";
@@ -2551,6 +2552,9 @@ export function preflightBmadLifecycle(_ctx: Context): BmadLifecyclePreflightRes
 }
 
 
+/** How long one bmad-method install/upgrade may run before it is stopped as a named failure. */
+export const BMAD_INSTALL_TIMEOUT_MS = 15 * 60_000;
+
 /** Run the non-interactive BMAD installer/upgrader against `repoRoot`. */
 function runBmadInstall(
   repoRoot: string,
@@ -2561,9 +2565,17 @@ function runBmadInstall(
   const invocation = bmadInstallerInvocation(version);
   const result = spawnSync(invocation.command, [...invocation.prefixArgs, ...bmadInstallerArgs(repoRoot, modules, extraArgs)], {
     encoding: "utf8", maxBuffer: 64 * 1024 * 1024,
-    env: { ...process.env, FORCE_COLOR: "0", NO_COLOR: "1" },
+    env: { ...process.env, FORCE_COLOR: "0", NO_COLOR: "1", GIT_TERMINAL_PROMPT: "0" },
+    // The installer clones external modules; a stalled clone or a prompt it
+    // cannot answer must end as a named failure, never a silent hang.
+    timeout: BMAD_INSTALL_TIMEOUT_MS,
   });
   const stdout = result.stdout ?? "";
+  if ((result.error as NodeJS.ErrnoException | undefined)?.code === "ETIMEDOUT") {
+    const minutes = Math.round(BMAD_INSTALL_TIMEOUT_MS / 60_000);
+    const tail = stdout.trim().split("\n").slice(-6).join("\n");
+    return { ok: false, error: `installer did not finish within ${minutes} min and was stopped${tail ? `; last output:\n${tail}` : ""}`, stdout };
+  }
   if (result.status !== 0) {
     // bmad-method reports its own failures on stdout ("Installation failed:
     // ..."), leaving stderr empty, so stderr alone surfaced as "Unknown error".
@@ -5384,6 +5396,8 @@ export function createProjectChecks(): RecipeOwnedCheck[] {
     ...createBoardSchemaChecks(),
     // After the board rules: a Krebs scope needs a linked board to own.
     ...createFleetChecks(),
+    // A local, never-remote file check: init's migrate-all seeds it, `pj migrate --all` adds it.
+    ...createLifecycleDeclarationChecks(),
   ];
 }
 

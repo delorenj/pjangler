@@ -110,6 +110,7 @@ Representative checks — 19 rules are registered; use `pjangler audit --json` /
 | `skills.project-manifest` | The project's Skillex declaration and its activation (see `skillex-integration.md`) |
 | `notebook.*` | Seven rules over the companion Open Notebook — `configuration`, `binding`, `remote-notebook`, `overview-note`, `skill-installed`, `hooks-projected`, `capture-receipts` — each of which `skip`s when the repo does not declare a notebook |
 | `board.schema` | The Plane board's own schema (states, labels, modules). pjangler owns board *identity*; Pilot (`px`) owns board *schema*, and this rule is the seam — audit is `px --dry-run --json`, a pure read |
+| `lifecycle.declaration` | A committed `.launch.yaml` (`mode:` develop\|launch\|polish\|live\|steady). Migrate only creates the explicit default (`mode: develop`) and never rewrites an existing file; `pj init` seeds it via migrate-all |
 
 TOML normalization operates on complete hook array-of-table records. It replaces/deduplicates only positively owned records and preserves foreign enter hooks, all leave hooks, comments, blank lines, `condition`, `shell`, and additional keys. Secret materialization is delegated to `.mise/scripts/materialize-env.sh`, avoiding nested mise interpolation.
 
