@@ -194,7 +194,7 @@ try {
     const repo = fresh("git-ignored");
     mkdirSync(repo, { recursive: true });
     const git = (...args: string[]) => {
-      const out = spawnSync("git", ["-C", repo, ...args], { encoding: "utf8" });
+      const out = spawnSync("git", ["-C", repo, ...args], { encoding: "utf8", env: hermeticEnv({ GIT_CEILING_DIRECTORIES: "/tmp" }) });
       assert.equal(out.status, 0, `git ${args.join(" ")}: ${out.stderr}`);
     };
     git("init", "-q");
