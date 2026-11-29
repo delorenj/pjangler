@@ -537,12 +537,16 @@ try {
     const report = await registry.migrateAll(ctx);
     const versionResult = report.results.find((result) => result.id === "bmad.version");
     assert.doesNotMatch(JSON.stringify(versionResult), /withheld/, `bmad.version was not blocked by the g33 boundary: ${JSON.stringify(versionResult)}`);
-    assert.equal(report.results.find((result) => result.id === "bmad.g33-companion")?.status, "applied", JSON.stringify(report.results));
+    // g33 is retired: migrate --all runs bmad.g33-retire FIRST, which drops the opt-in this fixture carries, so the
+    // companion is no longer enrolled; what the enrollment ordering protected (bmad.version not withheld by the g33
+    // boundary) now comes from the retirement clearing the footprint in the same pass.
+    assert.equal(report.results.find((result) => result.id === "bmad.g33-retire")?.status, "applied", JSON.stringify(report.results));
+    assert.notEqual(report.results.find((result) => result.id === "bmad.g33-companion")?.status, "applied", "a retired project is not enrolled");
     const post = await registry.auditRecipes(ctx);
-    for (const id of ["bmad.g33-companion", "bmad.version"]) {
+    for (const id of ["bmad.g33-retire", "bmad.version"]) {
       assert.equal(post.rules.find((rule) => rule.id === id)?.status, "pass", `${id} converged in one pass: ${JSON.stringify(post.rules.find((rule) => rule.id === id))}`);
     }
-    console.log("PASS migrate: one migrate --all enrolls then upgrades BMAD (no second pass)");
+    console.log("PASS migrate: one migrate --all retires g33 then upgrades BMAD (no second pass)");
   }
   {
     // Opt-in contract at the registry: a merely linked repo is not fixable-warned, is not enrolled by migrate --all,

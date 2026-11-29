@@ -7,14 +7,19 @@ import type { LifecycleContext, RecipeInitResult, RecipeMetadata } from "./types
 
 /** Owns BMAD installation, version currency, and supported CLI projections. */
 export class BmadRecipe extends Recipe {
-  private readonly requiredChecks = createBmadChecks();
+  // Every BMAD rule, for audit and migrate. init installs through requiredChecks, which leaves out the two
+  // retirement-era rules: bmad.g33-retire would delete the opt-in the companion phase below still honours
+  // (it goes with the companion code), and bmad.integrity repairs a drifted install, which init never
+  // does. Both are `pj migrate` rules.
+  private readonly allChecks = createBmadChecks();
+  private readonly requiredChecks = this.allChecks.filter((check) => check.id !== "bmad.g33-retire" && check.id !== "bmad.integrity");
   // g33 enrollment runs BEFORE bmad.version: the version rule's update is withheld
   // while a linked project has no companion adapter, and enrolling is what lifts
   // that, so one `migrate --all` converges instead of needing a second pass.
   readonly checks = (() => {
     const g33 = createG33CompanionCheck();
-    const at = this.requiredChecks.findIndex((check) => check.id === "bmad.version");
-    return at < 0 ? [...this.requiredChecks, g33] : [...this.requiredChecks.slice(0, at), g33, ...this.requiredChecks.slice(at)];
+    const at = this.allChecks.findIndex((check) => check.id === "bmad.version");
+    return at < 0 ? [...this.allChecks, g33] : [...this.allChecks.slice(0, at), g33, ...this.allChecks.slice(at)];
   })();
   readonly metadata: RecipeMetadata = {
     id: "bmad",

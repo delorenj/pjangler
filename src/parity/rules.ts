@@ -20,6 +20,8 @@ import { basename, dirname, isAbsolute, join, parse, relative, resolve, sep } fr
 import { spawnSync } from "node:child_process";
 import YAML from "yaml";
 import { evictReservedModuleEntries, isLegacyReservedModuleEntry } from "../bmad/reserved-modules";
+import { createG33RetireCheck } from "../bmad/g33-retire";
+import { createBmadIntegrityCheck } from "../bmad/bmad-integrity";
 import { parse as parseToml } from "smol-toml";
 import { createFleetChecks } from "./krebs-scope";
 import { bold, dim, green, red, yellow, gray, glyph, statusStyle, joinDot } from "../utils/style";
@@ -4701,7 +4703,7 @@ function restoredScriptsAndRest(ctx: Context, restore: Extract<ScaffoldScriptRes
 }
 
 export function createBmadChecks(): RecipeOwnedCheck[] {
-return ([
+const bmadChecks = ([
   {
     id: "bmad.scaffold",
     title: "BMAD modules/docs scaffold",
@@ -5315,6 +5317,13 @@ return ([
     },
   },
 ] satisfies RecipeOwnedCheck[]).map(withInstallerSkillHandoff).map(withScaffoldScriptRestore);
+// g33 is retired: its footprint is removed BEFORE bmad.scaffold/bmad.version, whose installer path a retained
+// g33 footprint withholds. bmad.integrity repairs through scaffold's own (wrapped) installer migrate, so it
+// is built from the finished scaffold check and sits after bmad.version, ahead of the CLI root projection.
+const scaffold = bmadChecks.find((check) => check.id === "bmad.scaffold");
+const integrity = scaffold ? createBmadIntegrityCheck(scaffold, { pin: BMAD_INSTALLER_VERSION, installedVersion: readInstalledBmadVersion }) : undefined;
+const ordered = bmadChecks.flatMap((check) => check.id === "bmad.cli-roots" && integrity ? [integrity, check] : [check]);
+return [createG33RetireCheck(), ...(integrity && !ordered.includes(integrity) ? [...ordered, integrity] : ordered)];
 }
 
 

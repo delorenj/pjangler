@@ -120,6 +120,7 @@ const SUITES = [
   "tests/pjan-198-installer-env-sentinel.mjs",
   "tests/pjan-167-enrollment.mjs",
   "tests/pjan-177-g33-enrollment.mjs",
+  "tests/pjan-g33-retire-regressions.mjs",
   "tests/pjan-178-g33-scoped-contract.mjs",
   "tests/pjan-179-g33-preupdate-gap.mjs",
   "tests/pjan-180-scoped-rollback.mjs",
