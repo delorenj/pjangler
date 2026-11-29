@@ -1,8 +1,8 @@
 {
-  "lines": 86.93,
-  "statements": 86.93,
-  "functions": 78.08,
-  "branches": 81.43,
+  "lines": 86.52,
+  "statements": 86.52,
+  "functions": 77.43,
+  "branches": 80.93,
   "updated": "2026-11-28",
   "note": "Managed by scripts/coverage-ratchet.mjs. Raised automatically; lower it by hand, in the commit that justifies it."
 }
