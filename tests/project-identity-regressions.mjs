@@ -74,6 +74,7 @@ const identityApi = bundle("src/project/identity.ts", "identity-api");
 
 const {
   buildTicketProviderBlock,
+  planProjectInit,
   loadProjectRegistry,
   proposeProjectIdentifier,
   saveProjectRegistry,
@@ -86,6 +87,7 @@ const { DEAD_AGENT_IDS, applyHermesIdentifiers, readHermesAgentBoards, reconcile
 // ---------------------------------------------------------------------------
 
 const BOARD = {
+  shared: "eb302959-0eac-48da-8fd5-ae1666bd500f",
   holocene: "727a2b17-a1dd-46f6-b583-afa5a2d2cdae",
   ssbnk: "ce150fc4-bfd9-4b6f-9f14-6468c18616e3",
   jimb: "a8a12be1-b3ab-44f4-ab24-abe8829aeb72",
@@ -250,6 +252,25 @@ function registryOf(...records) {
   const projects = {};
   for (const record of records) projects[record.slug] = record;
   return { schema_version: 1, projects };
+}
+
+function sharedRecord(slug, scope_label, scope_default = false, changes = {}) {
+  return baseRecord({
+    slug, name: slug, repo_path: `/tmp/${slug}`,
+    ticket_provider: {
+      type: "plane", workspace: "33god", board_id: BOARD.shared, identifier: "STALE",
+      identifier_source: "provider", identifier_fetched_at: CONFIRMED, board_confirmed_at: CONFIRMED,
+      state: "linked", scope_label, ...(scope_default ? { scope_default: true } : {}), ...changes,
+    },
+  });
+}
+
+function participants() {
+  return [
+    sharedRecord("tower-of-dumb-things", "repo:game", true),
+    sharedRecord("lost-things-forge", "repo:forge"),
+    sharedRecord("tolt", "repo:root"),
+  ];
 }
 
 function rejects(fn, pattern, label) {
@@ -1098,7 +1119,112 @@ await checkAsync("the repo's .project.json is read and never written", async () 
 });
 
 console.log("");
+check("declared sharing roundtrips YAML; conflicting declarations are refused", () => {
+  for (const records of [participants(), participants().reverse()]) {
+    const dir = makeDir("shared-yaml");
+    const path = join(dir, "projects.yaml");
+    const registry = registryOf(...records);
+    writeFileSync(path, YAML.stringify(registry));
+    validateProjectRegistry(loadProjectRegistry(path));
+    saveProjectRegistry(registry, path);
+    assert.deepEqual(loadProjectRegistry(path).projects.tolt.ticket_provider, registry.projects.tolt.ticket_provider);
+  }
+  for (const changes of [{ scope_label: undefined }, { scope_label: 3 }, { scope_default: "yes" }, { scope_label: undefined, workspace: "33god " }, { scope_label: "repo:one" }, { scope_default: true }, { board_id: BOARD.holocene }]) {
+    assert.throws(() => validateProjectRegistry(registryOf(sharedRecord("one", "repo:one", true), sharedRecord("two", "repo:two", false, changes))), /Duplicate project (board_id|identifier)|shared board/);
+  }
+});
+
+await checkAsync("all declared claimants reconcile without demotion or churn", async () => {
+  for (const records of [participants(), participants().reverse(), [participants()[1], participants()[2], participants()[0]]]) {
+    const dir = makeDir("shared-identity");
+    const registryPath = join(dir, "projects.yaml");
+    const hermesRegistryPath = join(dir, "agents.yaml");
+    writeFileSync(hermesRegistryPath, "schema_version: 1\nagents: {}\n");
+    writeFileSync(registryPath, YAML.stringify(registryOf(...records)));
+    const fixture = { registryPath, hermesRegistryPath };
+    const fetchBoards = async (workspace) => workspace === "33god"
+      ? new Map([[BOARD.shared, { id: BOARD.shared, identifier: "TOLT", name: "TOLT", workspace, archived: false }]]) : new Map();
+    const before = readFileSync(registryPath, "utf8");
+    const dry = await runProjects(fixture, { fetchBoards });
+    assert.equal(dry.ok, true, JSON.stringify(dry.errors));
+    assert.equal(readFileSync(registryPath, "utf8"), before);
+    assert.deepEqual(dry.projects.map(({ status }) => status), ["linked", "linked", "linked"]);
+    const applied = await runProjects(fixture, { apply: true, fetchBoards });
+    assert.equal(applied.ok, true, JSON.stringify(applied.errors));
+    for (const record of Object.values(loadProjectRegistry(registryPath).projects)) {
+      assert.equal(record.ticket_provider.board_id, BOARD.shared);
+      assert.equal(record.ticket_provider.identifier, "TOLT");
+      assert.ok(record.ticket_provider.scope_label);
+    }
+    assert.equal((await runProjects(fixture, { apply: true, fetchBoards })).changes.projects.length, 0);
+  }
+});
+
+check("init inherits declared scopes but refuses conflicts", () => {
+  const dir = makeDir("shared-init");
+  const registryPath = join(dir, "projects.yaml");
+  const records = participants();
+  saveProjectRegistry(registryOf(...records.slice(0, 2)), registryPath);
+  const targetDir = join(dir, "tolt");
+  mkdirSync(targetDir);
+  writeFileSync(join(targetDir, ".project.json"), JSON.stringify({
+    project_id: "tolt", project_name: "tolt", project_description: "",
+    ticket_provider: records[2].ticket_provider, agents: {},
+  }));
+  const input = {
+    name: "tolt", targetDir, registryPath, pjanglerRoot: root,
+    projectSlug: "tolt", boardId: BOARD.shared, projectIdentifier: "STALE",
+    skipPlane: true, provisionTicketBoard: false, scaffold: false,
+  };
+  assert.equal(planProjectInit(input).project.ticket_provider.scope_label, "repo:root");
+  const invalid = JSON.parse(readFileSync(join(targetDir, ".project.json"), "utf8"));
+  invalid.ticket_provider.scope_label = "repo:forge";
+  writeFileSync(join(targetDir, ".project.json"), JSON.stringify(invalid));
+  assert.throws(() => planProjectInit(input), /Project board_id already registered/);
+});
+
 for (const dir of cleanup) rmSync(dir, { recursive: true, force: true });
+await checkAsync("shared claimants move together without apply-order churn", async () => {
+  const dir = makeDir("shared-relocation");
+  const registryPath = join(dir, "projects.yaml");
+  const hermesRegistryPath = join(dir, "agents.yaml");
+  writeFileSync(hermesRegistryPath, "schema_version: 1\nagents: {}\n");
+  const records = participants();
+  for (const record of records) {
+    record.repo_path = join(dir, record.slug);
+    mkdirSync(record.repo_path);
+    writeFileSync(join(record.repo_path, ".project.json"), JSON.stringify({
+      project_id: record.slug,
+      ticket_provider: { type: "plane", workspace: "automaticai", board_id: BOARD.shared },
+    }));
+  }
+  saveProjectRegistry(registryOf(...records), registryPath);
+  const fetchBoards = async (workspace) => workspace === "automaticai"
+    ? new Map([[BOARD.shared, { id: BOARD.shared, workspace, identifier: "TOLT", name: "TOLT", archived: false }]]) : new Map();
+  const report = await runProjects({ registryPath, hermesRegistryPath }, { apply: true, fetchBoards });
+  assert.equal(report.ok, true, JSON.stringify(report.errors));
+  for (const record of Object.values(loadProjectRegistry(registryPath).projects)) {
+    assert.equal(record.ticket_provider.workspace, "automaticai");
+    assert.equal(record.ticket_provider.board_id, BOARD.shared);
+  }
+  assert.equal((await runProjects({ registryPath, hermesRegistryPath }, { apply: true, fetchBoards })).changes.projects.length, 0);
+});
+
+await checkAsync("a relocation into another claimant's workspace preserves both bindings", async () => {
+  const dir = makeDir("shared-boundary");
+  const registryPath = join(dir, "projects.yaml");
+  const hermesRegistryPath = join(dir, "agents.yaml");
+  writeFileSync(hermesRegistryPath, "schema_version: 1\nagents: {}\n");
+  const other = sharedRecord("other", "repo:other", false, { workspace: "automaticai" });
+  saveProjectRegistry(registryOf(sharedRecord("moving", "repo:moving"), other), registryPath);
+  const fetchBoards = async (workspace) => workspace === "automaticai"
+    ? new Map([[BOARD.shared, { id: BOARD.shared, workspace, identifier: "TOLT", name: "TOLT", archived: false }]]) : new Map();
+  const report = await runProjects({ registryPath, hermesRegistryPath }, { apply: true, fetchBoards });
+  assert.equal(report.ok, false);
+  assert.match(report.errors.join(" "), /incompatible project/);
+  assert.equal(loadProjectRegistry(registryPath).projects.moving.ticket_provider.workspace, "33god");
+});
+
 if (failures) {
   console.log(`project identity regressions: ${failures} assertion(s) failed`);
   process.exit(1);

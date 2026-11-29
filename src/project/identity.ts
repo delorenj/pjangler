@@ -48,6 +48,7 @@ import {
   type ProjectTicketProvider,
 } from "./index";
 import { PJANGLER_VERSION } from "../utils/version";
+import { sharedBoardConflict } from "./ticketScope";
 
 /**
  * Agents whose Plane board 404s in EVERY workspace. These are abandoned, not
@@ -727,6 +728,7 @@ function resolveBoardByHint(
 
 interface ProjectPassContext {
   registry: ProjectRegistry;
+  claimProviders: Map<string, ProjectTicketProvider>;
   boardsByWorkspace: Map<string, Map<string, PlaneBoardFacts>>;
   /** A workspace failed to list, so no Plane conclusion may be drawn at all. */
   planeDegraded: boolean;
@@ -833,7 +835,7 @@ function preserve(slug: string, provider: ProjectTicketProvider, detail: string)
 async function reconcileOneProject(
   ctx: ProjectPassContext,
   slug: string,
-  claimed: Map<string, string>,
+  claimed: Map<string, Set<string>>,
 ): Promise<ProjectResolution> {
   const project = ctx.registry.projects[slug];
   const provider = project?.ticket_provider;
@@ -850,10 +852,42 @@ async function reconcileOneProject(
     return preserve(slug, provider, "a Plane workspace could not be listed; nothing written");
   }
 
+  const claimKey = (workspace: string, boardId: string): string =>
+    `${type}\u0000${workspace.trim().toLowerCase()}\u0000${boardId}`;
+  const currentBoardId = provider.board_id?.trim() ?? "";
+  const claimants = currentBoardId
+    ? claimed.get(claimKey(provider.workspace ?? "", currentBoardId)) ?? new Set<string>() : new Set<string>();
+  const conflict = sharedBoardConflict([...claimants].map((claimant) => ctx.claimProviders.get(claimant)!));
+  if (conflict) {
+    const detail = `board ${currentBoardId} has conflicting shared board claims: ${conflict}`;
+    ctx.errors.push(`${slug}: ${detail}; binding preserved`);
+    return preserve(slug, provider, detail);
+  }
+  if (currentBoardId && provider.state === "linked" && provider.identifier) {
+    const other = [...ctx.claimProviders].find(([otherSlug, ticket]) => {
+      return otherSlug !== slug && ticket?.state === "linked" && ticket.board_id?.trim() &&
+        ticket.board_id.trim() !== currentBoardId &&
+        ticket.type?.trim() === type &&
+        ticket.workspace?.trim().toLowerCase() === provider.workspace?.trim().toLowerCase() &&
+        ticket.identifier?.trim().toUpperCase() === provider.identifier?.trim().toUpperCase();
+    });
+    if (other) {
+      const detail = `identifier ${provider.identifier} also claims a different board (${other[0]}); binding preserved`;
+      ctx.errors.push(`${slug}: ${detail}`);
+      return preserve(slug, provider, detail);
+    }
+  }
   const unclaimed = (candidate: string): boolean => {
-    const owner = claimed.get(`${type}\u0000${candidate}`);
-    return !owner || owner === slug;
+    const owners = claimed.get(claimKey(provider.workspace ?? "", candidate));
+    if (!owners || (owners.size === 1 && owners.has(slug))) return true;
+    return candidate === currentBoardId && !sharedBoardConflict(
+      [...new Set([...owners, slug])].map((claimant) => ctx.claimProviders.get(claimant)!));
   };
+  if (currentBoardId && !unclaimed(currentBoardId)) {
+    const detail = `board ${currentBoardId} is already claimed by another project`;
+    ctx.errors.push(`${slug}: ${detail}; binding preserved`);
+    return preserve(slug, provider, detail);
+  }
   const candidates = candidateBoardIds(provider, project.repo_path ?? "", ctx.fleetBoards).filter(unclaimed);
   let boardId = candidates[0];
   let recovered = "";
@@ -891,7 +925,9 @@ async function reconcileOneProject(
     if (!board || board.closed) {
       return demoteToPlanned(ctx, slug, provider, `Trello board ${boardId} is ${board ? "closed" : "gone"}`, "unlinked");
     }
-    claimed.set(`${type}\u0000${boardId}`, slug);
+    const key = claimKey(provider.workspace ?? "", boardId);
+    if (!claimed.has(key)) claimed.set(key, new Set());
+    claimed.get(key)!.add(slug);
     // Trello assigns no identifier, so the prefix on the record is all there
     // will ever be — and it is OURS, not Trello's. The only thing this read
     // confirms is that the BOARD is real, so that is the only thing stamped:
@@ -935,7 +971,17 @@ async function reconcileOneProject(
   for (const [workspace, boards] of ctx.boardsByWorkspace) {
     const board = boards.get(boardId);
     if (!board) continue;
-    claimed.set(`${type}\u0000${boardId}`, slug);
+    const destinationOwners = claimed.get(claimKey(workspace, boardId));
+    if (destinationOwners && sharedBoardConflict(
+      [...new Set([...destinationOwners, slug])].map((claimant) => ctx.claimProviders.get(claimant)!)
+    )) {
+      const detail = `board ${boardId} in ${workspace} is already claimed by an incompatible project`;
+      ctx.errors.push(`${slug}: ${detail}; binding preserved`);
+      return preserve(slug, provider, detail);
+    }
+    const key = claimKey(workspace, boardId);
+    if (!claimed.has(key)) claimed.set(key, new Set());
+    claimed.get(key)!.add(slug);
     // A RECORDED id pointing at an archived board is a different case from a
     // hint matching one: the binding is deliberate, might be temporary, and is
     // the only pointer to that board anyone has. So it is kept and reported,
@@ -1130,6 +1176,7 @@ export async function reconcileProjectIdentity(options: IdentityOptions = {}): P
   const projectContext: ProjectPassContext = {
     registry,
     boardsByWorkspace,
+    claimProviders: new Map(Object.entries(registry.projects).map(([slug, record]) => [slug, { ...record.ticket_provider }])),
     planeDegraded: workspacesFailed > 0,
     fleetBoards,
     fetchTrello: options.fetchTrelloBoard ?? ((boardId: string) => fetchTrelloBoard(boardId, env, home)),
@@ -1138,11 +1185,14 @@ export async function reconcileProjectIdentity(options: IdentityOptions = {}): P
     changes: projectChanges,
     errors,
   };
-  const claimed = new Map<string, string>();
+  const claimed = new Map<string, Set<string>>();
   for (const [slug, project] of Object.entries(registry.projects)) {
     const provider = project?.ticket_provider;
     const boardId = provider?.board_id?.trim();
-    if (boardId) claimed.set(`${provider.type ?? ""}\u0000${boardId}`, slug);
+    if (!boardId) continue;
+    const key = `${provider.type?.trim() ?? ""}\u0000${provider.workspace?.trim().toLowerCase() ?? ""}\u0000${boardId}`;
+    if (!claimed.has(key)) claimed.set(key, new Set());
+    claimed.get(key)!.add(slug);
   }
   const projects: ProjectResolution[] = [];
   for (const slug of projectSlugs) {

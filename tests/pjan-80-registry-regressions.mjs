@@ -305,6 +305,98 @@ try {
   assert.deepEqual((await db.query('SELECT project_id,manifest_path,content_hash FROM pjangler_index.projects ORDER BY project_id')).rows, beforeRestart);
   assert.equal((await db.query("SELECT project_id FROM pjangler_index.projects WHERE project_id='ALPHA'")).rows[0].project_id, 'alpha');
   console.log('PASS PJAN-80 real PostgreSQL registry: citext upgrade/restart, direct SQL casing/constraints, registration, aliases, collisions, direct edits, conflicts, notebook policy, malformed/missing, non-deletion, settings validation/deletion, relocation, stale removal, size limits, path failures, rebuild recovery, symlinks and failure recovery');
+  for (const projectId of Object.keys((await ok()).projects)) {
+    await ok('/v1/remove', 'POST', { project_id: projectId });
+  }
+  const boardId = 'eb302959-0eac-48da-8fd5-ae1666bd500f';
+  const shared = [
+    ['tolt', 'repo:root', false],
+    ['tower-of-dumb-things', 'repo:game', true],
+    ['lost-things-forge', 'repo:forge', false],
+  ];
+  const paths = new Map();
+  for (const [name, label, isDefault] of shared) {
+    const path = manifest(name, {
+      project_id: name, project_name: name, agents: {},
+      ticket_provider: {
+        type: 'plane', workspace: '33god', board_id: boardId, identifier: 'STALE',
+        identifier_source: 'provider', identifier_fetched_at: '2026-01-01T00:00:00.000Z',
+        board_confirmed_at: '2026-01-01T00:00:00.000Z', state: 'linked',
+        scope_label: label, ...(isDefault ? { scope_default: true } : {}),
+      },
+    });
+    paths.set(name, path);
+    await ok('/v1/index', 'POST', { manifest_path: path });
+  }
+  const identityEntry = join(temp, 'identity.mjs');
+  buildSync({ entryPoints: [join(root, 'src/project/identity.ts')], outfile: identityEntry, bundle: true, platform: 'node', format: 'esm', packages: 'external' });
+  const { reconcileProjectIdentity } = await import(identityEntry);
+  const fleetPath = join(temp, 'agents-registry.yaml');
+  writeFileSync(fleetPath, 'schema_version: 1\nagents: {}\n');
+  const options = {
+    registryPath: url, hermesRegistryPath: fleetPath, all: true,
+    now: new Date('2026-11-28T12:00:00.000Z'),
+    fetchBoards: async (workspace) => workspace === '33god'
+      ? new Map([[boardId, { id: boardId, workspace, identifier: 'TOLT', name: 'TOLT', archived: false }]]) : new Map(),
+  };
+  const beforeDry = shared.map(([name]) => readFileSync(paths.get(name), 'utf8'));
+  const fleetBefore = readFileSync(fleetPath, 'utf8');
+  const dryRows = (await db.query("SELECT project_id, content_hash, xmin::text AS version FROM pjangler_index.projects ORDER BY project_id")).rows;
+
+  const dry = await reconcileProjectIdentity(options);
+  assert.equal(dry.ok, true, JSON.stringify(dry.errors));
+  assert.deepEqual(shared.map(([name]) => readFileSync(paths.get(name), 'utf8')), beforeDry);
+  assert.equal(readFileSync(fleetPath, 'utf8'), fleetBefore);
+  assert.deepEqual((await db.query("SELECT project_id, content_hash, xmin::text AS version FROM pjangler_index.projects ORDER BY project_id")).rows, dryRows);
+  const sharedApplied = await reconcileProjectIdentity({ ...options, apply: true });
+  assert.equal(sharedApplied.ok, true, JSON.stringify(sharedApplied.errors));
+  for (const [name, label, isDefault] of shared) {
+    const stored = read(paths.get(name)).ticket_provider;
+    const indexed = (await ok()).projects[name].ticket_provider;
+    const row = (await db.query('SELECT snapshot FROM pjangler_index.projects WHERE project_id=$1', [name])).rows[0].snapshot.ticket_provider;
+    for (const entry of [stored, indexed, row]) {
+      assert.equal(entry.board_id, boardId); assert.equal(entry.workspace, '33god');
+      assert.equal(entry.identifier, 'TOLT'); assert.equal(entry.identifier_source, 'provider');
+      assert.equal(entry.identifier_fetched_at, options.now.toISOString());
+      assert.equal(entry.board_confirmed_at, options.now.toISOString());
+      assert.equal(entry.scope_label, label); assert.equal(entry.scope_default === true, isDefault);
+    }
+  }
+  const stable = shared.map(([name]) => readFileSync(paths.get(name), 'utf8'));
+  assert.equal((await reconcileProjectIdentity({ ...options, apply: true })).changes.projects.length, 0);
+  const steadyRows = (await db.query("SELECT project_id, content_hash, xmin::text AS version FROM pjangler_index.projects ORDER BY project_id")).rows;
+  await ok('/v1/reindex', 'POST', {});
+  assert.deepEqual(shared.map(([name]) => readFileSync(paths.get(name), 'utf8')), stable);
+  assert.equal((await reconcileProjectIdentity(options)).changes.projects.length, 0);
+  assert.deepEqual((await db.query("SELECT project_id, content_hash, xmin::text AS version FROM pjangler_index.projects ORDER BY project_id")).rows, steadyRows);
+  console.log('PASS PJAN-200 shared identity: disposable production registry, SQL, manifests, dry/apply/repeat/reindex');
+  for (const [suffix, changes, diagnostic] of [
+    ['missing', { scope_label: undefined }, /scope_label/],
+    ['label', { scope_label: 'repo:game' }, /scope_label/],
+    ['default', { scope_label: 'repo:other', scope_default: true }, /scope_default/],
+    ['board', { scope_label: 'repo:other', board_id: '11111111-1111-4111-8111-111111111111' }, /different board/],
+  ]) {
+    const name = `shared-intruder-${suffix}`;
+    const path = manifest(name, {
+      project_id: name, project_name: name, agents: {},
+      ticket_provider: {
+        type: 'plane', workspace: '33god', identifier: 'TOLT',
+        identifier_source: 'provider', identifier_fetched_at: '2026-01-01T00:00:00.000Z',
+        board_confirmed_at: '2026-01-01T00:00:00.000Z', state: 'linked',
+        board_id: boardId, ...changes,
+      },
+    });
+    await ok('/v1/index', 'POST', { manifest_path: path });
+    const beforeInvalid = shared.map(([projectName]) => readFileSync(paths.get(projectName), 'utf8'));
+    const intruderBefore = readFileSync(path, 'utf8');
+    const report = await reconcileProjectIdentity({ ...options, apply: true });
+    assert.equal(report.ok, false);
+    assert.match(report.errors.join(' '), diagnostic);
+    assert.equal(readFileSync(path, 'utf8'), intruderBefore);
+    assert.deepEqual(shared.map(([projectName]) => readFileSync(paths.get(projectName), 'utf8')), beforeInvalid);
+    await ok('/v1/remove', 'POST', { project_id: name });
+  }
+  console.log('PASS PJAN-200 collision diagnostics: missing/duplicate scope, multiple defaults, different board; recorded evidence unchanged');
 } finally {
   if (child && child.exitCode === null) { child.kill('SIGTERM'); await new Promise(resolve => child.once('exit', resolve)); }
   if (db) await db.end();

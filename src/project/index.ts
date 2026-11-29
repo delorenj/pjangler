@@ -16,6 +16,7 @@ import {
 } from "../lifecycle/preflight";
 import { dotenvValue, workspaceEnvKey } from "./boardQuery";
 import { isRegistryServiceLocation, resolveRegistryLocation, registryRequest, normalizeProjectId } from "./registryClient";
+import { sharedBoardConflict } from "./ticketScope";
 export { isRegistryServiceLocation, resolveRegistryLocation, registryRequest, normalizeProjectId };
 
 export const PROJECT_REGISTRY_ENV = "PJ_PROJECT_REGISTRY";
@@ -616,8 +617,8 @@ export function validateProjectRegistry(registry: ProjectRegistry): void {
   if (!isRecord(registry.projects)) throw new Error("Project registry projects must be a mapping");
   const slugs = new Set<string>();
   const repoPaths = new Map<string, string>();
-  const identifiers = new Map<string, string>();
-  const boardIds = new Map<string, string>();
+  const identifiers = new Map<string, ProjectRecord[]>();
+  const boardIds = new Map<string, ProjectRecord[]>();
   const notebookIds = new Map<string, string>();
   const overviewNoteIds = new Map<string, string>();
   for (const [slug, project] of Object.entries(registry.projects)) {
@@ -631,25 +632,25 @@ export function validateProjectRegistry(registry: ProjectRegistry): void {
     }
     repoPaths.set(repoKey, slug);
     const scope = ticketProviderScope(project.ticket_provider);
-    // R4: two projects cannot own the same board. An EMPTY board_id is not a
-    // board, it is the absence of one, and 22 records legitimately share it.
     const boardId = project.ticket_provider.board_id?.trim();
     if (boardId) {
       const boardKey = `${scope}\u0000${boardId}`;
-      const existingBoardSlug = boardIds.get(boardKey);
-      if (existingBoardSlug && existingBoardSlug !== slug) {
-        throw new Error(`Duplicate project board_id: ${boardId} in ${scope.replace("\u0000", "/")} used by ${existingBoardSlug} and ${slug}`);
+      const claims = [...(boardIds.get(boardKey) ?? []), project];
+      const conflict = sharedBoardConflict(claims.map((claim) => claim.ticket_provider));
+      if (conflict) {
+        throw new Error(`Duplicate project board_id: ${boardId} (${conflict})`);
       }
-      boardIds.set(boardKey, slug);
+      boardIds.set(boardKey, claims);
     }
     const identifier = project.ticket_provider.identifier?.toUpperCase();
     if (identifier) {
       const identifierKey = `${scope}\u0000${identifier}`;
-      const existingIdentifierSlug = identifiers.get(identifierKey);
-      if (existingIdentifierSlug && existingIdentifierSlug !== slug) {
-        throw new Error(`Duplicate project identifier: ${identifier} in ${scope.replace("\u0000", "/")} used by ${existingIdentifierSlug} and ${slug}`);
+      const claims = [...(identifiers.get(identifierKey) ?? []), project];
+      const conflict = sharedBoardConflict(claims.map((claim) => claim.ticket_provider));
+      if (conflict) {
+        throw new Error(`Duplicate project identifier: ${identifier} (${conflict})`);
       }
-      identifiers.set(identifierKey, slug);
+      identifiers.set(identifierKey, claims);
     }
     const notebookId = project.notebook?.notebook_id;
     if (notebookId) {
@@ -673,7 +674,7 @@ export function validateProjectRegistry(registry: ProjectRegistry): void {
  * different workspace, and both are legitimate.
  */
 function ticketProviderScope(provider: ProjectTicketProvider): string {
-  return `${provider.type ?? ""}\u0000${(provider.workspace ?? "").toLowerCase()}`;
+  return `${provider.type?.trim().toLowerCase() ?? ""}\u0000${provider.workspace?.trim().toLowerCase() ?? ""}`;
 }
 
 
@@ -2136,10 +2137,18 @@ function validateNoDuplicateProject(registry: ProjectRegistry, project: ProjectR
     }
     if (ticketProviderScope(existing.ticket_provider) !== ticketProviderScope(project.ticket_provider)) continue;
     if (existing.ticket_provider.board_id?.trim() && existing.ticket_provider.board_id === project.ticket_provider.board_id) {
-      throw new Error(`Project board_id already registered by ${slug}: ${project.ticket_provider.board_id}`);
+      const claims = [project, ...Object.values(registry.projects).filter((record) =>
+        record.slug !== project.slug && ticketProviderScope(record.ticket_provider) === ticketProviderScope(project.ticket_provider) &&
+        record.ticket_provider.board_id?.trim() === project.ticket_provider.board_id?.trim()
+      )];
+      if (sharedBoardConflict(claims.map((claim) => claim.ticket_provider))) {
+        throw new Error(`Project board_id already registered by ${slug}: ${project.ticket_provider.board_id}`);
+      }
     }
     if (existing.ticket_provider.identifier && existing.ticket_provider.identifier.toUpperCase() === project.ticket_provider.identifier?.toUpperCase()) {
-      throw new Error(`Project identifier already registered by ${slug}: ${project.ticket_provider.identifier}`);
+      if (sharedBoardConflict([existing.ticket_provider, project.ticket_provider])) {
+        throw new Error(`Project identifier already registered by ${slug}: ${project.ticket_provider.identifier}`);
+      }
     }
   }
 }
