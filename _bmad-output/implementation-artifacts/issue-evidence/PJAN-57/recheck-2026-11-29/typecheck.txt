@@ -1,0 +1,2 @@
+npm notice run @delorenj/pjangler@1.5.73 typecheck
+npm notice run tsc --noEmit

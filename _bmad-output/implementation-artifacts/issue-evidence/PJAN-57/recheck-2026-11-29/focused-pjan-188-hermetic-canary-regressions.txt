@@ -1,0 +1,3 @@
+PASS hermetic base and child-env allowlist hold under a poisoned TMPDIR and env
+PASS recipe run bmad --dry-run is hermetic against a hostile TMPDIR/HOME/credentials env
+PJAN-188 hermetic canary: 2 groups passed; standalone, runner and CI are equivalent by construction.

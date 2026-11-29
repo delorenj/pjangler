@@ -1,0 +1,9 @@
+pjan-84 registry flag + migrate postcondition ordering
+  ok   audit accepts --registry
+  ok   migrate accepts --registry
+  ok   describe --registry reaches the PARITY run, not just the identity block
+  ok   audit --registry is honoured, and the env var is equivalent
+  ok   migrate --registry is honoured
+  ok   a rule a LATER rule repaired is not reported partial
+  ok   an unknown registry path is reported, not silently ignored
+pjan-84 registry flag regressions passed

@@ -1,0 +1,22 @@
+{
+  "package.json": "47d493da06e3b4997ec20721f4eb9fb22684a50a4ec53e40055148b89bb88f92",
+  "package-lock.json": "0404bb1e4868983234b3ff2ea21a577037502c5b0d2c09167a1d13a2ee131cc3",
+  "src/recipes/Recipe.ts": "2c950236fd522f16f2b0105b1d32a708b822d431fe7c6e80443813dff56525bc",
+  "src/recipes/registry.ts": "544d7ebc1fd9ea2ab9def0c3a8eb3a4c90d451f586dc954e379a6e622186c881",
+  "src/recipes/catalog.ts": "0935a57d4e72ecb0db20ebf01001d75dbe32cb0b18f9b54e3a43499a64f38def",
+  "src/recipes/ProjectRecipe.ts": "8472b9815909d22fd30df411b85b5eb559c2ab317c3bc979f866a6fcaf81fc64",
+  "src/recipes/supported-clis.ts": "9bf32ad85e8e2b5e421f4a69f825a612b8c67c479ead808434cb081d22bcb19c",
+  "src/parity/skill-roots.ts": "10186d5d800874a87eb699bd4596d69cfaf47cd817330b588716534abd6c781e",
+  "src/index.ts": "9f272a78987632a4adfaa49fae61b62aafed7e64b9955d0e45e4911d60ee7d29",
+  "src/mcp-server.ts": "53cb86d5ad531bd8192d01b10641897ad502bd5d57178db53d2a6622c6b634fb",
+  "tests/pjan-57-lifecycle-recipes-regressions.mjs": "c04c2d563baec6bd300b89308e9c17cd96a33e095abf48985e8a8cc425f4844b",
+  "tests/pjan-57-lifecycle-recipes-regressions.ts": "b599e1c339deb4cb8b4344d6da19f6da843f7c366e7d1f61d15dde66093be393",
+  "tests/pjan-57-dogfood-regressions.mjs": "831383e03a13c7a560008cd78cbc876bb2013c0195916a1444e33ecd79df716d",
+  "tests/generated-project-lifecycle-regressions.mjs": "8c9def062d1c5db1c12de7fa0e78603f3559eee839c9dc367caec227ef9a113e",
+  "tests/pjan-166-bmad-setup-scripts-regressions.mjs": "c3f038639485eb27ba3647480dd3c013b9516a7e2ce0a7d1b02a7a9624711b3e",
+  "tests/pjan-166-bmb-setup-contract.mjs": "4f9b7131e4e9aa0f4c1d33141e41acd17fca2576d90912585fe4b42844ed796b",
+  "tests/helpers/hermetic-env.mjs": "feb26dcb822e1a13cf90a4d6ce0a8055fedea41139c7bef52b7fbaa11ab97002",
+  "tests/helpers/pack-fixture.mjs": "2ee77baaab90fb066b07385527d7311e5db456a758a62ce426d988fc06abb31b",
+  "scripts/run-tests.mjs": "dac7bbdf98d714248370d545405045345126b08e9d78d152f693806d99504e0a",
+  "templates/commonproject/template/.mise/scripts/materialize-env.sh": "97232dc33da41464b08cefa06831c826b342198551cb3526dd3208d716e18ad8"
+}

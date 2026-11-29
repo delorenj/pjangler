@@ -1,0 +1,17 @@
+pjan-130 init target resolution
+  ok   a positional name inside a git repo targets ./<name>, not the repo root
+  ok   a positional name never rewrites the enclosing project's identity
+  ok   no positional name inside a git repo still adopts that repo
+  ok   --target-dir still wins over a positional name
+  ok   --target-dir pointing at the cwd repo is still an adoption
+  ok   a name that is really a path is refused: "."
+  ok   a name that is really a path is refused: ".."
+  ok   a name that is really a path is refused: "../sibling"
+  ok   a name that is really a path is refused: "nested/child"
+  ok   a name that disagrees with the target's manifest is refused
+  ok   --force is the one way to rename a project on purpose
+  ok   no positional name in a non-git project adopts the manifest directory
+  ok   no positional name in a bare non-git directory is still refused
+  ok   a populated, non-pjangler target directory is refused
+  ok   an applied `init <name>` creates ./<name> and leaves the repo byte-identical
+pjan-130 init target resolution regressions passed

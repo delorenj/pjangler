@@ -1,0 +1,170 @@
+gate  typecheck ... ok (2.6s)
+gate  build ... ok (323ms)
+[ 1/133] check:lock ... PASS (29ms)
+[ 2/133] check:submodules ... PASS (48ms)
+[ 3/133] check:submodule-checkout ... PASS (26ms)
+[ 4/133] check:tracked-secrets ... PASS (3.2s)
+[ 5/133] check:hermetic-test-env ... PASS (991ms)
+[ 6/133] usage-portability.test ... PASS (663ms)
+[ 7/133] pjan-165-import-regressions ... FAIL (729ms)
+[ 8/133] pjan-165-import-receipt-recovery ... FAIL (5.6s)
+[ 9/133] pjan-80-cli-regressions ... PASS (3.8s)
+[10/133] pjan-114-add-guard-regressions ... PASS (1.8s)
+[11/133] pjan-80-bootstrap-regressions ... PASS (318ms)
+[12/133] pjan-80-registry-consumers ... PASS (707ms)
+[13/133] pjan-80-consumer-concurrency ... PASS (1.4s)
+[14/133] pjan-80-migration-regressions ... PASS (2.1s)
+[15/133] pjan-80-registry-regressions ... PASS (1.8s)
+[16/133] registry-bind-host-regressions ... PASS (143ms)
+[17/133] pjan-213-registry-pool-recovery ... PASS (4.4s)
+[18/133] pjan-213-real-driver-recovery ... PASS (7.2s)
+[19/133] project-json-home-repo-path-regressions ... PASS (3.7s)
+[20/133] package-lock-parity-regressions ... PASS (73ms)
+[21/133] portable-test-paths-regressions ... PASS (33ms)
+[22/133] release-regressions ... PASS (147ms)
+[23/133] pjan-160-release-version-regressions ... PASS (1.7s)
+[24/133] pjan-189-release-push-regressions ... PASS (3.0s)
+[25/133] submodule-contract-regressions ... PASS (3.2s)
+[26/133] secret-publication-gate-regressions ... PASS (3.0s)
+[27/133] bmad-version-surface-regressions ... PASS (50ms)
+[28/133] bmad-authority-regressions ... PASS (38ms)
+[29/133] coverage-ratchet-regressions ... PASS (242ms)
+[30/133] coverage-path-audit-regressions ... PASS (69ms)
+[31/133] parity-migrate-regressions ... PASS (14.7s)
+[32/133] pjan-106-role-fallback-regressions ... PASS (7.6s)
+[33/133] pjan-208-bmad-pin-currency-regressions ... FAIL (2.2s)
+[34/133] pjan-127-skills-core-regressions ... FAIL (1.8s)
+[35/133] pjan-128-skills-wiring-regressions ... FAIL (495ms)
+[36/133] pjan-135-skill-roots-regressions ... FAIL (576ms)
+[37/133] pjan-135-skill-roots-safety-regressions ... FAIL (9.6s)
+[38/133] pjan-135-skill-roots-property ... PASS (41.2s)
+[39/133] pjan-135-guidance-commands-regressions ... FAIL (21.1s)
+[40/133] pjan-135-mise-hooks-regressions ... PASS (328ms)
+[41/133] skillex-never-pinned-regressions ... PASS (149ms)
+[42/133] pjan-135-mise-rewrite-regressions ... PASS (3.5s)
+[43/133] pjan-141-142-skills-parity-regressions ... FAIL (339ms)
+[44/133] pjan-176-bmad-installer-skills-regressions ... FAIL (617ms)
+[45/133] pjan-inherited-bmad-activation-regressions ... FAIL (298ms)
+[46/133] pjan-166-bmad-setup-scripts-regressions ... PASS (18.8s)
+[47/133] pjan-166-config-authority-regressions ... FAIL (30.1s)
+[48/133] pjan-144-registry-field-regressions ... FAIL (365ms)
+[49/133] pjan-145-waiver-regressions ... PASS (88ms)
+[50/133] pjan-147-env-materialization-opt-out-regressions ... PASS (4.7s)
+[51/133] pjan-57-lifecycle-recipes-regressions ... PASS (388ms)
+[52/133] pjan-113-notebook-bulk-regressions ... PASS (3.1s)
+[53/133] pjan-188-hermetic-canary-regressions ... FAIL (285ms)
+[54/133] pjan-193-env-allowlist-regressions ... PASS (1.8s)
+[55/133] pjan-196-suite-env-probe ... PASS (160ms)
+[56/133] pjan-196-suite-env-canary ... PASS (1.3s)
+[57/133] pjan-198-operator-home-guard ... PASS (267ms)
+[58/133] pjan-198-pjan75-cli-src ... PASS (26.4s)
+[59/133] pjan-198-installer-env-sentinel ... PASS (246ms)
+[60/133] pjan-g33-retire-regressions ... FAIL (227ms)
+[61/133] pjan-181-reserved-manifest-modules ... FAIL (209ms)
+[62/133] pjan-184-tree-primitives-regressions ... PASS (172ms)
+[63/133] pjan-57-dogfood-regressions ... PASS (7.5s)
+[64/133] generated-project-lifecycle-regressions ... FAIL (1.4s)
+[65/133] pjan-23-regressions ... PASS (2.4s)
+[66/133] pjan-103-state-map-regressions ... PASS (6.0s)
+[67/133] pjan-107-mutation-contract ... PASS (2.6s)
+[68/133] pjan-24-regressions ... PASS (3.1s)
+[69/133] pjan-30-regressions ... PASS (351ms)
+[70/133] pjan-31a-regressions ... FAIL (696ms)
+[71/133] pjan-169-obsidian-plugin-regressions ... FAIL (1.3s)
+[72/133] pjan-36-regressions ... PASS (3.9s)
+[73/133] pjan-43-regressions ... FAIL (172ms)
+[74/133] pjan-49-regressions ... PASS (1.0s)
+[75/133] pjan-50-regressions ... PASS (1.4s)
+[76/133] pjan-65-regressions ... PASS (4.8s)
+[77/133] pjan-67-lifecycle-preflight-regressions ... PASS (345ms)
+[78/133] pjan-67-regressions ... PASS (338ms)
+[79/133] pjan-67-trusted-lifecycle-regressions ... FAIL (812ms)
+[80/133] pjan-71-regressions ... PASS (4.8s)
+[81/133] pjan-72-regressions ... PASS (1.6s)
+[82/133] pjan-234-dashboard-regressions ... PASS (8.2s)
+[83/133] pjan-75-regressions ... PASS (19.2s)
+[84/133] pjan-76-regressions ... FAIL (18.7s)
+[85/133] pjan-87-board-read-regressions ... PASS (11.0s)
+[86/133] pjan-17-provider-parity-regressions ... PASS (181ms)
+[87/133] pjan-17-canonical-binding-regressions ... PASS (1.9s)
+[88/133] board-schema-regressions ... PASS (10.1s)
+[89/133] pjan-krebs-scope-regressions ... FAIL (12.1s)
+[90/133] lifecycle-declaration-regressions ... PASS (15.8s)
+[91/133] pjan-126-gitignore-policy-regressions ... PASS (897ms)
+[92/133] skillex-init-regressions ... FAIL (4.5s)
+[93/133] pjan-84-registry-flag-regressions ... FAIL (499ms)
+[94/133] pjan-84-finding-scope-regressions ... FAIL (5.4s)
+[95/133] pjan-84-orphan-adoption-regressions ... FAIL (2.9s)
+[96/133] pjan-115-init-registry-audits-regressions ... FAIL (1.1s)
+[97/133] pjan-130-init-target-regressions ... FAIL (4.0s)
+[98/133] pjan-209-init-bootstrap-regressions ... FAIL (3.7s)
+[99/133] pjan-210-hub-versioning-regressions ... FAIL (2.4s)
+[100/133] pjan-211-init-preflight-regressions ... FAIL (5.1s)
+[101/133] mcp-catalog-regressions ... PASS (31ms)
+[102/133] mcp-server-regressions ... PASS (569ms)
+[103/133] pjan-69-mcp-bounds ... PASS (3.6s)
+[104/133] project-registry-regressions ... FAIL (1.1s)
+[105/133] shared-board-scope-regressions ... PASS (86ms)
+[106/133] init-board-ingress-regressions ... FAIL (11.4s)
+[107/133] pjan-199-project-rename ... PASS (17.5s)
+[108/133] pjan-199-project-rename-unit ... PASS (621ms)
+[109/133] project-identity-regressions ... PASS (1.9s)
+[110/133] project-identity-implicit-regressions ... PASS (1.1s)
+[111/133] pg-registry-regressions ... PASS (1.5s)
+[112/133] momo-lifecycle-plane-regressions ... PASS (930ms)
+[113/133] pjan-77-notebook-domain-regressions ... PASS (2.3s)
+[114/133] pjan-77-notebook-adapter-contract ... PASS (3.7s)
+[115/133] pjan-77-notebook-lifecycle-regressions ... PASS (1.1s)
+[116/133] pjan-77-notebook-cli-contract ... PASS (977ms)
+[117/133] pjan-77-notebook-hooks-capture ... PASS (25.1s)
+[118/133] pjan-77-notebook-security-isolation ... PASS (1.2s)
+[119/133] pjan-77-notebook-release-gates ... PASS (4.0s)
+[120/133] pjan-144-journal-notebook-service ... PASS (2.4s)
+[121/133] pjan-174-crank-regressions ... PASS (617ms)
+[122/133] pjan-184-crank-units ... PASS (4.7s)
+[123/133] pjan-214-crank-v2 ... PASS (5.6s)
+[124/133] pjan-crank-reattach ... PASS (81ms)
+[125/133] pjan-215-crank-projection ... PASS (3.0s)
+[126/133] pjan-216-crank-caller-session ... PASS (174ms)
+[127/133] pjan-186-crank-error-replies ... PASS (2.3s)
+[128/133] crank-arbiter-regressions ... PASS (2.8s)
+[129/133] crank-arbiter-drift ... PASS (75ms)
+[130/133] prompt-pipeline-regressions ... PASS (4.9s)
+[131/133] pjan-187-tui-load ... PASS (3.7s)
+[132/133] pjan-191-pty-run-regressions ... PASS (10.0s)
+[133/133] pjan-202-crank-panes ... PASS (16.4s)
+SUMMARY  attempted 133  passed 99  failed 34  quarantined-failing 0  (551.0s)
+FAIL      pjan-165-import-regressions
+FAIL      pjan-165-import-receipt-recovery
+FAIL      pjan-208-bmad-pin-currency-regressions
+FAIL      pjan-127-skills-core-regressions
+FAIL      pjan-128-skills-wiring-regressions
+FAIL      pjan-135-skill-roots-regressions
+FAIL      pjan-135-skill-roots-safety-regressions
+FAIL      pjan-135-guidance-commands-regressions
+FAIL      pjan-141-142-skills-parity-regressions
+FAIL      pjan-176-bmad-installer-skills-regressions
+FAIL      pjan-inherited-bmad-activation-regressions
+FAIL      pjan-166-config-authority-regressions
+FAIL      pjan-144-registry-field-regressions
+FAIL      pjan-188-hermetic-canary-regressions
+FAIL      pjan-g33-retire-regressions
+FAIL      pjan-181-reserved-manifest-modules
+FAIL      generated-project-lifecycle-regressions
+FAIL      pjan-31a-regressions
+FAIL      pjan-169-obsidian-plugin-regressions
+FAIL      pjan-43-regressions
+FAIL      pjan-67-trusted-lifecycle-regressions
+FAIL      pjan-76-regressions
+FAIL      pjan-krebs-scope-regressions
+FAIL      skillex-init-regressions
+FAIL      pjan-84-registry-flag-regressions
+FAIL      pjan-84-finding-scope-regressions
+FAIL      pjan-84-orphan-adoption-regressions
+FAIL      pjan-115-init-registry-audits-regressions
+FAIL      pjan-130-init-target-regressions
+FAIL      pjan-209-init-bootstrap-regressions
+FAIL      pjan-210-hub-versioning-regressions
+FAIL      pjan-211-init-preflight-regressions
+FAIL      project-registry-regressions
+FAIL      init-board-ingress-regressions

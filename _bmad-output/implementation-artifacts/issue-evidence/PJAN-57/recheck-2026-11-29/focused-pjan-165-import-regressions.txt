@@ -1,0 +1,25 @@
+PASS AC4 dry-run filesystem and DB byte invariance
+PASS AC1 dirty/staged/untracked/ignored preservation and parent enrollment
+PASS AC3 supported identity, registry and executable bindings (employee/service/skill relocation excluded)
+PASS AC4 local rerun convergence
+PASS AC2 remote import and convergence using actual local bare remote
+PASS AC2/AC3 bare-path remote existing-board identity, memory, registry projection and unchanged rerun
+PASS AC2/AC3 file-url remote existing-board identity, memory, registry projection and unchanged rerun
+PASS AC2 GitHub shorthand parsing only; no GitHub network execution claimed
+PASS AC4 induced mid-operation registry failure rolls back source and parent
+PASS AC4 retry after completed rollback
+PASS AC4 indexed relocation failure retains original registry row without another failing write
+PASS AC4 collisions, unsupported worktrees and invalid sources fail before mutation
+PASS AC3 missing Flume relocation contract fails closed (full AC3 UNPROVEN)
+PASS AC4 unsupported remote binding retains a recovery checkout and interrupted receipt blocks reruns
+PASS AC3 actual Skillex scopeRoot receipt blocks relocation and preserves copied skills
+PASS AC3 unsupported service relocation fails before mutation
+PASS AC3 opaque executable binding fails before mutation
+PASS AC3 Pilot defaultSchema binding refuses unsupported relocation
+PASS AC3 a checkout carrying agents/hermes fails before mutation naming FLUME-41
+PASS AC3 project-scope Skillex activation links fail before mutation naming the Skillex contract
+PASS AC3 Pilot config symlink into the checkout fails before mutation naming the Pilot/config contract
+PASS AC3 a Flume roster row bound to the checkout fails before mutation naming FLUME-41
+PASS AC4 live registry identity collision and missing origin fail before mutation
+PASS AC4 unrelated .gitmodules work is preserved
+PASS AC2 normal file Git URL and manifest initialization through shared enrollment

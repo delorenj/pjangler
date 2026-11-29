@@ -1,0 +1,43 @@
+node:internal/modules/run_main:107
+    triggerUncaughtException(
+    ^
+
+AssertionError [ERR_ASSERTION]: The input did not match the regular expression /Failed to run bmad-method install|injected hermetic BMAD install failure/. Input:
+
+'skills.project-manifest: 10 Skillex finding(s)\n' +
+  '      - E_RECEIPT_UNSAFE_PATH: A receipt ancestor belongs to another filesystem user. (/) — Inspect the receipt location and its ownership, then reread it under the activation lock. Use explicit migration for legacy state.\n' +
+  '      - E_RECEIPT_UNSAFE_PATH: A receipt ancestor belongs to another filesystem user. (/) — Inspect the receipt location and its ownership, then reread it under the activation lock. Use explicit migration for legacy state.\n' +
+  '      - CLI skills root .claude/skills: absent — create ../.agents/skills\n' +
+  '      - CLI skills root .codex/skills: absent — create ../.agents/skills\n' +
+  '      - CLI skills root .gemini/skills: absent — create ../.agents/skills\n' +
+  '      - CLI skills root .copilot/skills: absent — create ../.agents/skills\n' +
+  '      - CLI skills root .opencode/skills: absent — create ../.agents/skills\n' +
+  '      - CLI skills root .kimi-code/skills: absent — create ../.agents/skills\n' +
+  '      - CLI skills root .kimi/skills: absent — create ../.agents/skills\n' +
+  '      - CLI skills root .zcode/skills: absent — create ../.agents/skills\n' +
+  '      - Legacy selections or skill-root content need explicit review. Preview: pj skills migrate --project "/tmp/pjan-57-packed-lifecycle-1dU0KS/Generated Project With Spaces". Apply the reviewed plan: pj skills migrate --project "/tmp/pjan-57-packed-lifecycle-1dU0KS/Generated Project With Spaces" --apply (add --mapping <file> only for content the preview reports as ambiguous). PJangler relocates CLI-root skill entries losslessly into .agents/skills so each root can become the alias, but never claims ownership of foreign or installer-owned skills and never deletes content that is not a proven duplicate.'
+
+    at file://<SCRATCH>/tmp/pjan57-tree-probe.mjs:220:10
+    at ModuleJob.run (node:internal/modules/esm/module_job:447:25)
+    at async node:internal/modules/esm/loader:646:26
+    at async asyncRunEntryPointWithESMLoader (node:internal/modules/run_main:101:5) {
+  generatedMessage: true,
+  code: 'ERR_ASSERTION',
+  actual: 'skills.project-manifest: 10 Skillex finding(s)\n' +
+    '      - E_RECEIPT_UNSAFE_PATH: A receipt ancestor belongs to another filesystem user. (/) — Inspect the receipt location and its ownership, then reread it under the activation lock. Use explicit migration for legacy state.\n' +
+    '      - E_RECEIPT_UNSAFE_PATH: A receipt ancestor belongs to another filesystem user. (/) — Inspect the receipt location and its ownership, then reread it under the activation lock. Use explicit migration for legacy state.\n' +
+    '      - CLI skills root .claude/skills: absent — create ../.agents/skills\n' +
+    '      - CLI skills root .codex/skills: absent — create ../.agents/skills\n' +
+    '      - CLI skills root .gemini/skills: absent — create ../.agents/skills\n' +
+    '      - CLI skills root .copilot/skills: absent — create ../.agents/skills\n' +
+    '      - CLI skills root .opencode/skills: absent — create ../.agents/skills\n' +
+    '      - CLI skills root .kimi-code/skills: absent — create ../.agents/skills\n' +
+    '      - CLI skills root .kimi/skills: absent — create ../.agents/skills\n' +
+    '      - CLI skills root .zcode/skills: absent — create ../.agents/skills\n' +
+    '      - Legacy selections or skill-root content need explicit review. Preview: pj skills migrate --project "/tmp/pjan-57-packed-lifecycle-1dU0KS/Generated Project With Spaces". Apply the reviewed plan: pj skills migrate --project "/tmp/pjan-57-packed-lifecycle-1dU0KS/Generated Project With Spaces" --apply (add --mapping <file> only for content the preview reports as ambiguous). PJangler relocates CLI-root skill entries losslessly into .agents/skills so each root can become the alias, but never claims ownership of foreign or installer-owned skills and never deletes content that is not a proven duplicate.',
+  expected: /Failed to run bmad-method install|injected hermetic BMAD install failure/,
+  operator: 'match',
+  diff: 'simple'
+}
+
+Node.js v26.4.0

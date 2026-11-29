@@ -1,0 +1,933 @@
+npm notice run @delorenj/pjangler@1.5.73 test
+npm notice run node scripts/run-tests.mjs
+gate  typecheck ... ok (2.6s)
+gate  build ... ok (323ms)
+[ 1/133] check:lock ... PASS (29ms)
+[ 2/133] check:submodules ... PASS (48ms)
+[ 3/133] check:submodule-checkout ... PASS (26ms)
+[ 4/133] check:tracked-secrets ... PASS (3.2s)
+[ 5/133] check:hermetic-test-env ... PASS (991ms)
+[ 6/133] usage-portability.test ... PASS (663ms)
+[ 7/133] pjan-165-import-regressions ... FAIL (729ms)
+node:internal/modules/run_main:107
+    triggerUncaughtException(
+    ^
+
+AssertionError [ERR_ASSERTION]: {"ok":false,"status":"refused","plan":{"mode":"local","source":"/tmp/pjan-165-import-WtrueG/checkout","url":"/tmp/pjan-165-import-WtrueG/upstream.git","name":"checkout","target":"/tmp/pjan-165-import-WtrueG/parent/checkout","registry":"http://127.0.0.1:40701","changes":["Move /tmp/pjan-165-import-WtrueG/checkout to /tmp/pjan-165-import-WtrueG/parent/checkout","Stage .gitmodules and gitlink checkout; no commit","Record the source in /tmp/pjan-165-import-WtrueG/parent/.git/config (pjangler-import.checkout.source) so a repeat converges even if the receipt is lost","Enroll /tmp/pjan-165-import-WtrueG/parent/checkout/.project.json in http://127.0.0.1:40701"],"bindings":[],"projectId":"stable-id"},"error":"A receipt ancestor belongs to another filesystem user."}
+
+1 !== 0
+
+    at file://<REPO>/tests/pjan-165-import-regressions.mjs:38:60
+    at process.processTicksAndRejections (node:internal/process/task_queues:104:5) {
+  generatedMessage: false,
+  code: 'ERR_ASSERTION',
+  actual: 1,
+  expected: 0,
+  operator: 'strictEqual',
+  diff: 'simple'
+}
+
+Node.js v26.4.0
+[ 8/133] pjan-165-import-receipt-recovery ... FAIL (5.6s)
+FAIL R1 receipt loss: the same local import from the former source converges to unchanged
+AssertionError [ERR_ASSERTION]: {"ok":false,"status":"refused","plan":{"mode":"local","source":"/tmp/pjan-165-import-receipt-wASpA3/loss-dir","url":"/tmp/pjan-165-import-receipt-wASpA3/loss-dir-upstream.git","name":"loss-dir","target":"/tmp/pjan-165-import-receipt-wASpA3/loss-dir-parent/loss-dir","registry":"http://127.0.0.1:39399","changes":["Move /tmp/pjan-165-import-receipt-wASpA3/loss-dir to /tmp/pjan-165-import-receipt-wASpA3/loss-dir-parent/loss-dir","Stage .gitmodules and gitlink loss-dir; no commit","Record the source in /tmp/pjan-165-import-receipt-wASpA3/loss-dir-parent/.git/config (pjangler-import.loss-dir.source) so a repeat converges even if the receipt is lost","Enroll /tmp/pjan-165-import-receipt-wASpA3/loss-dir-parent/loss-dir/.project.json in http://127.0.0.1:39399"],"bindings":[],"projectId":"r1-loss-dir"},"error":"A receipt ancestor belongs to another filesystem user."}
+
+1 !== 0
+
+    at enrolled (file://<REPO>/tests/pjan-165-import-receipt-recovery.mjs:55:10)
+    at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+    at async file://<REPO>/tests/pjan-165-import-receipt-recovery.mjs:111:17
+    at async test (file://<REPO>/tests/pjan-165-import-receipt-recovery.mjs:104:9)
+    at async file://<REPO>/tests/pjan-165-import-receipt-recovery.mjs:109:3
+FAIL R1 receipt loss: --dry-run also reports unchanged and writes nothing
+AssertionError [ERR_ASSERTION]: {"ok":false,"status":"refused","plan":{"mode":"local","source":"/tmp/pjan-165-import-receipt-wASpA3/loss-dry","url":"/tmp/pjan-165-import-receipt-wASpA3/loss-dry-upstream.git","name":"loss-dry","target":"/tmp/pjan-165-import-receipt-wASpA3/loss-dry-parent/loss-dry","registry":"http://127.0.0.1:39399","changes":["Move /tmp/pjan-165-import-receipt-wASpA3/loss-dry to /tmp/pjan-165-import-receipt-wASpA3/loss-dry-parent/loss-dry","Stage .gitmodules and gitlink loss-dry; no commit","Record the source in /tmp/pjan-165-import-receipt-wASpA3/loss-dry-parent/.git/config (pjangler-import.loss-dry.source) so a repeat converges even if the receipt is lost","Enroll /tmp/pjan-165-import-receipt-wASpA3/loss-dry-parent/loss-dry/.project.json in http://127.0.0.1:39399"],"bindings":[],"projectId":"r1-loss-dry"},"error":"A receipt ancestor belongs to another filesystem user."}
+
+1 !== 0
+
+    at enrolled (file://<REPO>/tests/pjan-165-import-receipt-recovery.mjs:55:10)
+    at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+    at async file://<REPO>/tests/pjan-165-import-receipt-recovery.mjs:125:15
+    at async test (file://<REPO>/tests/pjan-165-import-receipt-recovery.mjs:104:9)
+    at async file://<REPO>/tests/pjan-165-import-receipt-recovery.mjs:124:3
+FAIL R1 receipt present: the repeat still converges (no regression to the original rerun path)
+AssertionError [ERR_ASSERTION]: {"ok":false,"status":"refused","plan":{"mode":"local","source":"/tmp/pjan-165-import-receipt-wASpA3/receipt-kept","url":"/tmp/pjan-165-import-receipt-wASpA3/receipt-kept-upstream.git","name":"receipt-kept","target":"/tmp/pjan-165-import-receipt-wASpA3/receipt-kept-parent/receipt-kept","registry":"http://127.0.0.1:39399","changes":["Move /tmp/pjan-165-import-receipt-wASpA3/receipt-kept to /tmp/pjan-165-import-receipt-wASpA3/receipt-kept-parent/receipt-kept","Stage .gitmodules and gitlink receipt-kept; no commit","Record the source in /tmp/pjan-165-import-receipt-wASpA3/receipt-kept-parent/.git/config (pjangler-import.receipt-kept.source) so a repeat converges even if the receipt is lost","Enroll /tmp/pjan-165-import-receipt-wASpA3/receipt-kept-parent/receipt-kept/.project.json in http://127.0.0.1:39399"],"bindings":[],"projectId":"r1-receipt-kept"},"error":"A receipt ancestor belongs to another filesystem user."}
+
+1 !== 0
+
+    at enrolled (file://<REPO>/tests/pjan-165-import-receipt-recovery.mjs:55:10)
+    at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+    at async file://<REPO>/tests/pjan-165-import-receipt-recovery.mjs:131:15
+    at async test (file://<REPO>/tests/pjan-165-import-receipt-recovery.mjs:104:9)
+    at async file://<REPO>/tests/pjan-165-import-receipt-recovery.mjs:130:3
+FAIL R1 provenance is recorded durably by the transaction and rolled back with it
+AssertionError [ERR_ASSERTION]: {"ok":false,"status":"refused","plan":{"mode":"local","source":"/tmp/pjan-165-import-receipt-wASpA3/record","url":"/tmp/pjan-165-import-receipt-wASpA3/record-upstream.git","name":"record","target":"/tmp/pjan-165-import-receipt-wASpA3/record-parent/record","registry":"http://127.0.0.1:39399","changes":["Move /tmp/pjan-165-import-receipt-wASpA3/record to /tmp/pjan-165-import-receipt-wASpA3/record-parent/record","Stage .gitmodules and gitlink record; no commit","Record the source in /tmp/pjan-165-import-receipt-wASpA3/record-parent/.git/config (pjangler-import.record.source) so a repeat converges even if the receipt is lost","Enroll /tmp/pjan-165-import-receipt-wASpA3/record-parent/record/.project.json in http://127.0.0.1:39399"],"bindings":[],"projectId":"r1-record"},"error":"A receipt ancestor belongs to another filesystem user."}
+
+1 !== 0
+
+    at enrolled (file://<REPO>/tests/pjan-165-import-receipt-recovery.mjs:55:10)
+    at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+    at async file://<REPO>/tests/pjan-165-import-receipt-recovery.mjs:136:15
+    at async test (file://<REPO>/tests/pjan-165-import-receipt-recovery.mjs:104:9)
+    at async file://<REPO>/tests/pjan-165-import-receipt-recovery.mjs:135:3
+FAIL R1 unrelated same-basename source that EXISTS is a collision, with or without the receipt
+AssertionError [ERR_ASSERTION]: {"ok":false,"status":"refused","plan":{"mode":"local","source":"/tmp/pjan-165-import-receipt-wASpA3/twin-kept","url":"/tmp/pjan-165-import-receipt-wASpA3/twin-kept-upstream.git","name":"twin-kept","target":"/tmp/pjan-165-import-receipt-wASpA3/twin-kept-parent/twin-kept","registry":"http://127.0.0.1:39399","changes":["Move /tmp/pjan-165-import-receipt-wASpA3/twin-kept to /tmp/pjan-165-import-receipt-wASpA3/twin-kept-parent/twin-kept","Stage .gitmodules and gitlink twin-kept; no commit","Record the source in /tmp/pjan-165-import-receipt-wASpA3/twin-kept-parent/.git/config (pjangler-import.twin-kept.source) so a repeat converges even if the receipt is lost","Enroll /tmp/pjan-165-import-receipt-wASpA3/twin-kept-parent/twin-kept/.project.json in http://127.0.0.1:39399"],"bindings":[],"projectId":"r1-twin-kept"},"error":"A receipt ancestor belongs to another filesystem user."}
+
+1 !== 0
+
+    at enrolled (file://<REPO>/tests/pjan-165-import-receipt-recovery.mjs:55:10)
+    at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+    at async file://<REPO>/tests/pjan-165-import-receipt-recovery.mjs:161:17
+    at async test (file://<REPO>/tests/pjan-165-import-receipt-recovery.mjs:104:9)
+    at async file://<REPO>/tests/pjan-165-import-receipt-recovery.mjs:159:3
+FAIL R1 a DIFFERENT checkout recreated at the very same former path is a collision, never unchanged
+AssertionError [ERR_ASSERTION]: {"ok":false,"status":"refused","plan":{"mode":"local","source":"/tmp/pjan-165-import-receipt-wASpA3/recreated-kept","url":"/tmp/pjan-165-import-receipt-wASpA3/recreated-kept-upstream.git","name":"recreated-kept","target":"/tmp/pjan-165-import-receipt-wASpA3/recreated-kept-parent/recreated-kept","registry":"http://127.0.0.1:39399","changes":["Move /tmp/pjan-165-import-receipt-wASpA3/recreated-kept to /tmp/pjan-165-import-receipt-wASpA3/recreated-kept-parent/recreated-kept","Stage .gitmodules and gitlink recreated-kept; no commit","Record the source in /tmp/pjan-165-import-receipt-wASpA3/recreated-kept-parent/.git/config (pjangler-import.recreated-kept.source) so a repeat converges even if the receipt is lost","Enroll /tmp/pjan-165-import-receipt-wASpA3/recreated-kept-parent/recreated-kept/.project.json in http://127.0.0.1:39399"],"bindings":[],"projectId":"r1-recreated-kept"},"error":"A receipt ancestor belongs to another filesystem user."}
+
+1 !== 0
+
+    at enrolled (file://<REPO>/tests/pjan-165-import-receipt-recovery.mjs:55:10)
+    at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+    at async file://<REPO>/tests/pjan-165-import-receipt-recovery.mjs:175:17
+    at async test (file://<REPO>/tests/pjan-165-import-receipt-recovery.mjs:104:9)
+    at async file://<REPO>/tests/pjan-165-import-receipt-recovery.mjs:173:3
+FAIL R1 unrelated same-basename source that is ABSENT is refused, never reported unchanged
+AssertionError [ERR_ASSERTION]: {"ok":false,"status":"refused","plan":{"mode":"local","source":"/tmp/pjan-165-import-receipt-wASpA3/ghost-kept","url":"/tmp/pjan-165-import-receipt-wASpA3/ghost-kept-upstream.git","name":"ghost-kept","target":"/tmp/pjan-165-import-receipt-wASpA3/ghost-kept-parent/ghost-kept","registry":"http://127.0.0.1:39399","changes":["Move /tmp/pjan-165-import-receipt-wASpA3/ghost-kept to /tmp/pjan-165-import-receipt-wASpA3/ghost-kept-parent/ghost-kept","Stage .gitmodules and gitlink ghost-kept; no commit","Record the source in /tmp/pjan-165-import-receipt-wASpA3/ghost-kept-parent/.git/config (pjangler-import.ghost-kept.source) so a repeat converges even if the receipt is lost","Enroll /tmp/pjan-165-import-receipt-wASpA3/ghost-kept-parent/ghost-kept/.project.json in http://127.0.0.1:39399"],"bindings":[],"projectId":"r1-ghost-kept"},"error":"A receipt ancestor belongs to another filesystem user."}
+
+1 !== 0
+
+    at enrolled (file://<REPO>/tests/pjan-165-import-receipt-recovery.mjs:55:10)
+    at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+    at async file://<REPO>/tests/pjan-165-import-receipt-recovery.mjs:188:17
+    at async test (file://<REPO>/tests/pjan-165-import-receipt-recovery.mjs:104:9)
+    at async file://<REPO>/tests/pjan-165-import-receipt-recovery.mjs:186:3
+FAIL R1 no provenance at all: fail closed, print the safe recovery action, and the recovered enrollment converges
+AssertionError [ERR_ASSERTION]: {"ok":false,"status":"refused","plan":{"mode":"local","source":"/tmp/pjan-165-import-receipt-wASpA3/noprov","url":"/tmp/pjan-165-import-receipt-wASpA3/noprov-upstream.git","name":"noprov","target":"/tmp/pjan-165-import-receipt-wASpA3/noprov-parent/noprov","registry":"http://127.0.0.1:39399","changes":["Move /tmp/pjan-165-import-receipt-wASpA3/noprov to /tmp/pjan-165-import-receipt-wASpA3/noprov-parent/noprov","Stage .gitmodules and gitlink noprov; no commit","Record the source in /tmp/pjan-165-import-receipt-wASpA3/noprov-parent/.git/config (pjangler-import.noprov.source) so a repeat converges even if the receipt is lost","Enroll /tmp/pjan-165-import-receipt-wASpA3/noprov-parent/noprov/.project.json in http://127.0.0.1:39399"],"bindings":[],"projectId":"r1-noprov"},"error":"A receipt ancestor belongs to another filesystem user."}
+
+1 !== 0
+
+    at enrolled (file://<REPO>/tests/pjan-165-import-receipt-recovery.mjs:55:10)
+    at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+    at async file://<REPO>/tests/pjan-165-import-receipt-recovery.mjs:198:15
+    at async test (file://<REPO>/tests/pjan-165-import-receipt-recovery.mjs:104:9)
+    at async file://<REPO>/tests/pjan-165-import-receipt-recovery.mjs:197:3
+FAIL R1 no provenance and an unhealthy enrollment: no recovery shortcut is offered
+AssertionError [ERR_ASSERTION]: {"ok":false,"status":"refused","plan":{"mode":"local","source":"/tmp/pjan-165-import-receipt-wASpA3/noprov-drift","url":"/tmp/pjan-165-import-receipt-wASpA3/noprov-drift-upstream.git","name":"noprov-drift","target":"/tmp/pjan-165-import-receipt-wASpA3/noprov-drift-parent/noprov-drift","registry":"http://127.0.0.1:39399","changes":["Move /tmp/pjan-165-import-receipt-wASpA3/noprov-drift to /tmp/pjan-165-import-receipt-wASpA3/noprov-drift-parent/noprov-drift","Stage .gitmodules and gitlink noprov-drift; no commit","Record the source in /tmp/pjan-165-import-receipt-wASpA3/noprov-drift-parent/.git/config (pjangler-import.noprov-drift.source) so a repeat converges even if the receipt is lost","Enroll /tmp/pjan-165-import-receipt-wASpA3/noprov-drift-parent/noprov-drift/.project.json in http://127.0.0.1:39399"],"bindings":[],"projectId":"r1-noprov-drift"},"error":"A receipt ancestor belongs to another filesystem user."}
+
+1 !== 0
+
+    at enrolled (file://<REPO>/tests/pjan-165-import-receipt-recovery.mjs:55:10)
+    at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+    at async file://<REPO>/tests/pjan-165-import-receipt-recovery.mjs:214:15
+    at async test (file://<REPO>/tests/pjan-165-import-receipt-recovery.mjs:104:9)
+    at async file://<REPO>/tests/pjan-165-import-receipt-recovery.mjs:213:3
+FAIL R1 ambiguous provenance (two recorded sources) is not proof
+AssertionError [ERR_ASSERTION]: {"ok":false,"status":"refused","plan":{"mode":"local","source":"/tmp/pjan-165-import-receipt-wASpA3/ambiguous","url":"/tmp/pjan-165-import-receipt-wASpA3/ambiguous-upstream.git","name":"ambiguous","target":"/tmp/pjan-165-import-receipt-wASpA3/ambiguous-parent/ambiguous","registry":"http://127.0.0.1:39399","changes":["Move /tmp/pjan-165-import-receipt-wASpA3/ambiguous to /tmp/pjan-165-import-receipt-wASpA3/ambiguous-parent/ambiguous","Stage .gitmodules and gitlink ambiguous; no commit","Record the source in /tmp/pjan-165-import-receipt-wASpA3/ambiguous-parent/.git/config (pjangler-import.ambiguous.source) so a repeat converges even if the receipt is lost","Enroll /tmp/pjan-165-import-receipt-wASpA3/ambiguous-parent/ambiguous/.project.json in http://127.0.0.1:39399"],"bindings":[],"projectId":"r1-ambiguous"},"error":"A receipt ancestor belongs to another filesystem user."}
+
+1 !== 0
+
+    at enrolled (file://<REPO>/tests/pjan-165-import-receipt-recovery.mjs:55:10)
+    at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+    at async file://<REPO>/tests/pjan-165-import-receipt-recovery.mjs:223:15
+    at async test (file://<REPO>/tests/pjan-165-import-receipt-recovery.mjs:104:9)
+    at async file://<REPO>/tests/pjan-165-import-receipt-recovery.mjs:222:3
+FAIL R1 a rolled_back receipt proves nothing about a destination that exists
+AssertionError [ERR_ASSERTION]: {"ok":false,"status":"refused","plan":{"mode":"local","source":"/tmp/pjan-165-import-receipt-wASpA3/rolled","url":"/tmp/pjan-165-import-receipt-wASpA3/rolled-upstream.git","name":"rolled","target":"/tmp/pjan-165-import-receipt-wASpA3/rolled-parent/rolled","registry":"http://127.0.0.1:39399","changes":["Move /tmp/pjan-165-import-receipt-wASpA3/rolled to /tmp/pjan-165-import-receipt-wASpA3/rolled-parent/rolled","Stage .gitmodules and gitlink rolled; no commit","Record the source in /tmp/pjan-165-import-receipt-wASpA3/rolled-parent/.git/config (pjangler-import.rolled.source) so a repeat converges even if the receipt is lost","Enroll /tmp/pjan-165-import-receipt-wASpA3/rolled-parent/rolled/.project.json in http://127.0.0.1:39399"],"bindings":[],"projectId":"r1-rolled"},"error":"A receipt ancestor belongs to another filesystem user."}
+
+1 !== 0
+
+    at enrolled (file://<REPO>/tests/pjan-165-import-receipt-recovery.mjs:55:10)
+    at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+    at async file://<REPO>/tests/pjan-165-import-receipt-recovery.mjs:230:15
+    at async test (file://<REPO>/tests/pjan-165-import-receipt-recovery.mjs:104:9)
+    at async file://<REPO>/tests/pjan-165-import-receipt-recovery.mjs:229:3
+FAIL R1 mismatched origin fails with drift, receipt lost or kept
+AssertionError [ERR_ASSERTION]: {"ok":false,"status":"refused","plan":{"mode":"local","source":"/tmp/pjan-165-import-receipt-wASpA3/origin-lost","url":"/tmp/pjan-165-import-receipt-wASpA3/origin-lost-upstream.git","name":"origin-lost","target":"/tmp/pjan-165-import-receipt-wASpA3/origin-lost-parent/origin-lost","registry":"http://127.0.0.1:39399","changes":["Move /tmp/pjan-165-import-receipt-wASpA3/origin-lost to /tmp/pjan-165-import-receipt-wASpA3/origin-lost-parent/origin-lost","Stage .gitmodules and gitlink origin-lost; no commit","Record the source in /tmp/pjan-165-import-receipt-wASpA3/origin-lost-parent/.git/config (pjangler-import.origin-lost.source) so a repeat converges even if the receipt is lost","Enroll /tmp/pjan-165-import-receipt-wASpA3/origin-lost-parent/origin-lost/.project.json in http://127.0.0.1:39399"],"bindings":[],"projectId":"r1-origin-lost"},"error":"A receipt ancestor belongs to another filesystem user."}
+
+1 !== 0
+
+    at enrolled (file://<REPO>/tests/pjan-165-import-receipt-recovery.mjs:55:10)
+    at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+    at async file://<REPO>/tests/pjan-165-import-receipt-recovery.mjs:239:17
+    at async test (file://<REPO>/tests/pjan-165-import-receipt-recovery.mjs:104:9)
+    at async file://<REPO>/tests/pjan-165-import-receipt-recovery.mjs:237:3
+FAIL R1 mismatched gitlink fails with drift, receipt lost or kept
+AssertionError [ERR_ASSERTION]: {"ok":false,"status":"refused","plan":{"mode":"local","source":"/tmp/pjan-165-import-receipt-wASpA3/gitlink-lost","url":"/tmp/pjan-165-import-receipt-wASpA3/gitlink-lost-upstream.git","name":"gitlink-lost","target":"/tmp/pjan-165-import-receipt-wASpA3/gitlink-lost-parent/gitlink-lost","registry":"http://127.0.0.1:39399","changes":["Move /tmp/pjan-165-import-receipt-wASpA3/gitlink-lost to /tmp/pjan-165-import-receipt-wASpA3/gitlink-lost-parent/gitlink-lost","Stage .gitmodules and gitlink gitlink-lost; no commit","Record the source in /tmp/pjan-165-import-receipt-wASpA3/gitlink-lost-parent/.git/config (pjangler-import.gitlink-lost.source) so a repeat converges even if the receipt is lost","Enroll /tmp/pjan-165-import-receipt-wASpA3/gitlink-lost-parent/gitlink-lost/.project.json in http://127.0.0.1:39399"],"bindings":[],"projectId":"r1-gitlink-lost"},"error":"A receipt ancestor belongs to another filesystem user."}
+
+1 !== 0
+
+    at enrolled (file://<REPO>/tests/pjan-165-import-receipt-recovery.mjs:55:10)
+    at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+    at async file://<REPO>/tests/pjan-165-import-receipt-recovery.mjs:248:17
+    at async test (file://<REPO>/tests/pjan-165-import-receipt-recovery.mjs:104:9)
+    at async file://<REPO>/tests/pjan-165-import-receipt-recovery.mjs:246:3
+FAIL R1 mismatched registry identity (row removed, or re-pointed at another checkout) fails closed
+AssertionError [ERR_ASSERTION]: {"ok":false,"status":"refused","plan":{"mode":"local","source":"/tmp/pjan-165-import-receipt-wASpA3/registry-removed","url":"/tmp/pjan-165-import-receipt-wASpA3/registry-removed-upstream.git","name":"registry-removed","target":"/tmp/pjan-165-import-receipt-wASpA3/registry-removed-parent/registry-removed","registry":"http://127.0.0.1:39399","changes":["Move /tmp/pjan-165-import-receipt-wASpA3/registry-removed to /tmp/pjan-165-import-receipt-wASpA3/registry-removed-parent/registry-removed","Stage .gitmodules and gitlink registry-removed; no commit","Record the source in /tmp/pjan-165-import-receipt-wASpA3/registry-removed-parent/.git/config (pjangler-import.registry-removed.source) so a repeat converges even if the receipt is lost","Enroll /tmp/pjan-165-import-receipt-wASpA3/registry-removed-parent/registry-removed/.project.json in http://127.0.0.1:39399"],"bindings":[],"projectId":"r1-registry-removed"},"error":"A receipt ancestor belongs to another filesystem user."}
+
+1 !== 0
+
+    at enrolled (file://<REPO>/tests/pjan-165-import-receipt-recovery.mjs:55:10)
+    at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+    at async file://<REPO>/tests/pjan-165-import-receipt-recovery.mjs:256:21
+    at async test (file://<REPO>/tests/pjan-165-import-receipt-recovery.mjs:104:9)
+    at async file://<REPO>/tests/pjan-165-import-receipt-recovery.mjs:255:3
+FAIL R1 a manifest whose repo_path is not the canonical target fails closed even when reindexed
+AssertionError [ERR_ASSERTION]: {"ok":false,"status":"refused","plan":{"mode":"local","source":"/tmp/pjan-165-import-receipt-wASpA3/repo-path","url":"/tmp/pjan-165-import-receipt-wASpA3/repo-path-upstream.git","name":"repo-path","target":"/tmp/pjan-165-import-receipt-wASpA3/repo-path-parent/repo-path","registry":"http://127.0.0.1:39399","changes":["Move /tmp/pjan-165-import-receipt-wASpA3/repo-path to /tmp/pjan-165-import-receipt-wASpA3/repo-path-parent/repo-path","Stage .gitmodules and gitlink repo-path; no commit","Record the source in /tmp/pjan-165-import-receipt-wASpA3/repo-path-parent/.git/config (pjangler-import.repo-path.source) so a repeat converges even if the receipt is lost","Enroll /tmp/pjan-165-import-receipt-wASpA3/repo-path-parent/repo-path/.project.json in http://127.0.0.1:39399"],"bindings":[],"projectId":"r1-repo-path"},"error":"A receipt ancestor belongs to another filesystem user."}
+
+1 !== 0
+
+    at enrolled (file://<REPO>/tests/pjan-165-import-receipt-recovery.mjs:55:10)
+    at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+    at async file://<REPO>/tests/pjan-165-import-receipt-recovery.mjs:275:15
+    at async test (file://<REPO>/tests/pjan-165-import-receipt-recovery.mjs:104:9)
+    at async file://<REPO>/tests/pjan-165-import-receipt-recovery.mjs:274:3
+FAIL R1 surviving unfinished receipts stay blocked even though the record and every check would pass
+AssertionError [ERR_ASSERTION]: {"ok":false,"status":"refused","plan":{"mode":"local","source":"/tmp/pjan-165-import-receipt-wASpA3/unfinished","url":"/tmp/pjan-165-import-receipt-wASpA3/unfinished-upstream.git","name":"unfinished","target":"/tmp/pjan-165-import-receipt-wASpA3/unfinished-parent/unfinished","registry":"http://127.0.0.1:39399","changes":["Move /tmp/pjan-165-import-receipt-wASpA3/unfinished to /tmp/pjan-165-import-receipt-wASpA3/unfinished-parent/unfinished","Stage .gitmodules and gitlink unfinished; no commit","Record the source in /tmp/pjan-165-import-receipt-wASpA3/unfinished-parent/.git/config (pjangler-import.unfinished.source) so a repeat converges even if the receipt is lost","Enroll /tmp/pjan-165-import-receipt-wASpA3/unfinished-parent/unfinished/.project.json in http://127.0.0.1:39399"],"bindings":[],"projectId":"r1-unfinished"},"error":"A receipt ancestor belongs to another filesystem user."}
+
+1 !== 0
+
+    at enrolled (file://<REPO>/tests/pjan-165-import-receipt-recovery.mjs:55:10)
+    at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+    at async file://<REPO>/tests/pjan-165-import-receipt-recovery.mjs:284:15
+    at async test (file://<REPO>/tests/pjan-165-import-receipt-recovery.mjs:104:9)
+    at async file://<REPO>/tests/pjan-165-import-receipt-recovery.mjs:283:3
+FAIL R1 a binding still pointing into the former source is drift, not health
+AssertionError [ERR_ASSERTION]: {"ok":false,"status":"refused","plan":{"mode":"local","source":"/tmp/pjan-165-import-receipt-wASpA3/stale-link","url":"/tmp/pjan-165-import-receipt-wASpA3/stale-link-upstream.git","name":"stale-link","target":"/tmp/pjan-165-import-receipt-wASpA3/stale-link-parent/stale-link","registry":"http://127.0.0.1:39399","changes":["Move /tmp/pjan-165-import-receipt-wASpA3/stale-link to /tmp/pjan-165-import-receipt-wASpA3/stale-link-parent/stale-link","Stage .gitmodules and gitlink stale-link; no commit","Record the source in /tmp/pjan-165-import-receipt-wASpA3/stale-link-parent/.git/config (pjangler-import.stale-link.source) so a repeat converges even if the receipt is lost","Enroll /tmp/pjan-165-import-receipt-wASpA3/stale-link-parent/stale-link/.project.json in http://127.0.0.1:39399"],"bindings":[],"projectId":"r1-stale-link"},"error":"A receipt ancestor belongs to another filesystem user."}
+
+1 !== 0
+
+    at enrolled (file://<REPO>/tests/pjan-165-import-receipt-recovery.mjs:55:10)
+    at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+    at async file://<REPO>/tests/pjan-165-import-receipt-recovery.mjs:296:18
+    at async test (file://<REPO>/tests/pjan-165-import-receipt-recovery.mjs:104:9)
+    at async file://<REPO>/tests/pjan-165-import-receipt-recovery.mjs:295:3
+FAIL R1 remote import converges without any receipt (URL identity)
+AssertionError [ERR_ASSERTION]: {"ok":false,"status":"recovery_required","plan":{"mode":"remote","source":"/tmp/pjan-165-import-receipt-wASpA3/remote-upstream.git","url":"/tmp/pjan-165-import-receipt-wASpA3/remote-upstream.git","name":"remote","target":"/tmp/pjan-165-import-receipt-wASpA3/remote-parent/remote","registry":"http://127.0.0.1:39399","changes":["Clone /tmp/pjan-165-import-receipt-wASpA3/remote-upstream.git into /tmp/pjan-165-import-receipt-wASpA3/remote-parent/remote","Stage .gitmodules and gitlink remote; no commit","Enroll /tmp/pjan-165-import-receipt-wASpA3/remote-parent/remote/.project.json in http://127.0.0.1:39399"],"bindings":[],"projectId":"r1-remote"},"error":"A receipt ancestor belongs to another filesystem user.","recovery":{"receipt":"/tmp/pjan-165-import-receipt-wASpA3/remote-parent/.git/pjangler-imports/remote.json","checkout":"/tmp/pjan-165-import-receipt-wASpA3/remote-parent/.git/pjangler-imports/prepared-5e24d9e3-9523-4f46-8087-3f41c32d147a","errors":[],"instructions":["Prepared remote checkout retained; resolve the reported capability and review this receipt before retrying"]}}
+
+1 !== 0
+
+    at file://<REPO>/tests/pjan-165-import-receipt-recovery.mjs:313:12
+    at test (file://<REPO>/tests/pjan-165-import-receipt-recovery.mjs:104:15)
+    at file://<REPO>/tests/pjan-165-import-receipt-recovery.mjs:308:9
+    at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+
+0/18 receipt-recovery cases passed
+FAILED: R1 receipt loss: the same local import from the former source converges to unchanged; R1 receipt loss: --dry-run also reports unchanged and writes nothing; R1 receipt present: the repeat still converges (no regression to the original rerun path); R1 provenance is recorded durably by the transaction and rolled back with it; R1 unrelated same-basename source that EXISTS is a collision, with or without the receipt; R1 a DIFFERENT checkout recreated at the very same former path is a collision, never unchanged; R1 unrelated same-basename source that is ABSENT is refused, never reported unchanged; R1 no provenance at all: fail closed, print the safe recovery action, and the recovered enrollment converges; R1 no provenance and an unhealthy enrollment: no recovery shortcut is offered; R1 ambiguous provenance (two recorded sources) is not proof; R1 a rolled_back receipt proves nothing about a destination that exists; R1 mismatched origin fails with drift, receipt lost or kept; R1 mismatched gitlink fails with drift, receipt lost or kept; R1 mismatched registry identity (row removed, or re-pointed at another checkout) fails closed; R1 a manifest whose repo_path is not the canonical target fails closed even when reindexed; R1 surviving unfinished receipts stay blocked even though the record and every check would pass; R1 a binding still pointing into the former source is drift, not health; R1 remote import converges without any receipt (URL identity)
+[ 9/133] pjan-80-cli-regressions ... PASS (3.8s)
+[10/133] pjan-114-add-guard-regressions ... PASS (1.8s)
+[11/133] pjan-80-bootstrap-regressions ... PASS (318ms)
+[12/133] pjan-80-registry-consumers ... PASS (707ms)
+[13/133] pjan-80-consumer-concurrency ... PASS (1.4s)
+[14/133] pjan-80-migration-regressions ... PASS (2.1s)
+[15/133] pjan-80-registry-regressions ... PASS (1.8s)
+[16/133] registry-bind-host-regressions ... PASS (143ms)
+[17/133] pjan-213-registry-pool-recovery ... PASS (4.4s)
+[18/133] pjan-213-real-driver-recovery ... PASS (7.2s)
+[19/133] project-json-home-repo-path-regressions ... PASS (3.7s)
+[20/133] package-lock-parity-regressions ... PASS (73ms)
+[21/133] portable-test-paths-regressions ... PASS (33ms)
+[22/133] release-regressions ... PASS (147ms)
+[23/133] pjan-160-release-version-regressions ... PASS (1.7s)
+[24/133] pjan-189-release-push-regressions ... PASS (3.0s)
+[25/133] submodule-contract-regressions ... PASS (3.2s)
+[26/133] secret-publication-gate-regressions ... PASS (3.0s)
+[27/133] bmad-version-surface-regressions ... PASS (50ms)
+[28/133] bmad-authority-regressions ... PASS (38ms)
+[29/133] coverage-ratchet-regressions ... PASS (242ms)
+[30/133] coverage-path-audit-regressions ... PASS (69ms)
+[31/133] parity-migrate-regressions ... PASS (14.7s)
+[32/133] pjan-106-role-fallback-regressions ... PASS (7.6s)
+[33/133] pjan-208-bmad-pin-currency-regressions ... FAIL (2.2s)
+pjan-208 BMAD pin currency
+  pin 6.12.1; seeded upstream stable 6.12.4 (newer), next 6.12.2-next.1 (stale)
+  FAIL fresh `pj init <name>` succeeds with a newer stable published: create init failed: ["skills.project-manifest: 10 Skillex finding(s)\n      - E_RECEIPT_UNSAFE_PATH: A receipt ancestor belongs to another filesystem user. (/) — Inspect the receipt location and its ownership, then reread it under the activation lock. Use explicit migration for legacy state.\n      - E_RECEIPT_UNSAFE_PATH: A receipt ancestor belongs to another filesystem user. (/) — Inspect the receipt location and its ownership, then reread it under the activation lock. Use explicit migration for legacy state.\n      - CLI skills root .claude/skills: absent — create ../.agents/skills\n      - CLI skills root .codex/skills: absent — create ../.agents/skills\n      - CLI skills root .gemini/skills: absent — create ../.agents/skills\n      - CLI skills root .copilot/skills: absent — create ../.agents/skills\n      - CLI skills root .opencode/skills: absent — create ../.agents/skills\n      - CLI skills root .kimi-code/skills: absent — create ../.agents/skills\n      - CLI skills root .kimi/skills: absent — create ../.agents/skills\n      - CLI skills root .zcode/skills: absent — create ../.agents/skills\n      - Legacy selections or skill-root content need explicit review. Preview: pj skills migrate --project \"/tmp/pjan-208-pin-currency-NoPJhl/at-pin/Pin Currency Project\". Apply the reviewed plan: pj skills migrate --project \"/tmp/pjan-208-pin-currency-NoPJhl/at-pin/Pin Currency Project\" --apply (add --mapping <file> only for content the preview reports as ambiguous). PJangler relocates CLI-root skill entries losslessly into .agents/skills so each root can become the alias, but never claims ownership of foreign or installer-owned skills and never deletes content that is not a proven duplicate."]
+
+1 !== 0
+
+  FAIL an unpinned audit of that project reports the newer stable as an advisory pass: {"id":"bmad.version","title":"BMAD version currency","status":"skip","summary":"No BMAD install present","details":[],"fixable":false,"scope":"project"}
+
+'skip' !== 'pass'
+
+  FAIL `pj init` over the existing project succeeds, keeps the pin, and runs no installer: Expected values to be strictly equal:
+
+'create' !== 'sync'
+
+  FAIL an explicit `pj migrate bmad.version` can still take the newer stable: {"id":"bmad.version","title":"BMAD version currency","status":"noop","summary":"No BMAD install present","changedFiles":[],"details":[]}
+
+'noop' !== 'applied'
+
+  FAIL an install BEHIND the pin is still a fixable warn, not an advisory pass: ENOENT: no such file or directory, open '/tmp/pjan-208-pin-currency-NoPJhl/at-pin/Pin Currency Project/_bmad/_config/manifest.yaml'
+  FAIL an install AHEAD of the pin but behind stable is not mistaken for the pin: ENOENT: no such file or directory, open '/tmp/pjan-208-pin-currency-NoPJhl/at-pin/Pin Currency Project/_bmad/_config/manifest.yaml'
+  FAIL a fresh init whose installer lands a different version still fails: the mismatch is named: ["skills.project-manifest: 10 Skillex finding(s)\n      - E_RECEIPT_UNSAFE_PATH: A receipt ancestor belongs to another filesystem user. (/) — Inspect the receipt location and its ownership, then reread it under the activation lock. Use explicit migration for legacy state.\n      - E_RECEIPT_UNSAFE_PATH: A receipt ancestor belongs to another filesystem user. (/) — Inspect the receipt location and its ownership, then reread it under the activation lock. Use explicit migration for legacy state.\n      - CLI skills root .claude/skills: absent — create ../.agents/skills\n      - CLI skills root .codex/skills: absent — create ../.agents/skills\n      - CLI skills root .gemini/skills: absent — create ../.agents/skills\n      - CLI skills root .copilot/skills: absent — create ../.agents/skills\n      - CLI skills root .opencode/skills: absent — create ../.agents/skills\n      - CLI skills root .kimi-code/skills: absent — create ../.agents/skills\n      - CLI skills root .kimi/skills: absent — create ../.agents/skills\n      - CLI skills root .zcode/skills: absent — create ../.agents/skills\n      - Legacy selections or skill-root content need explicit review. Preview: pj skills migrate --project \"/tmp/pjan-208-pin-currency-NoPJhl/landing-elsewhere/Mismatch Project\". Apply the reviewed plan: pj skills migrate --project \"/tmp/pjan-208-pin-currency-NoPJhl/landing-elsewhere/Mismatch Project\" --apply (add --mapping <file> only for content the preview reports as ambiguous). PJangler relocates CLI-root skill entries losslessly into .agents/skills so each root can become the alias, but never claims ownership of foreign or installer-owned skills and never deletes content that is not a proven duplicate."]
+
+7 PJAN-208 regression(s) failed
+[34/133] pjan-127-skills-core-regressions ... FAIL (1.8s)
+✖ fresh project uses public init and sync; audit and repeated migration converge (131.78827ms)
+✖ existing inherit_global false and manifest bytes survive project migration (130.741738ms)
+✖ explicit project never mutates the nested invocation or global activation (140.664175ms)
+✖ a declared set exclusively replaces the root and exclusive packs use canonical catalog links (141.116718ms)
+✖ core sync preserves installer real entries and correct foreign links without adoption (142.90565ms)
+✔ malformed and legacy selections refuse without activation writes, with migration guidance (284.292807ms)
+✔ unknown canonical selection and a differing CLI-root collision refuse without activation writes (285.190218ms)
+✖ dry-run of a valid selection plans complete activation without writing state (137.578261ms)
+✖ migration retires enter/watch/provision scripts and preserves unrelated hooks (139.465306ms)
+✖ task audit judges the managed-name task and ignores comments or other tasks (133.282004ms)
+✔ failed initial manifest publication reports no applied manifest write (125.423506ms)
+ℹ tests 11
+ℹ suites 0
+ℹ pass 3
+ℹ fail 8
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 1796.457689
+
+✖ failing tests:
+
+test at tests/pjan-127-skills-core-regressions.mjs:40:1
+✖ fresh project uses public init and sync; audit and repeated migration converge (131.78827ms)
+  AssertionError [ERR_ASSERTION]: {"repo":"/tmp/pjan-127-wqXa4n/project","dryRun":false,"ok":false,"selectedRules":["skills.project-manifest"],"results":[{"id":"skills.project-manifest","title":"Skillex project skills","status":"partial","summary":"Skillex requires attention before project migration","changedFiles":["/tmp/pjan-127-wqXa4n/project/mise.toml","/tmp/pjan-127-wqXa4n/project/.claude","/tmp/pjan-127-wqXa4n/project/.claude/skills","/tmp/pjan-127-wqXa4n/project/.codex","/tmp/pjan-127-wqXa4n/project/.codex/skills","/tmp/pjan-127-wqXa4n/project/.copilot","/tmp/pjan-127-wqXa4n/project/.copilot/skills","/tmp/pjan-127-wqXa4n/project/.gemini","/tmp/pjan-127-wqXa4n/project/.gemini/skills","/tmp/pjan-127-wqXa4n/project/.kimi","/tmp/pjan-127-wqXa4n/project/.kimi-code","/tmp/pjan-127-wqXa4n/project/.kimi-code/skills","/tmp/pjan-127-wqXa4n/project/.kimi/skills","/tmp/pjan-127-wqXa4n/project/.opencode","/tmp/pjan-127-wqXa4n/project/.opencode/skills","/tmp/pjan-127-wqXa4n/project/.zcode","/tmp/pjan-127-wqXa4n/project/.zcode/skills"],"details":["create .claude","create .claude/skills -> ../.agents/skills","create .codex","create .codex/skills -> ../.agents/skills","create .gemini","create .gemini/skills -> ../.agents/skills","create .copilot","create .copilot/skills -> ../.agents/skills","create .opencode","create .opencode/skills -> ../.agents/skills","create .kimi-code","create .kimi-code/skills -> ../.agents/skills","create .kimi","create .kimi/skills -> ../.agents/skills","create .zcode","create .zcode/skills -> ../.agents/skills","E_RECEIPT_UNSAFE_PATH: A receipt ancestor belongs to another filesystem user. (/) — Inspect the receipt location and its ownership, then reread it under the activation lock. Use explicit migration for legacy state."]}],"changedFiles":["/tmp/pjan-127-wqXa4n/project/.claude","/tmp/pjan-127-wqXa4n/project/.claude/skills","/tmp/pjan-127-wqXa4n/project/.codex","/tmp/pjan-127-wqXa4n/project/.codex/skills","/tmp/pjan-127-wqXa4n/project/.copilot","/tmp/pjan-127-wqXa4n/project/.copilot/skills","/tmp/pjan-127-wqXa4n/project/.gemini","/tmp/pjan-127-wqXa4n/project/.gemini/skills","/tmp/pjan-127-wqXa4n/project/.kimi","/tmp/pjan-127-wqXa4n/project/.kimi-code","/tmp/pjan-127-wqXa4n/project/.kimi-code/skills","/tmp/pjan-127-wqXa4n/project/.kimi/skills","/tmp/pjan-127-wqXa4n/project/.opencode","/tmp/pjan-127-wqXa4n/project/.opencode/skills","/tmp/pjan-127-wqXa4n/project/.zcode","/tmp/pjan-127-wqXa4n/project/.zcode/skills","/tmp/pjan-127-wqXa4n/project/mise.toml"]}
+  
+  1 !== 0
+  
+      at TestContext.<anonymous> (file://<REPO>/tests/pjan-127-skills-core-regressions.mjs:42:39)
+      at Test.runInAsyncScope (node:async_hooks:226:14)
+      at Test.run (node:internal/test_runner/test:1382:25)
+      at Test.start (node:internal/test_runner/test:1242:17)
+      at startSubtestAfterBootstrap (node:internal/test_runner/harness:387:17) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: 1,
+    expected: 0,
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at tests/pjan-127-skills-core-regressions.mjs:53:1
+✖ existing inherit_global false and manifest bytes survive project migration (130.741738ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+  
+  1 !== 0
+  
+      at TestContext.<anonymous> (file://<REPO>/tests/pjan-127-skills-core-regressions.mjs:57:12)
+      at Test.runInAsyncScope (node:async_hooks:226:14)
+      at Test.run (node:internal/test_runner/test:1382:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:960:18)
+      at Test.postRun (node:internal/test_runner/test:1522:19)
+      at Test.run (node:internal/test_runner/test:1447:12)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:387:3) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: 1,
+    expected: 0,
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at tests/pjan-127-skills-core-regressions.mjs:64:1
+✖ explicit project never mutates the nested invocation or global activation (140.664175ms)
+  AssertionError [ERR_ASSERTION]: {"repo":"/tmp/pjan-127-4vbTfW/project","dryRun":false,"ok":false,"selectedRules":["skills.project-manifest"],"results":[{"id":"skills.project-manifest","title":"Skillex project skills","status":"partial","summary":"Skillex requires attention before project migration","changedFiles":["/tmp/pjan-127-4vbTfW/project/mise.toml","/tmp/pjan-127-4vbTfW/project/.claude","/tmp/pjan-127-4vbTfW/project/.claude/skills","/tmp/pjan-127-4vbTfW/project/.codex","/tmp/pjan-127-4vbTfW/project/.codex/skills","/tmp/pjan-127-4vbTfW/project/.copilot","/tmp/pjan-127-4vbTfW/project/.copilot/skills","/tmp/pjan-127-4vbTfW/project/.gemini","/tmp/pjan-127-4vbTfW/project/.gemini/skills","/tmp/pjan-127-4vbTfW/project/.kimi","/tmp/pjan-127-4vbTfW/project/.kimi-code","/tmp/pjan-127-4vbTfW/project/.kimi-code/skills","/tmp/pjan-127-4vbTfW/project/.kimi/skills","/tmp/pjan-127-4vbTfW/project/.opencode","/tmp/pjan-127-4vbTfW/project/.opencode/skills","/tmp/pjan-127-4vbTfW/project/.zcode","/tmp/pjan-127-4vbTfW/project/.zcode/skills"],"details":["create .claude","create .claude/skills -> ../.agents/skills","create .codex","create .codex/skills -> ../.agents/skills","create .gemini","create .gemini/skills -> ../.agents/skills","create .copilot","create .copilot/skills -> ../.agents/skills","create .opencode","create .opencode/skills -> ../.agents/skills","create .kimi-code","create .kimi-code/skills -> ../.agents/skills","create .kimi","create .kimi/skills -> ../.agents/skills","create .zcode","create .zcode/skills -> ../.agents/skills","E_RECEIPT_UNSAFE_PATH: A receipt ancestor belongs to another filesystem user. (/) — Inspect the receipt location and its ownership, then reread it under the activation lock. Use explicit migration for legacy state.","Legacy selections or skill-root content need explicit review. Preview: pj skills migrate --project \"/tmp/pjan-127-4vbTfW/project\". Apply the reviewed plan: pj skills migrate --project \"/tmp/pjan-127-4vbTfW/project\" --apply (add --mapping <file> only for content the preview reports as ambiguous). PJangler relocates CLI-root skill entries losslessly into .agents/skills so each root can become the alias, but never claims ownership of foreign or installer-owned skills and never deletes content that is not a proven duplicate."]}],"changedFiles":["/tmp/pjan-127-4vbTfW/project/.claude","/tmp/pjan-127-4vbTfW/project/.claude/skills","/tmp/pjan-127-4vbTfW/project/.codex","/tmp/pjan-127-4vbTfW/project/.codex/skills","/tmp/pjan-127-4vbTfW/project/.copilot","/tmp/pjan-127-4vbTfW/project/.copilot/skills","/tmp/pjan-127-4vbTfW/project/.gemini","/tmp/pjan-127-4vbTfW/project/.gemini/skills","/tmp/pjan-127-4vbTfW/project/.kimi","/tmp/pjan-127-4vbTfW/project/.kimi-code","/tmp/pjan-127-4vbTfW/project/.kimi-code/skills","/tmp/pjan-127-4vbTfW/project/.kimi/skills","/tmp/pjan-127-4vbTfW/project/.opencode","/tmp/pjan-127-4vbTfW/project/.opencode/skills","/tmp/pjan-127-4vbTfW/project/.zcode","/tmp/pjan-127-4vbTfW/project/.zcode/skills","/tmp/pjan-127-4vbTfW/project/mise.toml"]}
+  
+  1 !== 0
+  
+      at TestContext.<anonymous> (file://<REPO>/tests/pjan-127-skills-core-regressions.mjs:71:12)
+      at Test.runInAsyncScope (node:async_hooks:226:14)
+      at Test.run (node:internal/test_runner/test:1382:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:960:18)
+      at Test.postRun (node:internal/test_runner/test:1522:19)
+      at Test.run (node:internal/test_runner/test:1447:12)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:960:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: 1,
+    expected: 0,
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at tests/pjan-127-skills-core-regressions.mjs:77:1
+✖ a declared set exclusively replaces the root and exclusive packs use canonical catalog links (141.116718ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+  
+  1 !== 0
+  
+      at TestContext.<anonymous> (file://<REPO>/tests/pjan-127-skills-core-regressions.mjs:88:12)
+      at Test.runInAsyncScope (node:async_hooks:226:14)
+      at Test.run (node:internal/test_runner/test:1382:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:960:18)
+      at Test.postRun (node:internal/test_runner/test:1522:19)
+      at Test.run (node:internal/test_runn
+[receipt bounded: middle omitted; original byte count and SHA-256 below in manifest]
+GXX/Skipped Board/mise.toml
+  ✔  mise.config-root       Updated mise AGENTS-linking contract  [applied]
+     ↳ Normalized hooks/watch_files/tasks."link:agentfiles" block and script
+     + /tmp/pj-init-board-workspace-WsnGXX/Skipped Board/.mise/scripts/link-agentfiles.sh
+  ✔  mise.versioning        Versioning block/script/manifest normalized  [applied]
+     + /tmp/pj-init-board-workspace-WsnGXX/Skipped Board/mise.toml
+     + /tmp/pj-init-board-workspace-WsnGXX/Skipped Board/.mise/scripts/versioning.sh
+     + /tmp/pj-init-board-workspace-WsnGXX/Skipped Board/.mise/version-files.conf
+  ✔  bmad.scaffold          Installed BMAD scaffold via bmad-method  [applied]
+     ↳ E_RECEIPT_UNSAFE_PATH: A receipt ancestor belongs to another filesystem user. (/) — Inspect the receipt location and its ownership, then reread it under the activation lock. Use explicit migration for legacy state.
+     ↳ Legacy selections or skill-root content need explicit review. Preview: pj skills migrate --project "/tmp/pj-init-board-workspace-WsnGXX/Skipped Board". Apply the reviewed plan: pj skills migrate --project "/tmp/pj-init-board-workspace-WsnGXX/Skipped Board" --apply (add --mapping <file> only for content the preview reports as ambiguous). PJangler relocates CLI-root skill entries losslessly into .agents/skills so each root can become the alias, but never claims ownership of foreign or installer-owned skills and never deletes content that is not a proven duplicate.
+     ↳ skills handoff after the BMAD install is incomplete; see skills.project-manifest
+     + /tmp/pj-init-board-workspace-WsnGXX/Skipped Board/_bmad/config.toml
+     + /tmp/pj-init-board-workspace-WsnGXX/Skipped Board/_bmad/scripts/resolve_config.py
+     + /tmp/pj-init-board-workspace-WsnGXX/Skipped Board/_bmad/scripts/config_utils.py
+     + /tmp/pj-init-board-workspace-WsnGXX/Skipped Board/_bmad/_config/manifest.yaml
+     + /tmp/pj-init-board-workspace-WsnGXX/Skipped Board/_bmad/bmm/config.yaml
+     + /tmp/pj-init-board-workspace-WsnGXX/Skipped Board/_bmad/bmb/config.yaml
+     + /tmp/pj-init-board-workspace-WsnGXX/Skipped Board/_bmad/cis/config.yaml
+  ✔  bmad.cli-roots         Reconciled 7 local projections, the .agents ignore contract, and 0 attested unsupported root(s)  [applied]
+     ↳ drop .claude/skills/bmad-agent-pm (every entry already exists byte-identical in .agents/skills/bmad-agent-pm)
+     ↳ drop .claude/skills/bmad-architecture (every entry already exists byte-identical in .agents/skills/bmad-architecture)
+     ↳ drop .claude/skills/bmad-help (every entry already exists byte-identical in .agents/skills/bmad-help)
+     ↳ drop .codex/skills/bmad-agent-pm (every entry already exists byte-identical in .agents/skills/bmad-agent-pm)
+     ↳ drop .codex/skills/bmad-architecture (every entry already exists byte-identical in .agents/skills/bmad-architecture)
+     ↳ drop .codex/skills/bmad-help (every entry already exists byte-identical in .agents/skills/bmad-help)
+     ↳ drop .gemini/skills/bmad-agent-pm (every entry already exists byte-identical in .agents/skills/bmad-agent-pm)
+     ↳ drop .gemini/skills/bmad-architecture (every entry already exists byte-identical in .agents/skills/bmad-architecture)
+     ↳ drop .gemini/skills/bmad-help (every entry already exists byte-identical in .agents/skills/bmad-help)
+     ↳ drop .copilot/skills/bmad-agent-pm (every entry already exists byte-identical in .agents/skills/bmad-agent-pm)
+     ↳ drop .copilot/skills/bmad-architecture (every entry already exists byte-identical in .agents/skills/bmad-architecture)
+     ↳ drop .copilot/skills/bmad-help (every entry already exists byte-identical in .agents/skills/bmad-help)
+     ↳ drop .opencode/skills/bmad-agent-pm (every entry already exists byte-identical in .agents/skills/bmad-agent-pm)
+     ↳ drop .opencode/skills/bmad-architecture (every entry already exists byte-identical in .agents/skills/bmad-architecture)
+     ↳ drop .opencode/skills/bmad-help (every entry already exists byte-identical in .agents/skills/bmad-help)
+     ↳ drop .kimi-code/skills/bmad-agent-pm (every entry already exists byte-identical in .agents/skills/bmad-agent-pm)
+     ↳ drop .kimi-code/skills/bmad-architecture (every entry already exists byte-identical in .agents/skills/bmad-architecture)
+     ↳ drop .kimi-code/skills/bmad-help (every entry already exists byte-identical in .agents/skills/bmad-help)
+     ↳ drop .zcode/skills/bmad-agent-pm (every entry already exists byte-identical in .agents/skills/bmad-agent-pm)
+     ↳ drop .zcode/skills/bmad-architecture (every entry already exists byte-identical in .agents/skills/bmad-architecture)
+     ↳ drop .zcode/skills/bmad-help (every entry already exists byte-identical in .agents/skills/bmad-help)
+     ↳ replace the emptied .claude/skills directory with ../.agents/skills
+     ↳ replace the emptied .codex/skills directory with ../.agents/skills
+     ↳ replace the emptied .gemini/skills directory with ../.agents/skills
+     ↳ replace the emptied .copilot/skills directory with ../.agents/skills
+     ↳ replace the emptied .opencode/skills directory with ../.agents/skills
+     ↳ replace the emptied .kimi-code/skills directory with ../.agents/skills
+     ↳ replace the emptied .zcode/skills directory with ../.agents/skills
+     ↳ create .kimi
+     ↳ create .kimi/skills -> ../.agents/skills
+     + /tmp/pj-init-board-workspace-WsnGXX/Skipped Board/.claude/skills
+     + /tmp/pj-init-board-workspace-WsnGXX/Skipped Board/.claude/skills/bmad-agent-pm
+     + /tmp/pj-init-board-workspace-WsnGXX/Skipped Board/.claude/skills/bmad-architecture
+     + /tmp/pj-init-board-workspace-WsnGXX/Skipped Board/.claude/skills/bmad-help
+     + /tmp/pj-init-board-workspace-WsnGXX/Skipped Board/.codex/skills
+     + /tmp/pj-init-board-workspace-WsnGXX/Skipped Board/.codex/skills/bmad-agent-pm
+     + /tmp/pj-init-board-workspace-WsnGXX/Skipped Board/.codex/skills/bmad-architecture
+     + /tmp/pj-init-board-workspace-WsnGXX/Skipped Board/.codex/skills/bmad-help
+     + /tmp/pj-init-board-workspace-WsnGXX/Skipped Board/.copilot/skills
+     + /tmp/pj-init-board-workspace-WsnGXX/Skipped Board/.copilot/skills/bmad-agent-pm
+     + /tmp/pj-init-board-workspace-WsnGXX/Skipped Board/.copilot/skills/bmad-architecture
+     + /tmp/pj-init-board-workspace-WsnGXX/Skipped Board/.copilot/skills/bmad-help
+     + /tmp/pj-init-board-workspace-WsnGXX/Skipped Board/.gemini/skills
+     + /tmp/pj-init-board-workspace-WsnGXX/Skipped Board/.gemini/skills/bmad-agent-pm
+     + /tmp/pj-init-board-workspace-WsnGXX/Skipped Board/.gemini/skills/bmad-architecture
+     + /tmp/pj-init-board-workspace-WsnGXX/Skipped Board/.gemini/skills/bmad-help
+     + /tmp/pj-init-board-workspace-WsnGXX/Skipped Board/.gitignore
+     + /tmp/pj-init-board-workspace-WsnGXX/Skipped Board/.kimi
+     + /tmp/pj-init-board-workspace-WsnGXX/Skipped Board/.kimi-code/skills
+     + /tmp/pj-init-board-workspace-WsnGXX/Skipped Board/.kimi-code/skills/bmad-agent-pm
+     + /tmp/pj-init-board-workspace-WsnGXX/Skipped Board/.kimi-code/skills/bmad-architecture
+     + /tmp/pj-init-board-workspace-WsnGXX/Skipped Board/.kimi-code/skills/bmad-help
+     + /tmp/pj-init-board-workspace-WsnGXX/Skipped Board/.kimi/skills
+     + /tmp/pj-init-board-workspace-WsnGXX/Skipped Board/.opencode/skills
+     + /tmp/pj-init-board-workspace-WsnGXX/Skipped Board/.opencode/skills/bmad-agent-pm
+     + /tmp/pj-init-board-workspace-WsnGXX/Skipped Board/.opencode/skills/bmad-architecture
+     + /tmp/pj-init-board-workspace-WsnGXX/Skipped Board/.opencode/skills/bmad-help
+     + /tmp/pj-init-board-workspace-WsnGXX/Skipped Board/.zcode/skills
+     + /tmp/pj-init-board-workspace-WsnGXX/Skipped Board/.zcode/skills/bmad-agent-pm
+     + /tmp/pj-init-board-workspace-WsnGXX/Skipped Board/.zcode/skills/bmad-architecture
+     + /tmp/pj-init-board-workspace-WsnGXX/Skipped Board/.zcode/skills/bmad-help
+  ○  sot.project-json       No changes required  [noop]
+  ✔  provenance.copier      Copier provenance file refreshed  [applied]
+     + /tmp/pj-init-board-workspace-WsnGXX/Skipped Board/.copier-answers.yml
+  ✔  lifecycle.declaration  Wrote .launch.yaml (mode: develop, declared 2026-11-29)  [applied]
+     + /tmp/pj-init-board-workspace-WsnGXX/Skipped Board/.launch.yaml
+
+  Changed files (46)
+     + /tmp/pj-init-board-workspace-WsnGXX/Skipped Board/.claude/skills
+     + /tmp/pj-init-board-workspace-WsnGXX/Skipped Board/.claude/skills/bmad-agent-pm
+     + /tmp/pj-init-board-workspace-WsnGXX/Skipped Board/.claude/skills/bmad-architecture
+     + /tmp/pj-init-board-workspace-WsnGXX/Skipped Board/.claude/skills/bmad-help
+     + /tmp/pj-init-board-workspace-WsnGXX/Skipped Board/.codex/skills
+     + /tmp/pj-init-board-workspace-WsnGXX/Skipped Board/.codex/skills/bmad-agent-pm
+     + /tmp/pj-init-board-workspace-WsnGXX/Skipped Board/.codex/skills/bmad-architecture
+     + /tmp/pj-init-board-workspace-WsnGXX/Skipped Board/.codex/skills/bmad-help
+     + /tmp/pj-init-board-workspace-WsnGXX/Skipped Board/.copier-answers.yml
+     + /tmp/pj-init-board-workspace-WsnGXX/Skipped Board/.copilot/skills
+     + /tmp/pj-init-board-workspace-WsnGXX/Skipped Board/.copilot/skills/bmad-agent-pm
+     + /tmp/pj-init-board-workspace-WsnGXX/Skipped Board/.copilot/skills/bmad-architecture
+     + /tmp/pj-init-board-workspace-WsnGXX/Skipped Board/.copilot/skills/bmad-help
+     + /tmp/pj-init-board-workspace-WsnGXX/Skipped Board/.env.op
+     + /tmp/pj-init-board-workspace-WsnGXX/Skipped Board/.gemini/skills
+     + /tmp/pj-init-board-workspace-WsnGXX/Skipped Board/.gemini/skills/bmad-agent-pm
+     + /tmp/pj-init-board-workspace-WsnGXX/Skipped Board/.gemini/skills/bmad-architecture
+     + /tmp/pj-init-board-workspace-WsnGXX/Skipped Board/.gemini/skills/bmad-help
+     + /tmp/pj-init-board-workspace-WsnGXX/Skipped Board/.gitignore
+     + /tmp/pj-init-board-workspace-WsnGXX/Skipped Board/.kimi
+     + /tmp/pj-init-board-workspace-WsnGXX/Skipped Board/.kimi-code/skills
+     + /tmp/pj-init-board-workspace-WsnGXX/Skipped Board/.kimi-code/skills/bmad-agent-pm
+     + /tmp/pj-init-board-workspace-WsnGXX/Skipped Board/.kimi-code/skills/bmad-architecture
+     + /tmp/pj-init-board-workspace-WsnGXX/Skipped Board/.kimi-code/skills/bmad-help
+     + /tmp/pj-init-board-workspace-WsnGXX/Skipped Board/.kimi/skills
+     + /tmp/pj-init-board-workspace-WsnGXX/Skipped Board/.launch.yaml
+     + /tmp/pj-init-board-workspace-WsnGXX/Skipped Board/.mise/scripts/link-agentfiles.sh
+     + /tmp/pj-init-board-workspace-WsnGXX/Skipped Board/.mise/scripts/materialize-env.sh
+     + /tmp/pj-init-board-workspace-WsnGXX/Skipped Board/.mise/scripts/versioning.sh
+     + /tmp/pj-init-board-workspace-WsnGXX/Skipped Board/.mise/version-files.conf
+     + /tmp/pj-init-board-workspace-WsnGXX/Skipped Board/.opencode/skills
+     + /tmp/pj-init-board-workspace-WsnGXX/Skipped Board/.opencode/skills/bmad-agent-pm
+     + /tmp/pj-init-board-workspace-WsnGXX/Skipped Board/.opencode/skills/bmad-architecture
+     + /tmp/pj-init-board-workspace-WsnGXX/Skipped Board/.opencode/skills/bmad-help
+     + /tmp/pj-init-board-workspace-WsnGXX/Skipped Board/.zcode/skills
+     + /tmp/pj-init-board-workspace-WsnGXX/Skipped Board/.zcode/skills/bmad-agent-pm
+     + /tmp/pj-init-board-workspace-WsnGXX/Skipped Board/.zcode/skills/bmad-architecture
+     + /tmp/pj-init-board-workspace-WsnGXX/Skipped Board/.zcode/skills/bmad-help
+     + /tmp/pj-init-board-workspace-WsnGXX/Skipped Board/_bmad/_config/manifest.yaml
+     + /tmp/pj-init-board-workspace-WsnGXX/Skipped Board/_bmad/bmb/config.yaml
+     + /tmp/pj-init-board-workspace-WsnGXX/Skipped Board/_bmad/bmm/config.yaml
+     + /tmp/pj-init-board-workspace-WsnGXX/Skipped Board/_bmad/cis/config.yaml
+     + /tmp/pj-init-board-workspace-WsnGXX/Skipped Board/_bmad/config.toml
+     + /tmp/pj-init-board-workspace-WsnGXX/Skipped Board/_bmad/scripts/config_utils.py
+     + /tmp/pj-init-board-workspace-WsnGXX/Skipped Board/_bmad/scripts/resolve_config.py
+     + /tmp/pj-init-board-workspace-WsnGXX/Skipped Board/mise.toml
+
+
+  ⚠ No ticket board (--skip-board)  ·  skipped-board
+     the plane board was not confirmed; the record stays state=planned with board_id ""
+     why: ticket-provider action disabled by skipPlane=true (--skip-board)
+
+  ✖ skills.project-manifest: 2 Skillex finding(s)
+      - E_RECEIPT_UNSAFE_PATH: A receipt ancestor belongs to another filesystem user. (/) — Inspect the receipt location and its ownership, then reread it under the activation lock. Use explicit migration for legacy state.
+      - E_RECEIPT_UNSAFE_PATH: A receipt ancestor belongs to another filesystem user. (/) — Inspect the receipt location and its ownership, then reread it under the activation lock. Use explicit migration for legacy state.
+      - Legacy selections or skill-root content need explicit review. Preview: pj skills migrate --project "/tmp/pj-init-board-workspace-WsnGXX/Skipped Board". Apply the reviewed plan: pj skills migrate --project "/tmp/pj-init-board-workspace-WsnGXX/Skipped Board" --apply (add --mapping <file> only for content the preview reports as ambiguous). PJangler relocates CLI-root skill entries losslessly into .agents/skills so each root can become the alias, but never claims ownership of foreign or installer-owned skills and never deletes content that is not a proven duplicate.
+
+
+1 !== 0
+
+  ok   the JSON wire carries the same verdict as the exit code
+  FAIL project remove refuses an unknown slug: 
+  ▸ Removable (removable)
+  registry /tmp/pj-init-board-workspace-WsnGXX/remove-registry.yaml
+  target   /tmp/pj-init-board-workspace-WsnGXX/Removable
+
+  Actions (2)
+     • registry.upsert
+     • project.write-manifest
+        path: /tmp/pj-init-board-workspace-WsnGXX/Removable/.project.json
+
+notebook: Notebook has no configured endpoint (no safe global endpoint configured); global skill and hook projection deferred to `pj notebook migrate --apply`
+
+  ✔ Migration complete
+  /tmp/pj-init-board-workspace-WsnGXX/Removable
+  rules: secrets.env-op, mise.config-root, mise.versioning, bmad.scaffold, bmad.cli-roots, sot.project-json, provenance.copier, lifecycle.declaration
+
+  ✔  secrets.env-op         Reconciled the canonical .env materialization contract  [applied]
+     + /tmp/pj-init-board-workspace-WsnGXX/Removable/.env.op
+     + /tmp/pj-init-board-workspace-WsnGXX/Removable/.gitignore
+     + /tmp/pj-init-board-workspace-WsnGXX/Removable/.mise/scripts/materialize-env.sh
+     + /tmp/pj-init-board-workspace-WsnGXX/Removable/mise.toml
+  ✔  mise.config-root       Updated mise AGENTS-linking contract  [applied]
+     ↳ Normalized hooks/watch_files/tasks."link:agentfiles" block and script
+     + /tmp/pj-init-board-workspace-WsnGXX/Removable/.mise/scripts/link-agentfiles.sh
+  ✔  mise.versioning        Versioning block/script/manifest normalized  [applied]
+     + /tmp/pj-init-board-workspace-WsnGXX/Removable/mise.toml
+     + /tmp/pj-init-board-workspace-WsnGXX/Removable/.mise/scripts/versioning.sh
+     + /tmp/pj-init-board-workspace-WsnGXX/Removable/.mise/version-files.conf
+  ✔  bmad.scaffold          Installed BMAD scaffold via bmad-method  [applied]
+     ↳ E_RECEIPT_UNSAFE_PATH: A receipt ancestor belongs to another filesystem user. (/) — Inspect the receipt location and its ownership, then reread it under the activation lock. Use explicit migration for legacy state.
+     ↳ Legacy selections or skill-root content need explicit review. Preview: pj skills migrate --project "/tmp/pj-init-board-workspace-WsnGXX/Removable". Apply the reviewed plan: pj skills migrate --project "/tmp/pj-init-board-workspace-WsnGXX/Removable" --apply (add --mapping <file> only for content the preview reports as ambiguous). PJangler relocates CLI-root skill entries losslessly into .agents/skills so each root can become the alias, but never claims ownership of foreign or installer-owned skills and never deletes content that is not a proven duplicate.
+     ↳ skills handoff after the BMAD install is incomplete; see skills.project-manifest
+     + /tmp/pj-init-board-workspace-WsnGXX/Removable/_bmad/config.toml
+     + /tmp/pj-init-board-workspace-WsnGXX/Removable/_bmad/scripts/resolve_config.py
+     + /tmp/pj-init-board-workspace-WsnGXX/Removable/_bmad/scripts/config_utils.py
+     + /tmp/pj-init-board-workspace-WsnGXX/Removable/_bmad/_config/manifest.yaml
+     + /tmp/pj-init-board-workspace-WsnGXX/Removable/_bmad/bmm/config.yaml
+     + /tmp/pj-init-board-workspace-WsnGXX/Removable/_bmad/bmb/config.yaml
+     + /tmp/pj-init-board-workspace-WsnGXX/Removable/_bmad/cis/config.yaml
+  ✔  bmad.cli-roots         Reconciled 7 local projections, the .agents ignore contract, and 0 attested unsupported root(s)  [applied]
+     ↳ drop .claude/skills/bmad-agent-pm (every entry already exists byte-identical in .agents/skills/bmad-agent-pm)
+     ↳ drop .claude/skills/bmad-architecture (every entry already exists byte-identical in .agents/skills/bmad-architecture)
+     ↳ drop .claude/skills/bmad-help (every entry already exists byte-identical in .agents/skills/bmad-help)
+     ↳ drop .codex/skills/bmad-agent-pm (every entry already exists byte-identical in .agents/skills/bmad-agent-pm)
+     ↳ drop .codex/skills/bmad-architecture (every entry already exists byte-identical in .agents/skills/bmad-architecture)
+     ↳ drop .codex/skills/bmad-help (every entry already exists byte-identical in .agents/skills/bmad-help)
+     ↳ drop .gemini/skills/bmad-agent-pm (every entry already exists byte-identical in .agents/skills/bmad-agent-pm)
+     ↳ drop .gemini/skills/bmad-architecture (every entry already exists byte-identical in .agents/skills/bmad-architecture)
+     ↳ drop .gemini/skills/bmad-help (every entry already exists byte-identical in .agents/skills/bmad-help)
+     ↳ drop .copilot/skills/bmad-agent-pm (every entry already exists byte-identical in .agents/skills/bmad-agent-pm)
+     ↳ drop .copilot/skills/bmad-architecture (every entry already exists byte-identical in .agents/skills/bmad-architecture)
+     ↳ drop .copilot/skills/bmad-help (every entry already exists byte-identical in .agents/skills/bmad-help)
+     ↳ drop .opencode/skills/bmad-agent-pm (every entry already exists byte-identical in .agents/skills/bmad-agent-pm)
+     ↳ drop .opencode/skills/bmad-architecture (every entry already exists byte-identical in .agents/skills/bmad-architecture)
+     ↳ drop .opencode/skills/bmad-help (every entry already exists byte-identical in .agents/skills/bmad-help)
+     ↳ drop .kimi-code/skills/bmad-agent-pm (every entry already exists byte-identical in .agents/skills/bmad-agent-pm)
+     ↳ drop .kimi-code/skills/bmad-architecture (every entry already exists byte-identical in .agents/skills/bmad-architecture)
+     ↳ drop .kimi-code/skills/bmad-help (every entry already exists byte-identical in .agents/skills/bmad-help)
+     ↳ drop .zcode/skills/bmad-agent-pm (every entry already exists byte-identical in .agents/skills/bmad-agent-pm)
+     ↳ drop .zcode/skills/bmad-architecture (every entry already exists byte-identical in .agents/skills/bmad-architecture)
+     ↳ drop .zcode/skills/bmad-help (every entry already exists byte-identical in .agents/skills/bmad-help)
+     ↳ replace the emptied .claude/skills directory with ../.agents/skills
+     ↳ replace the emptied .codex/skills directory with ../.agents/skills
+     ↳ replace the emptied .gemini/skills directory with ../.agents/skills
+     ↳ replace the emptied .copilot/skills directory with ../.agents/skills
+     ↳ replace the emptied .opencode/skills directory with ../.agents/skills
+     ↳ replace the emptied .kimi-code/skills directory with ../.agents/skills
+     ↳ replace the emptied .zcode/skills directory with ../.agents/skills
+     ↳ create .kimi
+     ↳ create .kimi/skills -> ../.agents/skills
+     + /tmp/pj-init-board-workspace-WsnGXX/Removable/.claude/skills
+     + /tmp/pj-init-board-workspace-WsnGXX/Removable/.claude/skills/bmad-agent-pm
+     + /tmp/pj-init-board-workspace-WsnGXX/Removable/.claude/skills/bmad-architecture
+     + /tmp/pj-init-board-workspace-WsnGXX/Removable/.claude/skills/bmad-help
+     + /tmp/pj-init-board-workspace-WsnGXX/Removable/.codex/skills
+     + /tmp/pj-init-board-workspace-WsnGXX/Removable/.codex/skills/bmad-agent-pm
+     + /tmp/pj-init-board-workspace-WsnGXX/Removable/.codex/skills/bmad-architecture
+     + /tmp/pj-init-board-workspace-WsnGXX/Removable/.codex/skills/bmad-help
+     + /tmp/pj-init-board-workspace-WsnGXX/Removable/.copilot/skills
+     + /tmp/pj-init-board-workspace-WsnGXX/Removable/.copilot/skills/bmad-agent-pm
+     + /tmp/pj-init-board-workspace-WsnGXX/Removable/.copilot/skills/bmad-architecture
+     + /tmp/pj-init-board-workspace-WsnGXX/Removable/.copilot/skills/bmad-help
+     + /tmp/pj-init-board-workspace-WsnGXX/Removable/.gemini/skills
+     + /tmp/pj-init-board-workspace-WsnGXX/Removable/.gemini/skills/bmad-agent-pm
+     + /tmp/pj-init-board-workspace-WsnGXX/Removable/.gemini/skills/bmad-architecture
+     + /tmp/pj-init-board-workspace-WsnGXX/Removable/.gemini/skills/bmad-help
+     + /tmp/pj-init-board-workspace-WsnGXX/Removable/.gitignore
+     + /tmp/pj-init-board-workspace-WsnGXX/Removable/.kimi
+     + /tmp/pj-init-board-workspace-WsnGXX/Removable/.kimi-code/skills
+     + /tmp/pj-init-board-workspace-WsnGXX/Removable/.kimi-code/skills/bmad-agent-pm
+     + /tmp/pj-init-board-workspace-WsnGXX/Removable/.kimi-code/skills/bmad-architecture
+     + /tmp/pj-init-board-workspace-WsnGXX/Removable/.kimi-code/skills/bmad-help
+     + /tmp/pj-init-board-workspace-WsnGXX/Removable/.kimi/skills
+     + /tmp/pj-init-board-workspace-WsnGXX/Removable/.opencode/skills
+     + /tmp/pj-init-board-workspace-WsnGXX/Removable/.opencode/skills/bmad-agent-pm
+     + /tmp/pj-init-board-workspace-WsnGXX/Removable/.opencode/skills/bmad-architecture
+     + /tmp/pj-init-board-workspace-WsnGXX/Removable/.opencode/skills/bmad-help
+     + /tmp/pj-init-board-workspace-WsnGXX/Removable/.zcode/skills
+     + /tmp/pj-init-board-workspace-WsnGXX/Removable/.zcode/skills/bmad-agent-pm
+     + /tmp/pj-init-board-workspace-WsnGXX/Removable/.zcode/skills/bmad-architecture
+     + /tmp/pj-init-board-workspace-WsnGXX/Removable/.zcode/skills/bmad-help
+  ○  sot.project-json       No changes required  [noop]
+  ✔  provenance.copier      Copier provenance file refreshed  [applied]
+     + /tmp/pj-init-board-workspace-WsnGXX/Removable/.copier-answers.yml
+  ✔  lifecycle.declaration  Wrote .launch.yaml (mode: develop, declared 2026-11-29)  [applied]
+     + /tmp/pj-init-board-workspace-WsnGXX/Removable/.launch.yaml
+
+  Changed files (46)
+     + /tmp/pj-init-board-workspace-WsnGXX/Removable/.claude/skills
+     + /tmp/pj-init-board-workspace-WsnGXX/Removable/.claude/skills/bmad-agent-pm
+     + /tmp/pj-init-board-workspace-WsnGXX/Removable/.claude/skills/bmad-architecture
+     + /tmp/pj-init-board-workspace-WsnGXX/Removable/.claude/skills/bmad-help
+     + /tmp/pj-init-board-workspace-WsnGXX/Removable/.codex/skills
+     + /tmp/pj-init-board-workspace-WsnGXX/Removable/.codex/skills/bmad-agent-pm
+     + /tmp/pj-init-board-workspace-WsnGXX/Removable/.codex/skills/bmad-architecture
+     + /tmp/pj-init-board-workspace-WsnGXX/Removable/.codex/skills/bmad-help
+     + /tmp/pj-init-board-workspace-WsnGXX/Removable/.copier-answers.yml
+     + /tmp/pj-init-board-workspace-WsnGXX/Removable/.copilot/skills
+     + /tmp/pj-init-board-workspace-WsnGXX/Removable/.copilot/skills/bmad-agent-pm
+     + /tmp/pj-init-board-workspace-WsnGXX/Removable/.copilot/skills/bmad-architecture
+     + /tmp/pj-init-board-workspace-WsnGXX/Removable/.copilot/skills/bmad-help
+     + /tmp/pj-init-board-workspace-WsnGXX/Removable/.env.op
+     + /tmp/pj-init-board-workspace-WsnGXX/Removable/.gemini/skills
+     + /tmp/pj-init-board-workspace-WsnGXX/Removable/.gemini/skills/bmad-agent-pm
+     + /tmp/pj-init-board-workspace-WsnGXX/Removable/.gemini/skills/bmad-architecture
+     + /tmp/pj-init-board-workspace-WsnGXX/Removable/.gemini/skills/bmad-help
+     + /tmp/pj-init-board-workspace-WsnGXX/Removable/.gitignore
+     + /tmp/pj-init-board-workspace-WsnGXX/Removable/.kimi
+     + /tmp/pj-init-board-workspace-WsnGXX/Removable/.kimi-code/skills
+     + /tmp/pj-init-board-workspace-WsnGXX/Removable/.kimi-code/skills/bmad-agent-pm
+     + /tmp/pj-init-board-workspace-WsnGXX/Removable/.kimi-code/skills/bmad-architecture
+     + /tmp/pj-init-board-workspace-WsnGXX/Removable/.kimi-code/skills/bmad-help
+     + /tmp/pj-init-board-workspace-WsnGXX/Removable/.kimi/skills
+     + /tmp/pj-init-board-workspace-WsnGXX/Removable/.launch.yaml
+     + /tmp/pj-init-board-workspace-WsnGXX/Removable/.mise/scripts/link-agentfiles.sh
+     + /tmp/pj-init-board-workspace-WsnGXX/Removable/.mise/scripts/materialize-env.sh
+     + /tmp/pj-init-board-workspace-WsnGXX/Removable/.mise/scripts/versioning.sh
+     + /tmp/pj-init-board-workspace-WsnGXX/Removable/.mise/version-files.conf
+     + /tmp/pj-init-board-workspace-WsnGXX/Removable/.opencode/skills
+     + /tmp/pj-init-board-workspace-WsnGXX/Removable/.opencode/skills/bmad-agent-pm
+     + /tmp/pj-init-board-workspace-WsnGXX/Removable/.opencode/skills/bmad-architecture
+     + /tmp/pj-init-board-workspace-WsnGXX/Removable/.opencode/skills/bmad-help
+     + /tmp/pj-init-board-workspace-WsnGXX/Removable/.zcode/skills
+     + /tmp/pj-init-board-workspace-WsnGXX/Removable/.zcode/skills/bmad-agent-pm
+     + /tmp/pj-init-board-workspace-WsnGXX/Removable/.zcode/skills/bmad-architecture
+     + /tmp/pj-init-board-workspace-WsnGXX/Removable/.zcode/skills/bmad-help
+     + /tmp/pj-init-board-workspace-WsnGXX/Removable/_bmad/_config/manifest.yaml
+     + /tmp/pj-init-board-workspace-WsnGXX/Removable/_bmad/bmb/config.yaml
+     + /tmp/pj-init-board-workspace-WsnGXX/Removable/_bmad/bmm/config.yaml
+     + /tmp/pj-init-board-workspace-WsnGXX/Removable/_bmad/cis/config.yaml
+     + /tmp/pj-init-board-workspace-WsnGXX/Removable/_bmad/config.toml
+     + /tmp/pj-init-board-workspace-WsnGXX/Removable/_bmad/scripts/config_utils.py
+     + /tmp/pj-init-board-workspace-WsnGXX/Removable/_bmad/scripts/resolve_config.py
+     + /tmp/pj-init-board-workspace-WsnGXX/Removable/mise.toml
+
+
+  ⚠ No ticket board (--skip-board)  ·  removable
+     the plane board was not confirmed; the record stays state=planned with board_id ""
+     why: ticket-provider action disabled by skipPlane=true (--skip-board)
+
+  ✖ skills.project-manifest: 2 Skillex finding(s)
+      - E_RECEIPT_UNSAFE_PATH: A receipt ancestor belongs to another filesystem user. (/) — Inspect the receipt location and its ownership, then reread it under the activation lock. Use explicit migration for legacy state.
+      - E_RECEIPT_UNSAFE_PATH: A receipt ancestor belongs to another filesystem user. (/) — Inspect the receipt location and its ownership, then reread it under the activation lock. Use explicit migration for legacy state.
+      - Legacy selections or skill-root content need explicit review. Preview: pj skills migrate --project "/tmp/pj-init-board-workspace-WsnGXX/Removable". Apply the reviewed plan: pj skills migrate --project "/tmp/pj-init-board-workspace-WsnGXX/Removable" --apply (add --mapping <file> only for content the preview reports as ambiguous). PJangler relocates CLI-root skill entries losslessly into .agents/skills so each root can become the alias, but never claims ownership of foreign or installer-owned skills and never deletes content that is not a proven duplicate.
+
+
+1 !== 0
+
+  FAIL project remove is a dry run by default and says what it would drop: ✖ project remove failed: Project not found in registry: removable
+
+
+1 !== 0
+
+  FAIL project remove --apply drops the record and leaves the repo alone: ✖ project remove failed: Project not found in registry: removable
+
+
+1 !== 0
+
+node:internal/modules/run_main:107
+    triggerUncaughtException(
+    ^
+
+AssertionError [ERR_ASSERTION]: 
+  ▸ Linkable (linkable)
+  registry /tmp/pj-init-board-workspace-WsnGXX/link-registry.yaml
+  target   /tmp/pj-init-board-workspace-WsnGXX/Linkable
+
+  Actions (2)
+     • registry.upsert
+     • project.write-manifest
+        path: /tmp/pj-init-board-workspace-WsnGXX/Linkable/.project.json
+
+notebook: Notebook has no configured endpoint (no safe global endpoint configured); global skill and hook projection deferred to `pj notebook migrate --apply`
+
+  ✔ Migration complete
+  /tmp/pj-init-board-workspace-WsnGXX/Linkable
+  rules: secrets.env-op, mise.config-root, mise.versioning, bmad.scaffold, bmad.cli-roots, sot.project-json, provenance.copier, lifecycle.declaration
+
+  ✔  secrets.env-op         Reconciled the canonical .env materialization contract  [applied]
+     + /tmp/pj-init-board-workspace-WsnGXX/Linkable/.env.op
+     + /tmp/pj-init-board-workspace-WsnGXX/Linkable/.gitignore
+     + /tmp/pj-init-board-workspace-WsnGXX/Linkable/.mise/scripts/materialize-env.sh
+     + /tmp/pj-init-board-workspace-WsnGXX/Linkable/mise.toml
+  ✔  mise.config-root       Updated mise AGENTS-linking contract  [applied]
+     ↳ Normalized hooks/watch_files/tasks."link:agentfiles" block and script
+     + /tmp/pj-init-board-workspace-WsnGXX/Linkable/.mise/scripts/link-agentfiles.sh
+  ✔  mise.versioning        Versioning block/script/manifest normalized  [applied]
+     + /tmp/pj-init-board-workspace-WsnGXX/Linkable/mise.toml
+     + /tmp/pj-init-board-workspace-WsnGXX/Linkable/.mise/scripts/versioning.sh
+     + /tmp/pj-init-board-workspace-WsnGXX/Linkable/.mise/version-files.conf
+  ✔  bmad.scaffold          Installed BMAD scaffold via bmad-method  [applied]
+     ↳ E_RECEIPT_UNSAFE_PATH: A receipt ancestor belongs to another filesystem user. (/) — Inspect the receipt location and its ownership, then reread it under the activation lock. Use explicit migration for legacy state.
+     ↳ Legacy selections or skill-root content need explicit review. Preview: pj skills migrate --project "/tmp/pj-init-board-workspace-WsnGXX/Linkable". Apply the reviewed plan: pj skills migrate --project "/tmp/pj-init-board-workspace-WsnGXX/Linkable" --apply (add --mapping <file> only for content the preview reports as ambiguous). PJangler relocates CLI-root skill entries losslessly into .agents/skills so each root can become the alias, but never claims ownership of foreign or installer-owned skills and never deletes content that is not a proven duplicate.
+     ↳ skills handoff after the BMAD install is incomplete; see skills.project-manifest
+     + /tmp/pj-init-board-workspace-WsnGXX/Linkable/_bmad/config.toml
+     + /tmp/pj-init-board-workspace-WsnGXX/Linkable/_bmad/scripts/resolve_config.py
+     + /tmp/pj-init-board-workspace-WsnGXX/Linkable/_bmad/scripts/config_utils.py
+     + /tmp/pj-init-board-workspace-WsnGXX/Linkable/_bmad/_config/manifest.yaml
+     + /tmp/pj-init-board-workspace-WsnGXX/Linkable/_bmad/bmm/config.yaml
+     + /tmp/pj-init-board-workspace-WsnGXX/Linkable/_bmad/bmb/config.yaml
+     + /tmp/pj-init-board-workspace-WsnGXX/Linkable/_bmad/cis/config.yaml
+  ✔  bmad.cli-roots         Reconciled 7 local projections, the .agents ignore contract, and 0 attested unsupported root(s)  [applied]
+     ↳ drop .claude/skills/bmad-agent-pm (every entry already exists byte-identical in .agents/skills/bmad-agent-pm)
+     ↳ drop .claude/skills/bmad-architecture (every entry already exists byte-identical in .agents/skills/bmad-architecture)
+     ↳ drop .claude/skills/bmad-help (every entry already exists byte-identical in .agents/skills/bmad-help)
+     ↳ drop .codex/skills/bmad-agent-pm (every entry already exists byte-identical in .agents/skills/bmad-agent-pm)
+     ↳ drop .codex/skills/bmad-architecture (every entry already exists byte-identical in .agents/skills/bmad-architecture)
+     ↳ drop .codex/skills/bmad-help (every entry already exists byte-identical in .agents/skills/bmad-help)
+     ↳ drop .gemini/skills/bmad-agent-pm (every entry already exists byte-identical in .agents/skills/bmad-agent-pm)
+     ↳ drop .gemini/skills/bmad-architecture (every entry already exists byte-identical in .agents/skills/bmad-architecture)
+     ↳ drop .gemini/skills/bmad-help (every entry already exists byte-identical in .agents/skills/bmad-help)
+     ↳ drop .copilot/skills/bmad-agent-pm (every entry already exists byte-identical in .agents/skills/bmad-agent-pm)
+     ↳ drop .copilot/skills/bmad-architecture (every entry already exists byte-identical in .agents/skills/bmad-architecture)
+     ↳ drop .copilot/skills/bmad-help (every entry already exists byte-identical in .agents/skills/bmad-help)
+     ↳ drop .opencode/skills/bmad-agent-pm (every entry already exists byte-identical in .agents/skills/bmad-agent-pm)
+     ↳ drop .opencode/skills/bmad-architecture (every entry already exists byte-identical in .agents/skills/bmad-architecture)
+     ↳ drop .opencode/skills/bmad-help (every entry already exists byte-identical in .agents/skills/bmad-help)
+     ↳ drop .kimi-code/skills/bmad-agent-pm (every entry already exists byte-identical in .agents/skills/bmad-agent-pm)
+     ↳ drop .kimi-code/skills/bmad-architecture (every entry already exists byte-identical in .agents/skills/bmad-architecture)
+     ↳ drop .kimi-code/skills/bmad-help (every entry already exists byte-identical in .agents/skills/bmad-help)
+     ↳ drop .zcode/skills/bmad-agent-pm (every entry already exists byte-identical in .agents/skills/bmad-agent-pm)
+     ↳ drop .zcode/skills/bmad-architecture (every entry already exists byte-identical in .agents/skills/bmad-architecture)
+     ↳ drop .zcode/skills/bmad-help (every entry already exists byte-identical in .agents/skills/bmad-help)
+     ↳ replace the emptied .claude/skills directory with ../.agents/skills
+     ↳ replace the emptied .codex/skills directory with ../.agents/skills
+     ↳ replace the emptied .gemini/skills directory with ../.agents/skills
+     ↳ replace the emptied .copilot/skills directory with ../.agents/skills
+     ↳ replace the emptied .opencode/skills directory with ../.agents/skills
+     ↳ replace the emptied .kimi-code/skills directory with ../.agents/skills
+     ↳ replace the emptied .zcode/skills directory with ../.agents/skills
+     ↳ create .kimi
+     ↳ create .kimi/skills -> ../.agents/skills
+     + /tmp/pj-init-board-workspace-WsnGXX/Linkable/.claude/skills
+     + /tmp/pj-init-board-workspace-WsnGXX/Linkable/.claude/skills/bmad-agent-pm
+     + /tmp/pj-init-board-workspace-WsnGXX/Linkable/.claude/skills/bmad-architecture
+     + /tmp/pj-init-board-workspace-WsnGXX/Linkable/.claude/skills/bmad-help
+     + /tmp/pj-init-board-workspace-WsnGXX/Linkable/.codex/skills
+     + /tmp/pj-init-board-workspace-WsnGXX/Linkable/.codex/skills/bmad-agent-pm
+     + /tmp/pj-init-board-workspace-WsnGXX/Linkable/.codex/skills/bmad-architecture
+     + /tmp/pj-init-board-workspace-WsnGXX/Linkable/.codex/skills/bmad-help
+     + /tmp/pj-init-board-workspace-WsnGXX/Linkable/.copilot/skills
+     + /tmp/pj-init-board-workspace-WsnGXX/Linkable/.copilot/skills/bmad-agent-pm
+     + /tmp/pj-init-board-workspace-WsnGXX/Linkable/.copilot/skills/bmad-architecture
+     + /tmp/pj-init-board-workspace-WsnGXX/Linkable/.copilot/skills/bmad-help
+     + /tmp/pj-init-board-workspace-WsnGXX/Linkable/.gemini/skills
+     + /tmp/pj-init-board-workspace-WsnGXX/Linkable/.gemini/skills/bmad-agent-pm
+     + /tmp/pj-init-board-workspace-WsnGXX/Linkable/.gemini/skills/bmad-architecture
+     + /tmp/pj-init-board-workspace-WsnGXX/Linkable/.gemini/skills/bmad-help
+     + /tmp/pj-init-board-workspace-WsnGXX/Linkable/.gitignore
+     + /tmp/pj-init-board-workspace-WsnGXX/Linkable/.kimi
+     + /tmp/pj-init-board-workspace-WsnGXX/Linkable/.kimi-code/skills
+     + /tmp/pj-init-board-workspace-WsnGXX/Linkable/.kimi-code/skills/bmad-agent-pm
+     + /tmp/pj-init-board-workspace-WsnGXX/Linkable/.kimi-code/skills/bmad-architecture
+     + /tmp/pj-init-board-workspace-WsnGXX/Linkable/.kimi-code/skills/bmad-help
+     + /tmp/pj-init-board-workspace-WsnGXX/Linkable/.kimi/skills
+     + /tmp/pj-init-board-workspace-WsnGXX/Linkable/.opencode/skills
+     + /tmp/pj-init-board-workspace-WsnGXX/Linkable/.opencode/skills/bmad-agent-pm
+     + /tmp/pj-init-board-workspace-WsnGXX/Linkable/.opencode/skills/bmad-architecture
+     + /tmp/pj-init-board-workspace-WsnGXX/Linkable/.opencode/skills/bmad-help
+     + /tmp/pj-init-board-workspace-WsnGXX/Linkable/.zcode/skills
+     + /tmp/pj-init-board-workspace-WsnGXX/Linkable/.zcode/skills/bmad-agent-pm
+     + /tmp/pj-init-board-workspace-WsnGXX/Linkable/.zcode/skills/bmad-architecture
+     + /tmp/pj-init-board-workspace-WsnGXX/Linkable/.zcode/skills/bmad-help
+  ○  sot.project-json       No changes required  [noop]
+  ✔  provenance.copier      Copier provenance file refreshed  [applied]
+     + /tmp/pj-init-board-workspace-WsnGXX/Linkable/.copier-answers.yml
+  ✔  lifecycle.declaration  Wrote .launch.yaml (mode: develop, declared 2026-11-29)  [applied]
+     + /tmp/pj-init-board-workspace-WsnGXX/Linkable/.launch.yaml
+
+  Changed files (46)
+     + /tmp/pj-init-board-workspace-WsnGXX/Linkable/.claude/skills
+     + /tmp/pj-init-board-workspace-WsnGXX/Linkable/.claude/skills/bmad-agent-pm
+     + /tmp/pj-init-board-workspace-WsnGXX/Linkable/.claude/skills/bmad-architecture
+     + /tmp/pj-init-board-workspace-WsnGXX/Linkable/.claude/skills/bmad-help
+     + /tmp/pj-init-board-workspace-WsnGXX/Linkable/.codex/skills
+     + /tmp/pj-init-board-workspace-WsnGXX/Linkable/.codex/skills/bmad-agent-pm
+     + /tmp/pj-init-board-workspace-WsnGXX/Linkable/.codex/skills/bmad-architecture
+     + /tmp/pj-init-board-workspace-WsnGXX/Linkable/.codex/skills/bmad-help
+     + /tmp/pj-init-board-workspace-WsnGXX/Linkable/.copier-answers.yml
+     + /tmp/pj-init-board-workspace-WsnGXX/Linkable/.copilot/skills
+     + /tmp/pj-init-board-workspace-WsnGXX/Linkable/.copilot/skills/bmad-agent-pm
+     + /tmp/pj-init-board-workspace-WsnGXX/Linkable/.copilot/skills/bmad-architecture
+     + /tmp/pj-init-board-workspace-WsnGXX/Linkable/.copilot/skills/bmad-help
+     + /tmp/pj-init-board-workspace-WsnGXX/Linkable/.env.op
+     + /tmp/pj-init-board-workspace-WsnGXX/Linkable/.gemini/skills
+     + /tmp/pj-init-board-workspace-WsnGXX/Linkable/.gemini/skills/bmad-agent-pm
+     + /tmp/pj-init-board-workspace-WsnGXX/Linkable/.gemini/skills/bmad-architecture
+     + /tmp/pj-init-board-workspace-WsnGXX/Linkable/.gemini/skills/bmad-help
+     + /tmp/pj-init-board-workspace-WsnGXX/Linkable/.gitignore
+     + /tmp/pj-init-board-workspace-WsnGXX/Linkable/.kimi
+     + /tmp/pj-init-board-workspace-WsnGXX/Linkable/.kimi-code/skills
+     + /tmp/pj-init-board-workspace-WsnGXX/Linkable/.kimi-code/skills/bmad-agent-pm
+     + /tmp/pj-init-board-workspace-WsnGXX/Linkable/.kimi-code/skills/bmad-architecture
+     + /tmp/pj-init-board-workspace-WsnGXX/Linkable/.kimi-code/skills/bmad-help
+     + /tmp/pj-init-board-workspace-WsnGXX/Linkable/.kimi/skills
+     + /tmp/pj-init-board-workspace-WsnGXX/Linkable/.launch.yaml
+     + /tmp/pj-init-board-workspace-WsnGXX/Linkable/.mise/scripts/link-agentfiles.sh
+     + /tmp/pj-init-board-workspace-WsnGXX/Linkable/.mise/scripts/materialize-env.sh
+     + /tmp/pj-init-board-workspace-WsnGXX/Linkable/.mise/scripts/versioning.sh
+     + /tmp/pj-init-board-workspace-WsnGXX/Linkable/.mise/version-files.conf
+     + /tmp/pj-init-board-workspace-WsnGXX/Linkable/.opencode/skills
+     + /tmp/pj-init-board-workspace-WsnGXX/Linkable/.opencode/skills/bmad-agent-pm
+     + /tmp/pj-init-board-workspace-WsnGXX/Linkable/.opencode/skills/bmad-architecture
+     + /tmp/pj-init-board-workspace-WsnGXX/Linkable/.opencode/skills/bmad-help
+     + /tmp/pj-init-board-workspace-WsnGXX/Linkable/.zcode/skills
+     + /tmp/pj-init-board-workspace-WsnGXX/Linkable/.zcode/skills/bmad-agent-pm
+     + /tmp/pj-init-board-workspace-WsnGXX/Linkable/.zcode/skills/bmad-architecture
+     + /tmp/pj-init-board-workspace-WsnGXX/Linkable/.zcode/skills/bmad-help
+     + /tmp/pj-init-board-workspace-WsnGXX/Linkable/_bmad/_config/manifest.yaml
+     + /tmp/pj-init-board-workspace-WsnGXX/Linkable/_bmad/bmb/config.yaml
+     + /tmp/pj-init-board-workspace-WsnGXX/Linkable/_bmad/bmm/config.yaml
+     + /tmp/pj-init-board-workspace-WsnGXX/Linkable/_bmad/cis/config.yaml
+     + /tmp/pj-init-board-workspace-WsnGXX/Linkable/_bmad/config.toml
+     + /tmp/pj-init-board-workspace-WsnGXX/Linkable/_bmad/scripts/config_utils.py
+     + /tmp/pj-init-board-workspace-WsnGXX/Linkable/_bmad/scripts/resolve_config.py
+     + /tmp/pj-init-board-workspace-WsnGXX/Linkable/mise.toml
+
+
+  ⚠ No ticket board (--skip-board)  ·  linkable
+     the plane board was not confirmed; the record stays state=planned with board_id ""
+     why: ticket-provider action disabled by skipPlane=true (--skip-board)
+
+  ✖ skills.project-manifest: 2 Skillex finding(s)
+      - E_RECEIPT_UNSAFE_PATH: A receipt ancestor belongs to another filesystem user. (/) — Inspect the receipt location and its ownership, then reread it under the activation lock. Use explicit migration for legacy state.
+      - E_RECEIPT_UNSAFE_PATH: A receipt ancestor belongs to another filesystem user. (/) — Inspect the receipt location and its ownership, then reread it under the activation lock. Use explicit migration for legacy state.
+      - Legacy selections or skill-root content need explicit review. Preview: pj skills migrate --project "/tmp/pj-init-board-workspace-WsnGXX/Linkable". Apply the reviewed plan: pj skills migrate --project "/tmp/pj-init-board-workspace-WsnGXX/Linkable" --apply (add --mapping <file> only for content the preview reports as ambiguous). PJangler relocates CLI-root skill entries losslessly into .agents/skills so each root can become the alias, but never claims ownership of foreign or installer-owned skills and never deletes content that is not a proven duplicate.
+
+
+1 !== 0
+
+    at file://<REPO>/tests/init-board-ingress-regressions.mjs:334:12
+    at process.processTicksAndRejections (node:internal/process/task_queues:104:5) {
+  generatedMessage: false,
+  code: 'ERR_ASSERTION',
+  actual: 1,
+  expected: 0,
+  operator: 'strictEqual',
+  diff: 'simple'
+}
+
+Node.js v26.4.0
+[107/133] pjan-199-project-rename ... PASS (17.5s)
+[108/133] pjan-199-project-rename-unit ... PASS (621ms)
+[109/133] project-identity-regressions ... PASS (1.9s)
+[110/133] project-identity-implicit-regressions ... PASS (1.1s)
+[111/133] pg-registry-regressions ... PASS (1.5s)
+[112/133] momo-lifecycle-plane-regressions ... PASS (930ms)
+[113/133] pjan-77-notebook-domain-regressions ... PASS (2.3s)
+[114/133] pjan-77-notebook-adapter-contract ... PASS (3.7s)
+[115/133] pjan-77-notebook-lifecycle-regressions ... PASS (1.1s)
+[116/133] pjan-77-notebook-cli-contract ... PASS (977ms)
+[117/133] pjan-77-notebook-hooks-capture ... PASS (25.1s)
+[118/133] pjan-77-notebook-security-isolation ... PASS (1.2s)
+[119/133] pjan-77-notebook-release-gates ... PASS (4.0s)
+[120/133] pjan-144-journal-notebook-service ... PASS (2.4s)
+[121/133] pjan-174-crank-regressions ... PASS (617ms)
+[122/133] pjan-184-crank-units ... PASS (4.7s)
+[123/133] pjan-214-crank-v2 ... PASS (5.6s)
+[124/133] pjan-crank-reattach ... PASS (81ms)
+[125/133] pjan-215-crank-projection ... PASS (3.0s)
+[126/133] pjan-216-crank-caller-session ... PASS (174ms)
+[127/133] pjan-186-crank-error-replies ... PASS (2.3s)
+[128/133] crank-arbiter-regressions ... PASS (2.8s)
+[129/133] crank-arbiter-drift ... PASS (75ms)
+[130/133] prompt-pipeline-regressions ... PASS (4.9s)
+[131/133] pjan-187-tui-load ... PASS (3.7s)
+[132/133] pjan-191-pty-run-regressions ... PASS (10.0s)
+[133/133] pjan-202-crank-panes ... PASS (16.4s)
+
+========================================================================
+SUMMARY  attempted 133  passed 99  failed 34  quarantined-failing 0  (551.0s)
+========================================================================
+FAIL      pjan-165-import-regressions
+FAIL      pjan-165-import-receipt-recovery
+FAIL      pjan-208-bmad-pin-currency-regressions
+FAIL      pjan-127-skills-core-regressions
+FAIL      pjan-128-skills-wiring-regressions
+FAIL      pjan-135-skill-roots-regressions
+FAIL      pjan-135-skill-roots-safety-regressions
+FAIL      pjan-135-guidance-commands-regressions
+FAIL      pjan-141-142-skills-parity-regressions
+FAIL      pjan-176-bmad-installer-skills-regressions
+FAIL      pjan-inherited-bmad-activation-regressions
+FAIL      pjan-166-config-authority-regressions
+FAIL      pjan-144-registry-field-regressions
+FAIL      pjan-188-hermetic-canary-regressions
+FAIL      pjan-g33-retire-regressions
+FAIL      pjan-181-reserved-manifest-modules
+FAIL      generated-project-lifecycle-regressions
+FAIL      pjan-31a-regressions
+FAIL      pjan-169-obsidian-plugin-regressions
+FAIL      pjan-43-regressions
+FAIL      pjan-67-trusted-lifecycle-regressions
+FAIL      pjan-76-regressions
+FAIL      pjan-krebs-scope-regressions
+FAIL      skillex-init-regressions
+FAIL      pjan-84-registry-flag-regressions
+FAIL      pjan-84-finding-scope-regressions
+FAIL      pjan-84-orphan-adoption-regressions
+FAIL      pjan-115-init-registry-audits-regressions
+FAIL      pjan-130-init-target-regressions
+FAIL      pjan-209-init-bootstrap-regressions
+FAIL      pjan-210-hub-versioning-regressions
+FAIL      pjan-211-init-preflight-regressions
+FAIL      project-registry-regressions
+FAIL      init-board-ingress-regressions

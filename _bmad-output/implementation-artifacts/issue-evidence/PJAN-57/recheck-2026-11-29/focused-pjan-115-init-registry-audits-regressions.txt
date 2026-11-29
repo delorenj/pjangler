@@ -1,0 +1,7 @@
+pjan-115 init --registry audit propagation
+  ok   sync pre-audit judges the --registry override (binding passes under the chosen registry)
+  ok   sync pre-audit reports not-registered under an override that does not know the project
+  ok   no --registry keeps judging the default registry (unchanged behavior)
+  ok   apply: the recipe's audits and migrations judge the chosen registry, not the default
+  ok   apply without --registry still resolves the default registry (unchanged behavior)
+pjan-115 init registry audit regressions passed
