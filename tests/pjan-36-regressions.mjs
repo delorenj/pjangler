@@ -322,8 +322,12 @@ try {
   {
     const jsonNoRule = runCli(["migrate", "--json"], { NO_COLOR: "1" });
     assert.equal(jsonNoRule.status, 1, "migrate --json without a rule-id must still fail fast");
-    assert.match(jsonNoRule.stderr, /JSON output requires a rule-id or --all/, "the JSON guard message must be unchanged");
-    assert.equal(jsonNoRule.stdout, "", "the JSON guard must not print a picker");
+    // PJAN-237: the refusal is the one --json envelope every migrate guard prints, never a picker.
+    const envelope = JSON.parse(jsonNoRule.stdout);
+    assert.equal(envelope.ok, false);
+    assert.match(envelope.error, /JSON output requires a rule-id/, "the JSON guard names what is missing");
+    assert.equal(envelope.results, undefined, "the JSON guard must not print a picker or a report");
+    assert.equal(jsonNoRule.stderr, "", "under --json the refusal is on stdout only");
   }
 
   console.log("PJAN-36 regressions: passed");

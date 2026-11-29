@@ -1547,24 +1547,31 @@ program
   .option("--registry <location>", `Registry service URL or fixture path (default: ${projectRegistryPath()})`)
   .option("--json", "Output machine-parseable JSON")
   .action(async (ruleId: string | undefined, repo: string | undefined, options) => {
+    const knownRules = getParityRuleIds();
+    // One refusal shape for every way migrate stops without a report (PJAN-146, PJAN-237): with --json a
+    // {ok:false,error[,hint][,validRuleIds]} envelope on stdout (as PJAN-114 always did), otherwise the
+    // message on stderr with the hint and valid ids beneath it. The guards refuse before anything is
+    // read or written.
+    const refuse = (message: string, opts: { hint?: string; validIds?: boolean } = {}): never => {
+      if (options.json) {
+        console.log(JSON.stringify({
+          ok: false,
+          error: message,
+          ...(opts.hint ? { hint: opts.hint } : {}),
+          ...(opts.validIds ? { validRuleIds: knownRules } : {}),
+        }, null, 2));
+      } else {
+        console.error(`${xmark} ${message}`);
+        if (opts.hint) console.error(`  ${dim(opts.hint)}`);
+        if (opts.validIds) console.error(`  ${dim("Valid rule ids:")} ${knownRules.map((id) => cyan(id)).join(dim(", "))}`);
+      }
+      process.exit(1);
+    };
     try {
       const all = options.all ?? false;
       const dryRun = options.dryRun ?? false;
       const acceptRegistryMatches = options.acceptRegistryMatches ?? false;
       const registryOverride = options.registry as string | undefined;
-      const knownRules = getParityRuleIds();
-      // One refusal shape: with --json a {ok:false,error} envelope on stdout (as PJAN-114 always did),
-      // otherwise the message on stderr. Every guard below refuses before anything is read or written.
-      const refuse = (message: string, extra: Record<string, unknown> = {}, hint?: string): never => {
-        if (options.json) {
-          console.log(JSON.stringify({ ok: false, error: message, ...extra }, null, 2));
-        } else {
-          console.error(`${xmark} ${message}`);
-          if (hint) console.error(`  ${hint}`);
-        }
-        process.exit(1);
-      };
-      const validIdsHint = () => `${dim("Valid rule ids:")} ${knownRules.map((id) => cyan(id)).join(dim(", "))}`;
       const hasRulesOption = options.rules !== undefined;
       const rawRules = hasRulesOption ? String(options.rules).split(",").map((id: string) => id.trim()) : [];
       const selectedRules = [...new Set(rawRules)];
@@ -1572,19 +1579,29 @@ program
       if (hasRulesOption && rawRules.some((id: string) => !id)) {
         refuse("--rules requires a non-empty comma-separated list of rule ids");
       }
+      // An empty positional is never a rule id or a repo: resolve("") is the cwd, so `pj migrate "" repo`
+      // would otherwise validate one directory and migrate another.
+      if (ruleId === "" || repo === "") {
+        // With --rules or --all the first positional is the repo, not a rule id.
+        const emptyIsRule = ruleId === "" && !hasRulesOption && !all;
+        refuse(`empty ${emptyIsRule ? "rule id" : "repo path"} argument`, {
+          hint: emptyIsRule ? "give a rule id (or use --rules / --all)" : "give a repo path, or omit it to use the current directory",
+          validIds: emptyIsRule,
+        });
+      }
       if (ruleId && repo && knownRules.includes(repo) && knownRules.includes(ruleId)) {
         refuse(`unexpected positional: ${repo}; did you mean --rules ${ruleId},${repo}?`);
       }
       if (hasRulesOption && (all || repo || (ruleId && knownRules.includes(ruleId)))) {
         refuse("--rules accepts only one optional repo path and cannot be combined with --all or a positional rule id",
-          {}, "a directory named like a rule id is given as ./<name>");
+          { hint: "a directory named like a rule id is given as ./<name>" });
       }
       if (all && ruleId && repo) {
         refuse(`unexpected positional: ${repo}; --all accepts only one optional repo path`);
       }
       const unknownRules = selectedRules.filter((id: string) => !knownRules.includes(id));
       if (unknownRules.length) {
-        refuse(`Unknown parity rule id(s): ${unknownRules.join(", ")}`, { validRuleIds: knownRules }, validIdsHint());
+        refuse(`Unknown parity rule id(s): ${unknownRules.join(", ")}`, { validIds: true });
       }
       // Any positional read as a rule-id must be a KNOWN rule id, before any
       // picker or audit runs (PJAN-114). `pj migrate <typo>` with no repo used
@@ -1592,7 +1609,7 @@ program
       // audit a directory named after it. It runs before the target check, so a
       // typo is reported as the typo even when the repo is also wrong.
       if (!hasRulesOption && !all && ruleId && !knownRules.includes(ruleId)) {
-        refuse(`Unknown parity rule: ${ruleId}`, { validRuleIds: knownRules }, validIdsHint());
+        refuse(`Unknown parity rule: ${ruleId}`, { validIds: true });
       }
 
       // With --rules or --all the one positional is the repo; otherwise the first positional is the rule
@@ -1637,18 +1654,16 @@ program
 
       // Non-interactive JSON mode cannot show the TUI.
       if (options.json) {
-        console.error(`${xmark} JSON output requires a rule-id or --all`);
-        process.exit(1);
+        refuse("JSON output requires a rule-id, --rules or --all", { validIds: true });
       }
 
       // Non-TTY environments cannot show the TUI.
       if (!process.stdin.isTTY) {
-        console.error(`${xmark} Provide a rule-id, use --all, or run in an interactive terminal`);
-        process.exit(1);
+        refuse("Provide a rule-id, use --rules or --all, or run in an interactive terminal", { validIds: true });
       }
 
-      // No rule-id (positional rule-ids are validated above) opens the TUI.
-      const targetRepo = ruleId ?? repo;
+      // No positional reaches here (a rule id ran above, and a repo needs one), so the picker audits cwd.
+      const targetRepo = undefined;
       const audit = await runAudit(targetRepo);
       const ruleIds = await promptForRuleIds(audit.rules);
       if (!ruleIds.length) {
@@ -1659,6 +1674,7 @@ program
       printMigrationReport(report, false);
       process.exit(report.ok ? 0 : 1);
     } catch (err) {
+      if (options.json) refuse(`migrate failed: ${err instanceof Error ? err.message : String(err)}`);
       console.error(`${xmark} migrate failed:`, err);
       process.exit(1);
     }

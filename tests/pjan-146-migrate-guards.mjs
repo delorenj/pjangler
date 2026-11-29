@@ -28,6 +28,7 @@ function refuses(args, expected, cwd = scratch) {
     assert.equal(payload.ok, false);
     assert.equal(payload.results, undefined, "refusal must not print a migration report");
     assert.match(payload.error, expected);
+    assert.equal(result.stderr, "", "under --json the refusal is on stdout only");
     return payload;
   }
   assert.equal(result.stdout, "", "refusal must not print a migration report");
@@ -104,6 +105,53 @@ try {
   assert.deepEqual(JSON.parse(dup.stdout).selectedRules, ["bmad.cli-roots"], "a repeated --rules id runs once");
   assert.deepEqual(readdirSync(existing), [], "follow-up refusals and dry runs write nothing");
   assert.deepEqual(readdirSync(home), [], "follow-up refusals write nothing to HOME");
+
+  // PJAN-237: every way migrate stops without a report speaks the same --json envelope. The hint is in the
+  // envelope too; the missing-rule and non-TTY refusals list the valid ids; an empty positional is refused
+  // rather than resolving to the cwd.
+  const ambiguousRules = refuses(["--rules", "skills.project-manifest", "bmad.cli-roots", "--json"], /cannot be combined/, existing);
+  assert.match(ambiguousRules.hint, /\.\/<name>/, "the ./<name> hint survives --json");
+  assert.match(refuses(["--rules", "skills.project-manifest", "bmad.cli-roots"], /cannot be combined/, existing).stderr, /\.\/<name>/);
+  const noRule = refuses(["--json"], /JSON output requires a rule-id, --rules or --all/, existing);
+  assert.ok(noRule.validRuleIds.includes("bmad.cli-roots"), "the missing-rule refusal lists what to pass");
+  refuses([], /Provide a rule-id, use --rules or --all, or run in an interactive terminal/, existing);
+  for (const [args, what] of [[["", existing], "rule id"], [["bmad.cli-roots", ""], "repo path"], [["--all", ""], "repo path"], [["--rules", "bmad.cli-roots", ""], "repo path"]]) {
+    const payload = refuses([...args, "--json"], new RegExp(`^empty ${what} argument$`), existing);
+    assert.equal(Boolean(payload.validRuleIds), what === "rule id", `${JSON.stringify(args)}: valid ids only for an empty rule id`);
+    assert.ok(payload.hint, `${JSON.stringify(args)} says what to give instead`);
+    refuses(args, new RegExp(`empty ${what} argument`), existing);
+  }
+  assert.deepEqual(readdirSync(existing), [], "PJAN-237 refusals write nothing to the target or cwd");
+  assert.deepEqual(readdirSync(home), [], "PJAN-237 refusals write nothing to HOME");
+
+  // The `migrate failed:` catch-all speaks the envelope too. A preload makes every read of a mise.toml throw,
+  // so a recipe failure escapes the action to the catch-all; that is the only way to reach it from outside.
+  const boomRepo = join(scratch, "boom-repo");
+  mkdirSync(boomRepo);
+  writeFileSync(join(boomRepo, "mise.toml"), "[tools]\n");
+  const boom = join(scratch, "boom.cjs");
+  writeFileSync(boom, `const fs = require("node:fs");
+const real = fs.readFileSync;
+fs.readFileSync = function (path, ...rest) {
+  if (String(path).endsWith("mise.toml")) throw new Error("pjan-237 boom " + path);
+  return real.call(this, path, ...rest);
+};
+require("node:module").syncBuiltinESMExports();
+`);
+  const crash = (json) => spawnSync(process.execPath, ["--require", boom, cli, "migrate", "--all", boomRepo, "--dry-run", ...(json ? ["--json"] : [])],
+    { cwd: scratch, env, encoding: "utf8", timeout: 30000 });
+  const crashed = crash(true);
+  assert.equal(crashed.status, 1, crashed.stderr + crashed.stdout);
+  const crashEnvelope = JSON.parse(crashed.stdout);
+  assert.equal(crashEnvelope.ok, false);
+  assert.match(crashEnvelope.error, /^migrate failed: pjan-237 boom /, "the catch-all names the failure in the envelope");
+  assert.equal(crashEnvelope.results, undefined);
+  assert.equal(crashed.stderr, "", "under --json the catch-all is on stdout only");
+  const crashedPlain = crash(false);
+  assert.equal(crashedPlain.status, 1);
+  assert.equal(crashedPlain.stdout, "");
+  assert.match(crashedPlain.stderr, /migrate failed:.*pjan-237 boom/);
+  assert.deepEqual(readdirSync(boomRepo), ["mise.toml"], "a crashed dry run writes nothing");
 
   console.log("PJAN-146 migrate positional and target guards: passed");
 } finally {
