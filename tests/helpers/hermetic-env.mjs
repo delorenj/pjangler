@@ -327,6 +327,7 @@ export function hermeticDefaultHome() {
  *   work tree (PJAN-188).
  * - PYTHONDONTWRITEBYTECODE: Python helpers must not drop __pycache__ into
  *   fixtures or the repo.
+ * - PJ_SKIP_KREBS_SCOPE: pj never hires a PM through the real flume (see below).
  * - HOME: hermeticDefaultHome() unless the fixture sets one.
  *
  * No credential blanking is needed: nothing outside the allowlist is copied,
@@ -349,6 +350,11 @@ export function hermeticEnv(fixture = {}, { pass = [] } = {}) {
   }
   env.TMPDIR = HERMETIC_TMP_BASE;
   env.PYTHONDONTWRITEBYTECODE = "1";
+  // No suite may reach the operator's real krebs or flume: `pj init` and the
+  // fleet.krebs-scope rule hire a PM into ~/.hermes when a board is linked. The
+  // suite that tests that rule unsets this (fixture value undefined) and puts
+  // fakes on KREBS_BIN / FLUME_BIN.
+  env.PJ_SKIP_KREBS_SCOPE = "1";
   if (!Object.hasOwn(fixture, "HOME")) env.HOME = hermeticDefaultHome();
   for (const [name, value] of Object.entries(fixture)) {
     if (value === undefined) delete env[name];

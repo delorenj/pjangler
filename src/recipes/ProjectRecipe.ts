@@ -36,6 +36,7 @@ import { changedTreePaths, snapshotTree } from "../utils/tree-diff";
 import type { TrustedCopierIdentity } from "../lifecycle/preflight";
 import type { NotebookPlanV1 } from "../notebook/observation";
 import { NotebookRecipe } from "./NotebookRecipe";
+import { ensureKrebsScope, KREBS_SCOPE_RULE_ID, krebsScopeDisabled } from "../parity/krebs-scope";
 import { companionDetails, enrollG33Companion, enrollmentDetails, g33CompanionEnabled, runG33Companion, type CompanionResult } from "../bmad/companion";
 
 export interface ProjectRecipeInput {
@@ -666,6 +667,30 @@ export class ProjectRecipe extends Recipe<ProjectRecipeInput | ProjectInitPlan> 
           changedFiles: bmadCompanion.changedFiles,
           message: `Optional g33 (${bmadCompanion.status}): ${bmadCompanion.summary}`,
         });
+      }
+
+      // Every project with a linked Plane board gets a Krebs scope (rule
+      // fleet.krebs-scope): the owner CLIs do the work (Flume hires, Krebs says
+      // whether it took). Optional like g33: a failure is an advisory, never an
+      // init failure or a rollback, and a dry run, or PJ_SKIP_KREBS_SCOPE=1, runs
+      // nothing. It runs before the Registry finalizer because the hire writes the
+      // PM into .project.json agents, which the finalizer persists.
+      if (errors.length === 0 && registryFinalizerEligible && mode === "create" && !ctx.dryRun && !krebsScopeDisabled()
+        && plan.project.ticket_provider.state === "linked") {
+        const scope = ensureKrebsScope({ repoRoot: targetDir, dryRun: false });
+        logs.push(`krebs scope (${scope.status}): ${scope.summary}`, ...scope.details);
+        changedFiles.push(...scope.changedFiles);
+        if (scope.status === "blocked" || scope.status === "partial") warnings.push(`${KREBS_SCOPE_RULE_ID}: ${scope.summary}`);
+        phases.push({
+          id: "project.optional:krebs-scope",
+          status: scope.status === "applied" ? "changed" : scope.status === "noop" ? "unchanged" : "skipped",
+          changedFiles: scope.changedFiles,
+          message: `Optional Krebs scope (${scope.status}): ${scope.summary}`,
+        });
+        if (scope.changedFiles.length) {
+          try { refreshPlanFromCanonicalManifest(plan); }
+          catch (error) { warnings.push(`${KREBS_SCOPE_RULE_ID}: the hire left a manifest the registry projection could not read: ${error instanceof Error ? error.message : String(error)}`); }
+        }
       }
 
       // One Registry-only finalizer is the last mutation. It persists linked

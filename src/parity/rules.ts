@@ -21,6 +21,7 @@ import { spawnSync } from "node:child_process";
 import YAML from "yaml";
 import { evictReservedModuleEntries, isLegacyReservedModuleEntry } from "../bmad/reserved-modules";
 import { parse as parseToml } from "smol-toml";
+import { createFleetChecks } from "./krebs-scope";
 import { bold, dim, green, red, yellow, gray, glyph, statusStyle, joinDot } from "../utils/style";
 import { SUPPORTED_BMAD_TOOLS, SUPPORTED_CLIS, SUPPORTED_CLI_ROOTS } from "../recipes/supported-clis";
 import { auditProjectSkills, currentSkillActivations, PJ_SKILLS, dropLegacyRegistryField, legacyRegistryField, reconcileInstallerSkills, synchronizeProjectSkills } from "./skills";
@@ -5574,6 +5575,8 @@ export function createProjectChecks(): RecipeOwnedCheck[] {
     ...createProjectProvenanceChecks(),
     ...createProjectMomoChecks(),
     ...createBoardSchemaChecks(),
+    // After the board rules: a Krebs scope needs a linked board to own.
+    ...createFleetChecks(),
   ];
 }
 
