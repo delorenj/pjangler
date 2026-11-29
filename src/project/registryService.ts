@@ -20,9 +20,10 @@ function retryableStartupError(error: unknown, pool: Pool): boolean {
   if (code === 'ENOENT') {
     // An absent local PostgreSQL socket is transient while the server is starting.
     // A missing certificate or other file is a configuration error, not a retry.
-    const socket = `.s.PGSQL.${process.env.PGPORT ?? '5432'}`;
-    const host = (pool.options as { host?: string } | undefined)?.host ?? process.env.PGHOST;
-    return !!host?.startsWith('/') && error.message.includes(socket);
+    const connection = pool.options as { host?: string; port?: number } | undefined;
+    const host = connection?.host ?? process.env.PGHOST;
+    const port = connection?.port ?? process.env.PGPORT ?? 5432;
+    return !!host?.startsWith('/') && error.message.includes(`${host.replace(/\/$/, '')}/.s.PGSQL.${port}`);
   }
   if (typeof code === 'string') return code.startsWith('08') || RETRYABLE_CONNECTIVITY_CODES.has(code);
   return RETRYABLE_HANDSHAKE_MESSAGES.has(error.message);

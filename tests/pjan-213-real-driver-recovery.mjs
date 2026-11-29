@@ -97,6 +97,30 @@ try {
     console.log(`PASS real pg driver: ${mode} first handshake retries against private proxy`);
   }
 
+  for (const envPort of [undefined, "5432"]) {
+    // The caller pool's explicit port wins over absent or conflicting PGPORT.
+    if (envPort === undefined) delete process.env.PGPORT;
+    else process.env.PGPORT = envPort;
+    process.env.PGHOST = join(scratch, "wrong-host");
+    const delayed = join(scratch, `caller-${envPort ?? "unset"}`);
+    mkdirSync(delayed);
+    const explicitPool = new Pool({ host: delayed, port, user: dbEnv.PGUSER, database: "postgres", connectionTimeoutMillis: 1000 });
+    const callerListener = () => {};
+    explicitPool.on("error", callerListener);
+    const socketName = `.s.PGSQL.${port}`;
+    const reveal = setTimeout(() => symlinkSync(join(socketDir, socketName), join(delayed, socketName)), 100);
+    try {
+      const service = await quietWarnings(() => createRegistryService({ pool: explicitPool, host: "127.0.0.1", port: 0 }));
+      try { assert.equal(await health(service), 200); }
+      finally { await service.close(); }
+      assert.deepEqual(explicitPool.listeners("error"), [callerListener]);
+    } finally {
+      clearTimeout(reveal);
+      await explicitPool.end();
+    }
+    console.log(`PASS real pg driver: explicit caller pool socket port retries with PGPORT ${envPort ?? "unset"}`);
+  }
+
   process.env.PGHOST = socketDir;
   process.env.PGPORT = String(port);
   const pool = new Pool({ host: socketDir, port, user: dbEnv.PGUSER, database: "postgres" });
