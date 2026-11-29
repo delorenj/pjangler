@@ -185,3 +185,21 @@ test("migrate --all selects the rule, so init's migrate-all step seeds the file"
   assert.equal(existsSync(join(dir, FILE)), true);
   assert.equal(readFileSync(join(dir, FILE), "utf8"), defaultText(today()));
 });
+
+test("a BOM or CRLF declaration, and a directory named .launch.yaml, are never rewritten", () => {
+  for (const [name, text] of Object.entries({ bom: "﻿mode: launch\n", crlf: "mode: live\r\nlive_since: 2026-01-01\r\n" })) {
+    const dir = repo();
+    writeFileSync(join(dir, FILE), text);
+    assert.equal(audit(dir).status, "pass", name);
+    for (const flags of [[], ["--dry-run"]]) migrate(dir, ...flags);
+    pj(["migrate", "--all", dir, "--dry-run"]);
+    assert.equal(readFileSync(join(dir, FILE), "utf8"), text, `${name}: file rewritten`);
+  }
+  const dir = repo();
+  mkdirSync(join(dir, FILE));
+  writeFileSync(join(dir, FILE, "keep"), "x");
+  const { result } = migrate(dir);
+  assert.notEqual(result.status, "applied");
+  assert.equal(lstatSync(join(dir, FILE)).isDirectory(), true);
+  assert.equal(readFileSync(join(dir, FILE, "keep"), "utf8"), "x");
+});

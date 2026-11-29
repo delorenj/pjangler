@@ -1,4 +1,4 @@
-import { lstatSync, readFileSync, renameSync, unlinkSync, writeFileSync } from "node:fs";
+import { linkSync, lstatSync, readFileSync, unlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import YAML from "yaml";
 import type { AuditFinding, Context, MigrationRuleResult, RecipeOwnedCheck } from "./rules";
@@ -102,12 +102,21 @@ function migrate(ctx: Context, finding: AuditFinding): MigrationRuleResult {
   if (ctx.dryRun) {
     return { ...base, status: "applied", summary: `Would write ${LAUNCH_DECLARATION_FILE} (mode: develop)`, changedFiles: [path], details: text.split("\n").filter(Boolean) };
   }
-  // Temp file then rename; the re-check right before it keeps a file that appeared since the audit.
+  // Temp file, then an atomic NO-CLOBBER publish: link(2) fails with EEXIST when the name is taken, where
+  // rename(2) would silently replace a declaration that appeared since the audit. A filesystem without hard
+  // links falls back to an exclusive create (`wx`), which also never overwrites.
   const temp = `${path}.lifecycle-${process.pid}.tmp`;
   try {
     writeFileSync(temp, text, { encoding: "utf8", flag: "wx" });
-    if (inspect(ctx.repoRoot).kind !== "absent") throw new Error(`${LAUNCH_DECLARATION_FILE} appeared while writing; left as is`);
-    renameSync(temp, path);
+    try {
+      linkSync(temp, path);
+    } catch (error) {
+      const code = (error as NodeJS.ErrnoException).code;
+      if (code === "EEXIST") throw new Error(`${LAUNCH_DECLARATION_FILE} appeared while writing; left as is`);
+      if (code !== "EPERM" && code !== "ENOSYS" && code !== "EOPNOTSUPP" && code !== "EXDEV") throw error;
+      writeFileSync(path, text, { encoding: "utf8", flag: "wx" });
+    }
+    try { unlinkSync(temp); } catch { /* published; a leftover temp is harmless */ }
   } catch (error) {
     try { unlinkSync(temp); } catch { /* temp already gone */ }
     return { ...base, status: "blocked", summary: `Could not write ${LAUNCH_DECLARATION_FILE}: ${(error as Error).message}`, changedFiles: [], details: [], wroteNothing: true };

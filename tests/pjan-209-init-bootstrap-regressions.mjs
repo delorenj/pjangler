@@ -127,6 +127,14 @@ try {
     assert.equal(report.audit?.ok, true, JSON.stringify(report.audit?.rules?.filter((rule) => rule.status === "fail")));
     assert.ok(existsSync(join(created.target, ".project.json")), "the project manifest must exist");
     assert.ok(existsSync(join(created.target, ".agents", "skills")), "the canonical skills root must exist");
+    // lifecycle.declaration: init's migrate step seeds an explicit, committed `.launch.yaml` and the rule passes.
+    const launch = join(created.target, ".launch.yaml");
+    assert.ok(existsSync(launch), "init must seed .launch.yaml (lifecycle.declaration)");
+    assert.match(readFileSync(launch, "utf8"), /^mode: develop$/m);
+    const rule = report.audit?.rules?.find((entry) => entry.id === "lifecycle.declaration");
+    assert.equal(rule?.status, "pass", `lifecycle.declaration must pass after init: ${JSON.stringify(rule)}`);
+    const tracked = spawnSync("git", ["ls-files", "--error-unmatch", ".launch.yaml"], { cwd: created.target, encoding: "utf8", env: hermeticEnv({ GIT_CEILING_DIRECTORIES: good.base }) });
+    assert.equal(tracked.status, 0, `.launch.yaml must be committed by init: ${tracked.stderr}`);
   });
 
   check("the project skills audit is clean on that machine afterwards", () => {
