@@ -17,11 +17,22 @@ function run(args, cwd = scratch) {
   return spawnSync(process.execPath, [cli, "migrate", ...args], { cwd, env, encoding: "utf8", timeout: 30000 });
 }
 
+// One refusal shape: with --json an {ok:false,error} envelope on stdout (PJAN-114's contract) and nothing
+// else; without it, the message on stderr and an empty stdout. Never a migration report.
 function refuses(args, expected, cwd = scratch) {
   const result = run(args, cwd);
   assert.equal(result.status, 1, `${args.join(" ")} must fail: ${result.stderr}`);
+  if (args.includes("--json")) {
+    let payload;
+    try { payload = JSON.parse(result.stdout); } catch { assert.fail(`${args.join(" ")} --json printed no JSON envelope: ${result.stdout}`); }
+    assert.equal(payload.ok, false);
+    assert.equal(payload.results, undefined, "refusal must not print a migration report");
+    assert.match(payload.error, expected);
+    return payload;
+  }
   assert.equal(result.stdout, "", "refusal must not print a migration report");
   assert.match(result.stderr, expected);
+  return result;
 }
 
 try {
@@ -79,6 +90,20 @@ try {
   assert.deepEqual(multipleReport.selectedRules, twoRules);
   assert.equal(multipleReport.results.length, 2, "both requested rules run against the existing target");
   assert.deepEqual(readdirSync(existing), [], "multi-rule dry-run must not scaffold the target");
+
+  // Review follow-ups: a typo is named as the typo even when the repo is also wrong; --all given a rule id
+  // suggests --rules; the "did you mean" hint needs two rule ids; duplicate --rules ids run once; an
+  // unknown --rules id lists the valid ids, in both output shapes.
+  refuses(["not-a-real-rule", missing], /Unknown parity rule: not-a-real-rule/);
+  refuses(["--all", "bmad.cli-roots", "--json"], /Target repo must be an existing directory: .*; did you mean --rules bmad\.cli-roots\?/, existing);
+  refuses(["--all", existing, "bmad.cli-roots"], /--all accepts only one optional repo path/);
+  const unknown = refuses(["--rules", "nope", existing, "--json"], /Unknown parity rule id\(s\): nope/);
+  assert.ok(unknown.validRuleIds.includes("bmad.cli-roots"));
+  refuses(["--rules", "nope", existing], /Unknown parity rule id\(s\): nope/);
+  const dup = run(["--rules", "bmad.cli-roots,bmad.cli-roots", existing, "--dry-run", "--json"]);
+  assert.deepEqual(JSON.parse(dup.stdout).selectedRules, ["bmad.cli-roots"], "a repeated --rules id runs once");
+  assert.deepEqual(readdirSync(existing), [], "follow-up refusals and dry runs write nothing");
+  assert.deepEqual(readdirSync(home), [], "follow-up refusals write nothing to HOME");
 
   console.log("PJAN-146 migrate positional and target guards: passed");
 } finally {

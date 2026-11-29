@@ -1551,38 +1551,55 @@ program
       const acceptRegistryMatches = options.acceptRegistryMatches ?? false;
       const registryOverride = options.registry as string | undefined;
       const knownRules = getParityRuleIds();
+      // One refusal shape: with --json a {ok:false,error} envelope on stdout (as PJAN-114 always did),
+      // otherwise the message on stderr. Every guard below refuses before anything is read or written.
+      const refuse = (message: string, extra: Record<string, unknown> = {}, hint?: string): never => {
+        if (options.json) {
+          console.log(JSON.stringify({ ok: false, error: message, ...extra }, null, 2));
+        } else {
+          console.error(`${xmark} ${message}`);
+          if (hint) console.error(`  ${hint}`);
+        }
+        process.exit(1);
+      };
+      const validIdsHint = () => `${dim("Valid rule ids:")} ${knownRules.map((id) => cyan(id)).join(dim(", "))}`;
       const hasRulesOption = options.rules !== undefined;
-      const selectedRules = hasRulesOption ? String(options.rules).split(",").map((id: string) => id.trim()) : [];
+      const rawRules = hasRulesOption ? String(options.rules).split(",").map((id: string) => id.trim()) : [];
+      const selectedRules = [...new Set(rawRules)];
 
-      if (hasRulesOption && selectedRules.some((id: string) => !id)) {
-        console.error(`${xmark} --rules requires a non-empty comma-separated list of rule ids`);
-        process.exit(1);
+      if (hasRulesOption && rawRules.some((id: string) => !id)) {
+        refuse("--rules requires a non-empty comma-separated list of rule ids");
       }
-      if (ruleId && repo && knownRules.includes(repo)) {
-        console.error(`${xmark} unexpected positional: ${repo}; did you mean --rules ${ruleId},${repo}?`);
-        process.exit(1);
+      if (ruleId && repo && knownRules.includes(repo) && knownRules.includes(ruleId)) {
+        refuse(`unexpected positional: ${repo}; did you mean --rules ${ruleId},${repo}?`);
       }
       if (hasRulesOption && (all || repo || (ruleId && knownRules.includes(ruleId)))) {
-        console.error(`${xmark} --rules accepts only one optional repo path and cannot be combined with --all or a positional rule id`);
-        process.exit(1);
+        refuse("--rules accepts only one optional repo path and cannot be combined with --all or a positional rule id",
+          {}, "a directory named like a rule id is given as ./<name>");
       }
       if (all && ruleId && repo) {
-        console.error(`${xmark} unexpected positional: ${repo}; --all accepts only one optional repo path`);
-        process.exit(1);
+        refuse(`unexpected positional: ${repo}; --all accepts only one optional repo path`);
       }
       const unknownRules = selectedRules.filter((id: string) => !knownRules.includes(id));
       if (unknownRules.length) {
-        console.error(`${xmark} Unknown parity rule id(s): ${unknownRules.join(", ")}`);
-        process.exit(1);
+        refuse(`Unknown parity rule id(s): ${unknownRules.join(", ")}`, { validRuleIds: knownRules }, validIdsHint());
+      }
+      // Any positional read as a rule-id must be a KNOWN rule id, before any
+      // picker or audit runs (PJAN-114). `pj migrate <typo>` with no repo used
+      // to fall through to the picker branch with the typo as targetRepo and
+      // audit a directory named after it. It runs before the target check, so a
+      // typo is reported as the typo even when the repo is also wrong.
+      if (!hasRulesOption && !all && ruleId && !knownRules.includes(ruleId)) {
+        refuse(`Unknown parity rule: ${ruleId}`, { validRuleIds: knownRules }, validIdsHint());
       }
 
-      // With --rules or --all the one positional is the repo; otherwise the first positional is always a
-      // rule id (an unknown one is rejected below, PJAN-114) and the second is the repo.
+      // With --rules or --all the one positional is the repo; otherwise the first positional is the rule
+      // id and the second is the repo (default cwd). The repo must already exist: migrate never creates one.
       const target = selectedRules.length || all ? ruleId : repo;
       const targetPath = resolve(target ?? process.cwd());
       if (!existsSync(targetPath) || !statSync(targetPath).isDirectory()) {
-        console.error(`${xmark} Target repo must be an existing directory: ${targetPath}`);
-        process.exit(1);
+        const suggest = all && target && knownRules.includes(target) ? `; did you mean --rules ${target}?` : "";
+        refuse(`Target repo must be an existing directory: ${targetPath}${suggest}`);
       }
 
       if (selectedRules.length) {
@@ -1600,20 +1617,6 @@ program
         const report = await runMigration(undefined, actualRepo, dryRun, true, acceptRegistryMatches, registryOverride);
         printMigrationReport(report, options.json);
         process.exit(report.ok ? 0 : 1);
-      }
-
-      // Any positional read as a rule-id must be a KNOWN rule id, before any
-      // picker or audit runs (PJAN-114). `pj migrate <typo>` with no repo used
-      // to fall through to the picker branch with the typo as targetRepo and
-      // audit a directory named after it.
-      if (ruleId && !getParityRuleIds().includes(ruleId)) {
-        if (options.json) {
-          console.log(JSON.stringify({ ok: false, error: `Unknown parity rule: ${ruleId}`, validRuleIds: getParityRuleIds() }, null, 2));
-        } else {
-          console.error(`${xmark} Unknown parity rule: ${bold(ruleId)}`);
-          console.error(`  ${dim("Valid rule ids:")} ${getParityRuleIds().map((id) => cyan(id)).join(dim(", "))}`);
-        }
-        process.exit(1);
       }
 
       // Explicit rule-id + repo.
