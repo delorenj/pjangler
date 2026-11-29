@@ -9,9 +9,9 @@ import type { AuditFinding, Context, MigrationRuleResult, RecipeOwnedCheck } fro
 import { stripModuleItems } from "./reserved-modules";
 
 /**
- * g33 is retired. Nothing in a project should reference it any more, and nothing here depends on the
- * g33 companion code (src/bmad/companion.ts): this module is self-contained so that code can be
- * deleted without touching it.
+ * g33 is retired, and the companion layer that installed and preserved it (enrollment, the owner
+ * adapter, the BMAD update boundary and its pre-update capture/restore) is deleted. This module is the
+ * one place pjangler still names g33: it knows the footprint so it can remove it.
  *
  * `bmad.g33-retire` finds every footprint the g33 installer ever wrote into a project and removes it:
  * the five team override files, the `[modules.g33]` table, the `g33:` config.yaml section, `_bmad/g33`,
@@ -251,6 +251,12 @@ function planYamlSection(repoRoot: string, edits: Edit[], conflicts: string[]): 
 
 // ---------------------------------------------------------------------------------------------
 // _bmad/_config/manifest.yaml module entry
+
+/**
+ * BMAD module ids that are retired: never passed to the bmad-method installer (it cannot fetch them),
+ * and their manifest entries are removed by bmad.g33-retire.
+ */
+export const RETIRED_BMAD_MODULES: readonly string[] = Object.freeze(["g33"]);
 
 const isG33ModuleEntry = (entry: unknown): string | undefined => {
   if (entry === "g33") return "g33";
@@ -508,7 +514,10 @@ async function migrate(ctx: Context, finding: AuditFinding): Promise<MigrationRu
   };
 }
 
-/** `bmad.g33-retire`: ordered ahead of bmad.scaffold/bmad.version, whose installer path the g33 footprint withholds. */
+/**
+ * `bmad.g33-retire`: ordered ahead of bmad.scaffold/bmad.version so one `pj migrate --all` removes the
+ * footprint before the installer runs. Nothing waits on it: a BMAD update proceeds with or without it.
+ */
 export function createG33RetireCheck(): RecipeOwnedCheck {
   return { id: G33_RETIRE_ID, title: TITLE, audit, migrate };
 }

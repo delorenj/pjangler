@@ -1,8 +1,7 @@
 import { createHash } from "node:crypto";
 import { closeSync, fchmodSync, fstatSync, linkSync, lstatSync, mkdirSync, mkdtempSync, openSync, readFileSync, readdirSync, rmdirSync, unlinkSync, writeFileSync, constants } from "node:fs";
 import { basename, join } from "node:path";
-import { installerFingerprint, VERIFIED_BMAD_INSTALLERS } from "./verified-installers";
-import type { BmadInstallerPackage } from "./update-scope";
+import { installerFingerprint, VERIFIED_BMAD_INSTALLERS, type BmadInstallerPackage } from "./verified-installers";
 
 function entryStat(path: string): import("node:fs").Stats | undefined {
   try { return lstatSync(path); }

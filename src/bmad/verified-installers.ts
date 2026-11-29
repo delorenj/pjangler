@@ -3,22 +3,37 @@ import { lstatSync, readFileSync, readdirSync, readlinkSync } from "node:fs";
 import { join, relative } from "node:path";
 
 /**
- * PJAN-180: bmad-method installers whose write surface has been VERIFIED by the
- * real-installer oracle (tests/pjan-180-surface-oracle.mjs, `mise run
- * bmad:verify-surface <version>`). Keyed by installerFingerprint, valued by the
- * package version it was taken from.
+ * bmad-method installers this pjangler has verified against the published
+ * package (tests/pjan-180-surface-oracle.mjs, `mise run bmad:verify-surface
+ * <version>`). Keyed by installerFingerprint, valued by the package version it
+ * was taken from.
  *
- * Only a listed fingerprint lets a failed BMAD update roll back just the
- * declared installer surface. Anything else (a new release, a patched cache, a
- * fake test installer) keeps the whole-tree rollback. A fingerprint is added
- * here only after the oracle passes for that version.
+ * Only a listed fingerprint is trusted as the source of a targeted
+ * `_bmad/scripts` restore (bmad.setup-scripts, bmad.scaffold). Anything else (a
+ * new release, a patched cache, a fake test installer) is declined. A
+ * fingerprint is added here only after the oracle passes for that version.
  */
 export const VERIFIED_BMAD_INSTALLERS: Readonly<Record<string, string>> = Object.freeze({
-  // Each line was printed by `mise run bmad:verify-surface <version>` after the oracle passed (PJAN-180).
+  // Each line was printed by `mise run bmad:verify-surface <version>` after the oracle passed.
   "12039093806c59bec1f3302f455ed057f3d814116ae2bd0d6e2e8342b2ae3e3d": "6.12.1",
   "a382073a6b1b6d66b07c38c72e17b9683f59cdcc7a07153a1bc8402c4ec25f0e": "6.12.2",
   "35adaf7db9740c3af5590ebe4a4ebee0cd32dfdbbf5e23082071716e8c609ef1": "6.12.4",
 });
+
+/** What rules.ts resolved for the installer that will run. */
+export interface BmadInstallerPackage {
+  root?: string;
+  entry?: string;
+  version?: string;
+  reason?: string;
+  /**
+   * With `reason` (no `root`): why the package is unavailable. `unresolved` is a
+   * resolver failure (npx failed or timed out), the only one that waiting for the
+   * network can cure; `unverified` is a package that is not the expected one;
+   * `layout` is a copy whose files cannot be read (a corrupted npx cache).
+   */
+  failure?: "unresolved" | "unverified" | "layout";
+}
 
 /**
  * sha256 over the sorted lines `relpath\0sha256(bytes)\n` for every regular

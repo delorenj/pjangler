@@ -10,7 +10,6 @@ import { test } from "node:test";
 import { hermeticEnv, hermeticScratch } from "./helpers/hermetic-env.mjs";
 import { createBmadInstallerFixture } from "./helpers/pack-fixture.mjs";
 import { applyBmbSetupModel } from "./helpers/bmb-setup-model.mjs";
-import { COMPANION_FIXTURE_FILES, writeCompanionAdapter } from "./helpers/g33-companion-fixture.mjs";
 
 // PJAN-166 / Contract A: what bmad.scaffold requires of `_bmad/`, judged by what the
 // 6.12.1 runtime and BMB's setup actually read and delete. Spec and acceptance oracle:
@@ -54,11 +53,11 @@ const envFor = (overrides = {}) => hermeticEnv({
 });
 
 let seq = 0;
-/** An empty project that opted out of the g33 companion (the plain scaffold path). */
+/** An empty project (the plain scaffold path). */
 function emptyProject(label) {
   const target = join(scratch, `${label}-${seq++}`);
   mkdirSync(target);
-  put(join(target, ".project.json"), JSON.stringify({ project_id: label, project_name: label, bmad: { companion: { enabled: false } } }));
+  put(join(target, ".project.json"), JSON.stringify({ project_id: label, project_name: label }));
   put(join(target, ".agents", "skills.json"), '{"inherit_global":false,"skills":[]}\n');
   put(join(target, ".agents", "skills", "bmad-fixture", "SKILL.md"), "Native BMAD CLI fixture\n");
   return target;
@@ -168,45 +167,6 @@ test("AC3 flow: install -> BMB setup -> audit -> repeat setup -> audit -> repair
     assert.match(broken.details[0], /pj migrate bmad\.scaffold/);
     const { report } = scaffoldMigrate(target);
     assert.equal(report.ok, true, `round ${round}`);
-    assert.equal(scaffoldAudit(target).status, "pass", `round ${round}: repair must reach parity`);
-  }
-});
-
-// The configured-adapter path of the same flow: a linked or opted-in g33 project takes the
-// update through runBmadUpdateWithCompanionPreservation, which captures the companion's entries
-// (including the consolidated `_bmad/config.yaml` BMB writes) around the installer. The repair
-// must still restore the install record, leave BMB's three files exactly as BMB wrote them, keep
-// the companion's own entries, and say it ran under that preservation (its rollback-scope line):
-// the plain installer path would also restore the record and the adapter would rewrite its files,
-// so only that line tells the two paths apart.
-test("AC3 flow with a configured g33 companion adapter: the repair restores the manifest and leaves BMB's files byte-identical", () => {
-  const adapter = join(scratch, "companion-adapter.mjs");
-  writeCompanionAdapter(adapter);
-  const target = freshInstall("companion-flow", (project) => {
-    put(join(project, ".project.json"), JSON.stringify({
-      project_id: "companion-flow", project_name: "companion-flow",
-      bmad: { companion: { enabled: true, adapter: { module: adapter, exportName: "companion", options: {} } } },
-    }));
-  });
-  const bmbOwned = ["config.yaml", "config.user.yaml", "module-help.csv"];
-  for (const round of [1, 2]) {
-    applyBmbSetupModel(target);
-    // The companion's entries as its adapter writes them; BMB's cleanup took the mapping with `_config/`.
-    for (const [path, text] of Object.entries(COMPANION_FIXTURE_FILES)) put(join(target, path), text);
-    const written = Object.fromEntries(bmbOwned.map((name) => [name, sha(bmad(target, name))]));
-    const broken = scaffoldAudit(target);
-    assert.equal(broken.status, "fail", `round ${round}: ${JSON.stringify(broken)}`);
-    assert.equal(broken.details.length, 1, `round ${round}: ${JSON.stringify(broken.details)}`);
-    assert.ok(broken.details[0].startsWith(MANIFEST), `round ${round}: ${JSON.stringify(broken.details)}`);
-    const { report, result } = scaffoldMigrate(target);
-    assert.equal(report.ok, true, `round ${round}: ${JSON.stringify(result)}`);
-    assert.equal(result.status, "applied", `round ${round}: ${JSON.stringify(result)}`);
-    assert.ok(result.details.some((line) => /^rollback scope: /.test(line)), `round ${round}: the update must run under the companion preservation: ${JSON.stringify(result.details)}`);
-    assert.ok(["changed", "unchanged"].includes(result.bmadCompanion?.status), `round ${round}: ${JSON.stringify(result.bmadCompanion)}`);
-    assert.ok(result.changedFiles.includes(bmad(target, "_config", "manifest.yaml")), `round ${round}: ${JSON.stringify(result.changedFiles)}`);
-    assert.ok(existsSync(bmad(target, "_config", "manifest.yaml")));
-    for (const name of bmbOwned) assert.equal(sha(bmad(target, name)), written[name], `round ${round}: the repair must leave BMB's ${name} byte-identical`);
-    for (const [path, text] of Object.entries(COMPANION_FIXTURE_FILES)) assert.equal(readFileSync(join(target, path), "utf8"), text, `round ${round}: the repair must keep the companion's ${path}`);
     assert.equal(scaffoldAudit(target).status, "pass", `round ${round}: repair must reach parity`);
   }
 });
@@ -449,8 +409,7 @@ test("runtime TOML: malformed native config and foreign project_name cannot fool
 // `_bmad/scripts/` is git-ignored machine-wide, so a clone or worktree of a repo that does not track it
 // lacks the scripts. Where the install's files-manifest.csv attests the pinned package's bytes for every
 // missing sentinel, bmad.scaffold restores them as bmad.setup-scripts does, with no tracked change, and the
-// installer path (or the g33 boundary that withholds it) takes whatever else is missing. These tests run the
-// real package's restore end to end.
+// installer path takes whatever else is missing. These tests run the real package's restore end to end.
 
 let pinned;
 /**
@@ -531,35 +490,6 @@ test("scripts are the only gap: migrate restores them from the verified pinned p
   // suite's PJ_BMAD_INSTALLER is the REAL package (the restore needs its fingerprint), which would reach GitHub.
 });
 
-test("scripts are the only gap on a linked g33 project with no companion adapter: restored, not blocked", async () => {
-  const real = await pinnedPackage();
-  const env = envFor({ PJ_BMAD_INSTALLER: real.pkg.entry });
-  const target = freshInstall("restore-no-adapter");
-  attestScripts(target, real);
-  put(join(target, ".project.json"), JSON.stringify({ project_id: "restore-no-adapter", project_name: "restore-no-adapter", bmad: { companion: { enabled: true } } }));
-  const cisConfig = readFileSync(bmad(target, "cis", "config.yaml"));
-  rmSync(bmad(target, "scripts"), { recursive: true });
-  rmSync(bmad(target, "cis", "config.yaml"));
-
-  // Control: with another gap the rest of the repair is a reinstall, which the g33 boundary withholds. The
-  // scripts still come back (that much needs no installer); the result is partial and names the boundary.
-  const withheld = scaffoldMigrate(target, [], env);
-  assert.equal(withheld.report.ok, false);
-  assert.equal(withheld.result.status, "partial", JSON.stringify(withheld.result));
-  assert.match(withheld.result.summary, /^Restored the missing _bmad\/scripts from the verified pinned bmad-method package; the rest is not repaired: BMAD update withheld: optional g33 companion adapter is not configured$/);
-  assert.equal(existsSync(bmad(target, "scripts", "resolve_config.py")), true);
-  assert.equal(existsSync(bmad(target, "cis", "config.yaml")), false, "the boundary withheld the installer");
-
-  writeFileSync(bmad(target, "cis", "config.yaml"), cisConfig);
-  rmSync(bmad(target, "scripts"), { recursive: true });
-  const { report, result } = scaffoldMigrate(target, [], env);
-  assert.equal(report.ok, true, JSON.stringify(result));
-  assert.equal(result.status, "applied", JSON.stringify(result));
-  assert.match(result.summary, /\(no reinstall\)/);
-  assert.equal(result.changedFiles.length, real.scripts.length);
-  assert.equal(scaffoldAudit(target, env).status, "pass");
-});
-
 test("scripts plus another issue: the scripts restore, and the installer path takes only the rest (a wrong project_name)", async () => {
   const real = await pinnedPackage();
   const env = envFor({ PJ_BMAD_INSTALLER: real.pkg.entry });
@@ -579,14 +509,14 @@ test("scripts plus another issue: the scripts restore, and the installer path ta
 
 // The restore never claims a repair it cannot finish: an install whose files-manifest.csv attests one sentinel as
 // other bytes (a clone of an install made at another version, as codegraph-voyage's 6.11.1-next.1 install is) gets
-// no restore at all, in the dry run and the real run alike, and the installer path (or the boundary) decides.
+// no restore at all, in the dry run and the real run alike, and the installer path decides.
 test("a sentinel the install cannot attest: no partial restore; the dry run and the real run both take the installer path", async () => {
   const real = await pinnedPackage();
   const env = envFor({ PJ_BMAD_INSTALLER: real.pkg.entry });
   const declined = { otherBytes: ["resolve_config.py", "resolve_customization.py"] };
   const sentinels = ["resolve_config.py", "config_utils.py"];
 
-  // Not g33-linked: the preview is the installer's, led by one line that is only a reason.
+  // The preview is the installer's, led by one line that is only a reason.
   const plain = freshInstall("restore-sentinel-declined");
   attestScripts(plain, real, declined);
   rmSync(bmad(plain, "scripts"), { recursive: true });
@@ -597,26 +527,6 @@ test("a sentinel the install cannot attest: no partial restore; the dry run and 
   assert.doesNotMatch(preview.details[0], /quick-update|pj migrate/);
   for (const name of sentinels) assert.ok(preview.changedFiles.includes(bmad(plain, "scripts", name)), JSON.stringify(preview.changedFiles));
   assert.equal(existsSync(bmad(plain, "scripts")), false, "a dry run writes nothing");
-
-  // g33-linked with no adapter: the installer is withheld, so both runs are blocked and write nothing (never partial).
-  const linked = freshInstall("restore-sentinel-declined-g33");
-  attestScripts(linked, real, declined);
-  put(join(linked, ".project.json"), JSON.stringify({ project_id: "restore-sentinel-declined-g33", project_name: "restore-sentinel-declined-g33", bmad: { companion: { enabled: true } } }));
-  rmSync(bmad(linked, "scripts"), { recursive: true });
-  // The audit does not name a repair it knows is withheld: these scripts need the installer here.
-  for (const line of scaffoldAudit(linked, env).details) {
-    assert.match(line, /^_bmad\/scripts\/(resolve_config|config_utils)\.py \(restore it with: pj migrate bmad\.scaffold, which re-runs the BMAD installer here, withheld until the g33 companion adapter is available: no bmad\.companion\.adapter is configured; run `pj skills enable skill g33-33god-integration` first\)$/);
-  }
-  const before = snapshot(bmad(linked));
-  for (const flags of [["--dry-run"], []]) {
-    const { report, result } = scaffoldMigrate(linked, flags, env);
-    assert.equal(report.ok, false);
-    assert.equal(result.status, "blocked", `${flags}: ${JSON.stringify(result)}`);
-    assert.match(result.summary, /BMAD update withheld: optional g33 companion adapter is not configured/);
-    assert.match(result.details[0], /^no targeted _bmad\/scripts restore: scripts\/resolve_config\.py is attested by the manifest as other bytes [^;]*$/, `${flags}: a blocked result never ran the installer, so it does not say it takes that path`);
-    assert.deepEqual(result.changedFiles, []);
-    assert.deepEqual(snapshot(bmad(linked)), before, `${flags}: nothing written`);
-  }
 });
 
 // A missing script the sentinels do not cover is bmad.setup-scripts' to report; it does not hold back the sentinels.
@@ -642,47 +552,33 @@ test("a non-sentinel script the install cannot attest: the sentinels restore, an
 });
 
 // The clone of a repo that tracks neither `_bmad/scripts/` nor the install record (about 20 on this fleet):
-// both are git-ignored, so both are missing. Only the installer writes the install record, and on a g33-linked
-// project with no adapter it is withheld. The scripts still come back from the pinned package; the result is
-// partial and names the boundary, and the audit says which repair is withheld instead of naming it bare.
-test("a clone missing the scripts AND the install record, g33-linked with no adapter: scripts restored, the rest withheld and said so", async () => {
+// both are git-ignored, so both are missing. Only the installer writes the install record. The scripts come back
+// from the pinned package and the installer path takes the rest; the audit names the plain repair. Only the
+// preview runs here: the real installer path would reach GitHub with this suite's real package.
+test("a clone missing the scripts AND the install record: scripts restored, the installer path takes the rest", async () => {
   const real = await pinnedPackage();
   const env = envFor({ PJ_BMAD_INSTALLER: real.pkg.entry });
   const target = freshInstall("clone-scripts-and-record");
   attestScripts(target, real);
   gitWorkTree(target, MACHINE_IGNORES);
-  put(join(target, ".project.json"), JSON.stringify({ project_id: "clone-scripts-and-record", project_name: "clone-scripts-and-record", bmad: { companion: { enabled: true } } }));
   rmSync(bmad(target, "scripts"), { recursive: true });
   rmSync(bmad(target, "_config", "manifest.yaml"));
-  const withheld = "which re-runs the BMAD installer here, withheld until the g33 companion adapter is available: no bmad.companion.adapter is configured; run `pj skills enable skill g33-33god-integration` first";
-  const recordLine = `${INSTALL_RECORD} is git-ignored in this checkout, so a fresh clone or worktree lacks it. Restore it with: ${REMEDY}, ${withheld}`;
 
   const audit = scaffoldAudit(target, env);
   assert.deepEqual(audit.details, [
     `_bmad/scripts/resolve_config.py (git-ignored in this checkout, so a fresh clone or worktree lacks it; restore it with: ${REMEDY})`,
     `_bmad/scripts/config_utils.py (git-ignored in this checkout, so a fresh clone or worktree lacks it; restore it with: ${REMEDY})`,
-    recordLine,
+    `${INSTALL_RECORD} is git-ignored in this checkout, so a fresh clone or worktree lacks it. Restore it with: ${REMEDY}`,
   ]);
 
-  const wanted = real.scripts.map((name) => bmad(target, "scripts", name)).sort();
-  const summary = /^(Would restore|Restored) the missing _bmad\/scripts from the verified pinned bmad-method package; the rest is not repaired: BMAD update withheld: optional g33 companion adapter is not configured$/;
   const preview = scaffoldMigrate(target, ["--dry-run"], env);
-  assert.equal(preview.report.ok, false);
-  assert.equal(preview.result.status, "partial", JSON.stringify(preview.result));
-  assert.match(preview.result.summary, summary);
-  assert.deepEqual([...preview.result.changedFiles].sort(), wanted);
+  assert.equal(preview.report.ok, true, JSON.stringify(preview.result));
+  assert.equal(preview.result.status, "applied", JSON.stringify(preview.result));
+  assert.match(preview.result.summary, /^Would restore the missing _bmad\/scripts from the verified pinned bmad-method package; the rest: Would run non-interactive bmad-method install$/);
+  for (const name of real.scripts) assert.ok(preview.result.changedFiles.includes(bmad(target, "scripts", name)), JSON.stringify(preview.result.changedFiles));
+  assert.ok(preview.result.changedFiles.includes(bmad(target, "_config", "manifest.yaml")), JSON.stringify(preview.result.changedFiles));
   assert.equal(existsSync(bmad(target, "scripts")), false, "a dry run writes nothing");
-
-  const { report, result } = scaffoldMigrate(target, [], env);
-  assert.equal(report.ok, false);
-  assert.equal(result.status, "partial", JSON.stringify(result));
-  assert.match(result.summary, summary);
-  assert.deepEqual([...result.changedFiles].sort(), wanted, "the dry run previewed exactly what the real run wrote");
-  for (const name of real.scripts) assert.equal(sha(bmad(target, "scripts", name)), sha(join(real.pkg.root, "src", "scripts", name)), name);
-  assert.equal(existsSync(bmad(target, "_config", "manifest.yaml")), false, "the install record needs the installer, which is withheld");
-  assert.deepEqual(scaffoldAudit(target, env).details, [recordLine], "only the withheld repair is left");
-  const setupScripts = pj(target, ["audit", "--rules", "bmad.setup-scripts"], { env }).rules.find((rule) => rule.id === "bmad.setup-scripts");
-  assert.equal(setupScripts?.status, "pass", JSON.stringify(setupScripts));
+  assert.equal(existsSync(bmad(target, "_config", "manifest.yaml")), false, "a dry run writes nothing");
 });
 
 // An invalid install record blocks before any write: the restore must not use a fallback module selection to

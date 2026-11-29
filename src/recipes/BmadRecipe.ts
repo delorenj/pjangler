@@ -1,30 +1,23 @@
 import type { CommandContext } from "../commands/Command";
 import { createBmadChecks } from "../parity/rules";
-import { companionDetails, createG33CompanionCheck, runG33Companion, type CompanionResult } from "../bmad/companion";
+import { G33_RETIRE_ID } from "../bmad/g33-retire";
+import { BMAD_INTEGRITY_ID } from "../bmad/bmad-integrity";
 import { Recipe } from "./Recipe";
 import { SUPPORTED_CLIS } from "./supported-clis";
-import type { LifecycleContext, RecipeInitResult, RecipeMetadata } from "./types";
+import type { LifecycleContext, RecipeInitResult, RecipeMetadata, RecipePhaseOutcome } from "./types";
 
 /** Owns BMAD installation, version currency, and supported CLI projections. */
 export class BmadRecipe extends Recipe {
-  // Every BMAD rule, for audit and migrate. init installs through requiredChecks, which leaves out the two
-  // retirement-era rules: bmad.g33-retire would delete the opt-in the companion phase below still honours
-  // (it goes with the companion code), and bmad.integrity repairs a drifted install, which init never
-  // does. Both are `pj migrate` rules.
-  private readonly allChecks = createBmadChecks();
-  private readonly requiredChecks = this.allChecks.filter((check) => check.id !== "bmad.g33-retire" && check.id !== "bmad.integrity");
-  // g33 enrollment runs BEFORE bmad.version: the version rule's update is withheld
-  // while a linked project has no companion adapter, and enrolling is what lifts
-  // that, so one `migrate --all` converges instead of needing a second pass.
-  readonly checks = (() => {
-    const g33 = createG33CompanionCheck();
-    const at = this.allChecks.findIndex((check) => check.id === "bmad.version");
-    return at < 0 ? [...this.allChecks, g33] : [...this.allChecks.slice(0, at), g33, ...this.allChecks.slice(at)];
-  })();
+  // Every BMAD rule, for audit and migrate.
+  readonly checks = createBmadChecks();
+  // init installs through these. bmad.integrity is left out: it repairs a drifted install, which init
+  // never does. bmad.g33-retire runs first, but as an optional phase (see init).
+  private readonly requiredChecks = this.checks.filter((check) => check.id !== G33_RETIRE_ID && check.id !== BMAD_INTEGRITY_ID);
+  private readonly retireCheck = this.checks.find((check) => check.id === G33_RETIRE_ID);
   readonly metadata: RecipeMetadata = {
     id: "bmad",
     name: "bmad",
-    description: "BMAD methodology, supported CLI projections, and the optional owner-provided g33 companion",
+    description: "BMAD methodology and supported CLI projections",
     dependencies: ["agent-hooks"],
     commands: [],
     publicRuleIds: this.checks.map((check) => check.id),
@@ -35,36 +28,42 @@ export class BmadRecipe extends Recipe {
   }
 
   override async init(ctx: LifecycleContext, _input: unknown): Promise<RecipeInitResult> {
-    // Retain the install hook's outcome (including partial writes) without
-    // retrying a failed optional installer within the same recipe invocation.
-    const companions: CompanionResult[] = [];
-    const checks = this.requiredChecks.map((check) => ({
-      ...check,
-      migrate: async (...args: Parameters<typeof check.migrate>) => {
-        const result = await check.migrate(...args);
-        if (result.bmadCompanion) companions.push(result.bmadCompanion);
-        return result;
-      },
-    }));
-    const required = await this.initializeOwnedChecks(ctx, checks);
-    if (!required.ok) return { ...required, ...(companions.length ? { bmadCompanion: companions.at(-1) } : {}) };
-    const companion = companions.at(-1) ?? await runG33Companion(ctx.repoRoot, ctx.dryRun);
-    const companionLogs = companionDetails(companion);
-    if (ctx.mcpCapture) for (const message of companionLogs) ctx.mcpCapture.logs.append(message);
-    const phaseMessage = `Optional g33 (${companion.status}): ${companion.summary}`;
+    const retired = await this.retireG33(ctx);
+    const required = await this.initializeOwnedChecks(ctx, this.requiredChecks);
+    if (!retired) return required;
     return {
       ...required,
-      bmadCompanion: companion,
-      changedFiles: [...new Set([...required.changedFiles, ...companion.changedFiles])].sort(),
-      logs: ctx.mcpCapture ? [] : [...required.logs, ...companionLogs],
-      phases: [...required.phases, {
-        id: "bmad.g33-companion",
-        status: companion.status === "planned" ? "planned" : companion.status === "changed" ? "changed"
-          : companion.status === "unchanged" ? "unchanged" : "skipped",
-        message: ctx.mcpCapture ? ctx.mcpCapture.logs.append(phaseMessage) : phaseMessage,
-        changedFiles: companion.changedFiles,
-      }],
+      changedFiles: [...new Set([...retired.changedFiles, ...required.changedFiles])].sort(),
+      logs: [...retired.logs, ...required.logs],
+      phases: [retired.phase, ...required.phases],
     };
+  }
+
+  /**
+   * Remove a g33 footprint before the installer runs, the way initializeOwnedChecks runs a rule, except
+   * that it is optional: what it cannot remove (a hand-edited override) is an advisory and never fails
+   * init, since nothing waits on the retirement.
+   */
+  private async retireG33(ctx: LifecycleContext): Promise<{ phase: RecipePhaseOutcome; changedFiles: string[]; logs: string[] } | undefined> {
+    if (!this.retireCheck) return undefined;
+    const logs: string[] = [];
+    const text = (message: string): string | undefined => ctx.mcpCapture ? ctx.mcpCapture.logs.append(message) : message;
+    const finding = await this.retireCheck.audit(ctx);
+    if (finding.status === "pass" || finding.status === "skip" || !finding.fixable) {
+      const settled = finding.status === "pass" || finding.status === "skip";
+      const message = settled ? finding.summary : `advisory (does not block init): ${finding.summary}`;
+      return { phase: { id: G33_RETIRE_ID, status: finding.status === "pass" ? "unchanged" : "skipped", changedFiles: [], message: text(message) }, changedFiles: [], logs };
+    }
+    const migrated = await this.retireCheck.migrate(ctx, finding);
+    const status: RecipePhaseOutcome["status"] = migrated.status === "applied" ? (ctx.dryRun ? "planned" : "changed")
+      : migrated.status === "noop" ? "unchanged" : "skipped";
+    // A partial retirement really wrote its removals: they stay accounted for.
+    const changedFiles = !ctx.dryRun && (migrated.status === "applied" || migrated.status === "partial") ? migrated.changedFiles : [];
+    const message = status === "skipped" ? `advisory (does not block init): ${migrated.summary}` : migrated.summary;
+    const line = `${G33_RETIRE_ID}: ${message}`;
+    if (ctx.mcpCapture) ctx.mcpCapture.logs.append(line);
+    else logs.push(line);
+    return { phase: { id: G33_RETIRE_ID, status, changedFiles, message: text(message) }, changedFiles, logs };
   }
 
   protected printNextSteps(): void {

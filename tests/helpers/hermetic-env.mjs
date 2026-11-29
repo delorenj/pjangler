@@ -10,8 +10,8 @@ import { tmpdir } from "node:os";
  * and with it XDG_STATE_HOME, the Skillex activation-receipt directory) under
  * `os.tmpdir()`. On this machine TMPDIR points inside the ~/.claude git work
  * tree, and the Skillex core refuses to touch a receipt whose path has a `.git`
- * ancestor (`E_RECEIPT_UNSAFE_PATH`), so `tests/pjan-167-g33-companion.mjs`
- * failed standalone while passing under scripts/run-tests.mjs. `hermeticScratch`
+ * ancestor (`E_RECEIPT_UNSAFE_PATH`), so a suite (the g33 companion's, since
+ * deleted) failed standalone while passing under scripts/run-tests.mjs. `hermeticScratch`
  * is the fix: a scratch base with no `.git` anywhere above it.
  *
  * PJAN-193 (child env): PJAN-188 isolated children with an OVERLAY,

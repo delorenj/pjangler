@@ -6,20 +6,15 @@ import {
 } from "node:fs";
 import { dirname, join } from "node:path";
 import { changedTreePaths, excludedFromTreeSnapshot, snapshotTree } from "../src/utils/tree-diff";
-import {
-  backupToSnapshot, captureScopedRoots, captureTreeBackup, restoreSingleEntry, restoreTreeBackup,
-} from "../src/utils/tree-restore";
-import { runG33Companion } from "../src/bmad/companion";
 import { evictReservedModuleEntries, isLegacyReservedModuleEntry, stripReservedModuleEntries } from "../src/bmad/reserved-modules";
 import YAML from "yaml";
 
-// PJAN-184: direct regressions for the byte-exact tree primitives (tree-diff,
-// tree-restore), the g33 adapter resolver in companion.ts and the manifest
-// line editor in reserved-modules.ts. The big BMAD
-// suites reach them only through whole updates; the error, ancestor and
-// replace-in-place branches below are the ones a rollback depends on and no
+// PJAN-184: direct regressions for the byte-exact tree primitive (tree-diff)
+// and the manifest line editor in reserved-modules.ts. The big BMAD
+// suites reach them only through whole updates; the error and ancestor
+// branches below are the ones damage detection depends on and no
 // update scenario provokes. Everything is real: real files, real modes, real
-// symlinks, a real fifo, a real resolver subprocess. Scratch lives in /tmp with
+// symlinks, a real fifo. Scratch lives in /tmp with
 // GIT_CEILING_DIRECTORIES pinned.
 const scratch = realpathSync(mkdtempSync("/tmp/pjan-184-tree-primitives-"));
 process.env.GIT_CEILING_DIRECTORIES = "/tmp";
@@ -100,203 +95,7 @@ try {
     console.log("PASS tree-diff: exclusions, fifo, and scoped roots behind file/symlink/absent ancestors");
   }
 
-  // 3. captureTreeBackup: strict capture fails loudly, a live capture tolerates a vanished entry.
-  {
-    const dir = fresh("capture");
-    put(join(dir, "gone.txt"), "soon gone"); put(join(dir, "stays.txt"), "stays");
-    assert.equal(captureTreeBackup(join(dir, "never-existed")).size, 0, "an absent root captures nothing");
-    const vanish = (full: string) => { if (full.endsWith("gone.txt")) rmSync(full); };
-    assert.equal(codeOf(() => captureTreeBackup(dir, dir, new Map(), { beforeRead: vanish })), "ENOENT", "strict capture: a racing delete blocks");
-    put(join(dir, "gone.txt"), "soon gone");
-    const live = captureTreeBackup(dir, dir, new Map(), { tolerateVanished: true, beforeRead: vanish });
-    assert.ok(!live.has("gone.txt"), "tolerateVanished: the vanished entry is absent, not stale");
-    assert.ok(live.has("stays.txt") && live.has("."));
-    const excluded = captureTreeBackup(dir, dir, new Map(), { exclude: (rel) => rel === "stays.txt" });
-    assert.ok(!excluded.has("stays.txt"), "exclude keeps a path out of the capture");
-    if (!isRoot) {
-      put(join(dir, "sealed", "x.txt"), "x"); chmodSync(join(dir, "sealed"), 0o000);
-      try { assert.equal(codeOf(() => captureTreeBackup(dir, join(dir, "sealed", "x.txt"))), "EACCES", "a non-ENOENT lstat failure is rethrown"); }
-      finally { chmodSync(join(dir, "sealed"), 0o700); }
-    }
-    console.log("PASS tree-restore: strict vs tolerateVanished capture, exclude, absent root, unreadable lstat");
-  }
-
-  // 4. captureScopedRoots describes the same paths as snapshotTree's scoped walk.
-  {
-    const dir = fresh("scoped");
-    put(join(dir, ".claude", "skills", "a", "SKILL.md"), "a");
-    put(join(dir, "file-ancestor"), "file");
-    symlinkSync("elsewhere", join(dir, "link-ancestor"));
-    put(join(dir, "outside.txt"), "not scoped");
-    const roots = [".claude/skills", "file-ancestor/deeper", "link-ancestor/deeper", "missing/deeper"];
-    const backup = captureScopedRoots(dir, roots);
-    assert.deepEqual([...backup.keys()].sort(), [".claude/skills", ".claude/skills/a", ".claude/skills/a/SKILL.md", "file-ancestor", "link-ancestor"]);
-    assert.equal(backup.get("link-ancestor")?.kind, "link");
-    assert.equal(backup.get("file-ancestor")?.kind, "file");
-    assert.deepEqual(sorted(backupToSnapshot(backup)), sorted(snapshotTree(dir, { roots })), "backupToSnapshot(capture) === snapshotTree for the same scope");
-    if (!isRoot) {
-      put(join(dir, "sealed", "x", "y.txt"), "y"); chmodSync(join(dir, "sealed"), 0o000);
-      try { assert.equal(codeOf(() => captureScopedRoots(dir, ["sealed/x/y.txt"])), "EACCES", "an ancestor that cannot be lstat'd is an error, not an absence"); }
-      finally { chmodSync(join(dir, "sealed"), 0o700); }
-    }
-    console.log("PASS tree-restore: scoped capture stops at file/symlink/absent ancestors and matches snapshotTree");
-  }
-
-  // 5. restoreSingleEntry replaces what is in the way and leaves what already matches untouched.
-  {
-    const dir = fresh("single");
-    // A rewrite stamps a fresh mtime and inodes are reused at once, so "left alone" is proven with an mtime parked in the past.
-    const past = new Date("2020-01-01T00:00:00Z");
-    const mtime = (rel: string) => lstatSync(join(dir, rel)).mtimeMs;
-    put(join(dir, "same.txt"), "same", 0o644);
-    const same = captureTreeBackup(dir, join(dir, "same.txt"), new Map()).get("same.txt")!;
-    utimesSync(join(dir, "same.txt"), past, past);
-    restoreSingleEntry(dir, "same.txt", same);
-    assert.equal(mtime("same.txt"), past.getTime(), "a byte- and mode-identical file is not rewritten");
-    writeFileSync(join(dir, "same.txt"), "drift");
-    restoreSingleEntry(dir, "same.txt", same);
-    assert.equal(readFileSync(join(dir, "same.txt"), "utf8"), "same", "drifted bytes are restored");
-    chmodSync(join(dir, "same.txt"), 0o600);
-    restoreSingleEntry(dir, "same.txt", same);
-    assert.equal(statSync(join(dir, "same.txt")).mode & 0o7777, 0o644, "a mode-only drift is restored");
-
-    // read-only file (a git pack object is 0444) replaced via unlink
-    put(join(dir, "pack.idx"), "original", 0o444);
-    const pack = captureTreeBackup(dir, join(dir, "pack.idx"), new Map()).get("pack.idx")!;
-    chmodSync(join(dir, "pack.idx"), 0o644); writeFileSync(join(dir, "pack.idx"), "mutated"); chmodSync(join(dir, "pack.idx"), 0o444);
-    restoreSingleEntry(dir, "pack.idx", pack);
-    assert.equal(readFileSync(join(dir, "pack.idx"), "utf8"), "original");
-    assert.equal(statSync(join(dir, "pack.idx")).mode & 0o7777, 0o444);
-
-    // file entry, but a directory / symlink now occupies the path
-    put(join(dir, "wasfile"), "was a file");
-    const wasFile = captureTreeBackup(dir, join(dir, "wasfile"), new Map()).get("wasfile")!;
-    drop(join(dir, "wasfile")); mkdirSync(join(dir, "wasfile")); put(join(dir, "wasfile", "child"), "c");
-    restoreSingleEntry(dir, "wasfile", wasFile);
-    assert.equal(readFileSync(join(dir, "wasfile"), "utf8"), "was a file", "a directory in the way of a file is removed");
-    drop(join(dir, "wasfile")); symlinkSync("same.txt", join(dir, "wasfile"));
-    restoreSingleEntry(dir, "wasfile", wasFile);
-    assert.ok(!lstatSync(join(dir, "wasfile")).isSymbolicLink() && readFileSync(join(dir, "wasfile"), "utf8") === "was a file", "a symlink in the way of a file is replaced, not written through");
-    assert.equal(readFileSync(join(dir, "same.txt"), "utf8"), "same", "the symlink target was not written through");
-
-    // link entry: same target untouched, different target / file / directory replaced
-    symlinkSync("target-a", join(dir, "lnk"));
-    const link = captureTreeBackup(dir, join(dir, "lnk"), new Map()).get("lnk")!;
-    lutimesSync(join(dir, "lnk"), past, past);
-    restoreSingleEntry(dir, "lnk", link);
-    assert.equal(mtime("lnk"), past.getTime(), "a matching symlink is left alone");
-    drop(join(dir, "lnk")); symlinkSync("target-b", join(dir, "lnk"));
-    restoreSingleEntry(dir, "lnk", link);
-    assert.equal(readlinkSync(join(dir, "lnk")), "target-a", "a retargeted symlink is repointed");
-    drop(join(dir, "lnk")); put(join(dir, "lnk"), "now a file");
-    restoreSingleEntry(dir, "lnk", link);
-    assert.equal(readlinkSync(join(dir, "lnk")), "target-a", "a file in the way of a symlink is replaced");
-    drop(join(dir, "lnk")); put(join(dir, "lnk", "child"), "now a dir");
-    restoreSingleEntry(dir, "lnk", link);
-    assert.equal(readlinkSync(join(dir, "lnk")), "target-a", "a directory in the way of a symlink is replaced");
-    drop(join(dir, "lnk")); restoreSingleEntry(dir, "deep/er/lnk", link);
-    assert.equal(readlinkSync(join(dir, "deep", "er", "lnk")), "target-a", "missing parents are created");
-
-    // dir entry: a file or a symlink in the way is replaced by a real dir with the recorded mode
-    mkdirSync(join(dir, "d")); chmodSync(join(dir, "d"), 0o750);
-    const dirEntry = captureTreeBackup(dir, join(dir, "d"), new Map()).get("d")!;
-    drop(join(dir, "d", "")); put(join(dir, "d"), "a file");
-    restoreSingleEntry(dir, "d", dirEntry);
-    assert.ok(lstatSync(join(dir, "d")).isDirectory(), "a file in the way of a directory is replaced");
-    drop(join(dir, "d")); mkdirSync(join(dir, "real")); symlinkSync("real", join(dir, "d"));
-    restoreSingleEntry(dir, "d", dirEntry);
-    assert.ok(lstatSync(join(dir, "d")).isDirectory() && !lstatSync(join(dir, "d")).isSymbolicLink(), "a symlink-to-dir is replaced by a real directory");
-    assert.equal(statSync(join(dir, "d")).mode & 0o7777, 0o750);
-    assert.ok(existsSync(join(dir, "real")), "the symlink's target is untouched");
-    chmodSync(join(dir, "d"), 0o700); drop(join(dir, "d")); restoreSingleEntry(dir, "d", dirEntry);
-    assert.equal(statSync(join(dir, "d")).mode & 0o7777, 0o750, "an absent directory is recreated with its mode");
-    console.log("PASS tree-restore: restoreSingleEntry replaces obstructions, leaves matching entries untouched, keeps modes");
-  }
-
-  // 6. restoreTreeBackup rewinds a whole tree to the byte: content, modes (incl. read-only dirs), links, deletions and additions.
-  {
-    const dir = fresh("whole");
-    put(join(dir, "a.txt"), "a", 0o644);
-    put(join(dir, "nested", "deep", "b.txt"), "b", 0o600);
-    put(join(dir, "ro", "c.txt"), "c", 0o444);
-    chmodSync(join(dir, "ro"), 0o500);
-    symlinkSync("a.txt", join(dir, "alias"));
-    put(join(dir, "node_modules", "kept", "x.js"), "runtime state is outside the backup");
-    const baseline = snapshotTree(dir);
-    const backup = captureTreeBackup(dir);
-    try {
-      // damage: edit, delete a read-only dir's file and the dir, add files/dirs/links, retarget a link
-      writeFileSync(join(dir, "a.txt"), "edited");
-      drop(join(dir, "nested"));
-      chmodSync(join(dir, "ro"), 0o700); drop(join(dir, "ro"));
-      drop(join(dir, "alias")); symlinkSync("elsewhere", join(dir, "alias"));
-      put(join(dir, "added", "deep", "new.txt"), "new"); symlinkSync("nope", join(dir, "added", "dangling"));
-      put(join(dir, "added-top.txt"), "new");
-      put(join(dir, "node_modules", "kept", "newer.js"), "a live daemon wrote this");
-      assert.notDeepEqual(sorted(snapshotTree(dir)), sorted(baseline), "the damage is real");
-      restoreTreeBackup(dir, backup);
-      assert.deepEqual(sorted(snapshotTree(dir)), sorted(baseline), "the tree is back to the byte, mode and link target");
-      assert.ok(existsSync(join(dir, "node_modules", "kept", "newer.js")), "excluded runtime state is neither captured nor rewound");
-      assert.equal(statSync(join(dir, "ro")).mode & 0o7777, 0o500, "a read-only dir is restored read-only");
-
-      // a read-only dir that gained a child after the backup: the child is removed anyway
-      chmodSync(join(dir, "ro"), 0o700); put(join(dir, "ro", "extra.txt"), "x"); chmodSync(join(dir, "ro"), 0o500);
-      restoreTreeBackup(dir, backup);
-      assert.deepEqual(sorted(snapshotTree(dir)), sorted(baseline), "removal inside a read-only dir works (owner-writable while restoring)");
-      assert.ok(!existsSync(join(dir, "ro", "extra.txt")));
-
-      // fifos are invisible: never captured, never deleted
-      assert.equal(spawnSync("mkfifo", [join(dir, "pipe")], { env: hermeticEnv() }).status, 0);
-      restoreTreeBackup(dir, backup);
-      assert.ok(existsSync(join(dir, "pipe")), "a fifo created after the backup survives the restore");
-      assert.ok(!backup.has("pipe"));
-    } finally { try { chmodSync(join(dir, "ro"), 0o700); } catch { /* removed */ } }
-    console.log("PASS tree-restore: whole-tree restore returns content, modes, links and deletions; runtime state and fifos are left alone");
-  }
-
-  // 7. The g33 adapter resolver: installed package specifiers resolve from the PROJECT, with a PJangler fallback and a clear failure.
-  {
-    const adapterSource = `const r=(status,summary,evidence=[])=>({schemaVersion:1,status,summary,details:[],evidence});
-export function companion(req){
-  if(req.operation==='observe')return r('installed','installed',['from the package']);
-  if(req.operation==='plan')return r('unchanged','converged');
-  return r('unchanged','nothing to do');
-}`;
-    const project = (name: string, adapter: { module: string; exportName: string }) => {
-      const dir = fresh(name);
-      put(join(dir, ".project.json"), `${JSON.stringify({ project_id: name, ticket_provider: { type: "plane", workspace: "33god", state: "linked", board_id: "b" }, bmad: { companion: { adapter } } })}\n`);
-      return dir;
-    };
-    // an installed package, found through its `exports` map, relative to the project
-    const installed = project("pkg-installed", { module: "fake-g33-owner", exportName: "companion" });
-    put(join(installed, "node_modules", "fake-g33-owner", "package.json"), JSON.stringify({ name: "fake-g33-owner", version: "1.0.0", type: "module", exports: { ".": "./lib/entry.mjs" } }));
-    put(join(installed, "node_modules", "fake-g33-owner", "lib", "entry.mjs"), adapterSource);
-    const ok = await runG33Companion(installed, false, "repair");
-    assert.equal(ok.status, "unchanged", JSON.stringify(ok));
-    assert.deepEqual(ok.adapter, { module: "fake-g33-owner", exportName: "companion" });
-    assert.deepEqual(ok.evidence, ["from the package"]);
-
-    // not installed anywhere: both resolution attempts are reported
-    const missing = project("pkg-missing", { module: "definitely-not-installed-g33-owner", exportName: "companion" });
-    const gone = await runG33Companion(missing, true, "audit");
-    assert.equal(gone.status, "unavailable", JSON.stringify(gone));
-    assert.match(gone.details.join("\n"), /Project ESM resolution failed: [\s\S]*PJangler ESM resolution failed: /, gone.details.join("\n"));
-
-    // not in the project but resolvable from PJangler's own tree: the fallback finds it, and the export check still applies
-    const fallback = project("pkg-fallback", { module: "esbuild", exportName: "definitelyNotAnExport" });
-    const viaPjangler = await runG33Companion(fallback, true, "audit");
-    assert.equal(viaPjangler.status, "error", JSON.stringify(viaPjangler));
-    assert.match(viaPjangler.details.join("\n"), /Configured g33 export definitelyNotAnExport is not callable/);
-
-    // a URL-ish or scheme-prefixed specifier is refused before any resolution
-    for (const module of ["https://example.invalid/owner.mjs", "node:fs", "data:text/javascript,export{}"]) {
-      const refused = await runG33Companion(project("pkg-scheme", { module, exportName: "companion" }), true, "audit");
-      assert.equal(refused.status, "unavailable", `${module}: ${JSON.stringify(refused)}`);
-      assert.match(refused.details.join("\n"), /Use a local source path or installed package specifier for g33/, module);
-    }
-    console.log("PASS companion: package specifiers resolve from the project, fall back to PJangler, and refuse schemes");
-  }
-  // 8. The manifest line editor drops only legacy reserved-name records and keeps every other byte.
+  // 3. The manifest line editor drops only legacy reserved-name records and keeps every other byte.
   {
     const legacy = "  - name: custom\n    version: null\n    source: unknown\n";
     const real = "  - name: bmm\n    version: 6.12.0\n    source: built-in\n";

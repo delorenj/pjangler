@@ -8,8 +8,8 @@ import "./helpers/hermetic-suite.mjs";
 //      the registry's refusal at the very END of the transaction, after the Plane
 //      board had been created and every parity rule had written to the repo.
 //   2. The second `pj init --apply` on that (now adopted) repo exited 1 and left
-//      the project unregistered: `bmad.version` ("update withheld", an audit
-//      WARN) came back blocked/partial from migrate, and a blocked/partial result
+//      the project unregistered: `bmad.version` (an audit WARN whose update could
+//      not finish) came back blocked/partial from migrate, and a blocked/partial result
 //      failed the whole transaction, so the registry finalizer never ran.
 //   3. `skills.project-manifest` summarised "14 Skillex finding(s)" for one
 //      drifted activation: thirteen of the lines were the plan that fixes it.
@@ -136,8 +136,8 @@ const adapterCalls = (m) => (existsSync(m.calls) ? readFileSync(m.calls, "utf8")
 /**
  * Leave one rule that can only warn: this repo's BMAD install falls behind the pin while upstream
  * has a newer stable, so bmad.version is a fixable WARN. The fixture installer cannot land the
- * stable it is asked for, so migrating it comes back unfinished (blocked or partial), exactly the
- * shape of "update withheld: g33 companion adapter not configured" on a 33god-linked project.
+ * stable it is asked for (see failingInstaller), so migrating it comes back blocked without having
+ * written anything: the shape of an upgrade that could not finish.
  */
 function fallBehind(target) {
   const manifest = join(target, "_bmad", "_config", "manifest.yaml");
@@ -145,16 +145,18 @@ function fallBehind(target) {
 }
 
 /**
- * g33 is retired: bmad.g33-retire clears every footprint it can, an opt-in included. The "update withheld"
- * shape therefore needs g33 state the retirement REFUSES to touch: a `[modules.g33]` table that is not the
- * g33 installer's (a conflict, left in place), which the BMAD update boundary still treats as retained g33
- * state and withholds the update for.
+ * An installer that reports the pinned version and then exits non-zero without writing a byte: the
+ * upgrade fails ("Failed to upgrade BMAD via installer"), wrote nothing, and so is only an advisory.
  */
-function retainForeignG33Table(target) {
-  const path = join(target, "_bmad", "custom", "config.toml");
-  const current = existsSync(path) ? readFileSync(path, "utf8") : "";
-  mkdirSync(join(target, "_bmad", "custom"), { recursive: true });
-  writeFileSync(path, `${current}${current && !current.endsWith("\n") ? "\n" : ""}\n[modules.g33]\ncode = "someone-else"\n`);
+function failingInstaller(m) {
+  const failing = join(m.base, "bin", "bmad-fail-clean");
+  mkdirSync(join(m.base, "bin"), { recursive: true });
+  writeFileSync(failing, `#!/bin/sh
+[ "\${1:-}" = --version ] && { echo ${PIN}; exit 0; }
+echo "installer unavailable" >&2
+exit 7
+`, { mode: 0o755 });
+  return failing;
 }
 const PATH_ARTIFACT = "/tmp/pjtest-211/transcripts/spec.md";
 
@@ -250,7 +252,7 @@ try {
   });
 
   check("the rule that could not finish is reported as a warning, not an error", () => {
-    retainForeignG33Table(legacyTarget);
+    legacy.fixture.PJ_BMAD_INSTALLER = failingInstaller(legacy);
     fallBehind(legacyTarget);
     const again = apply(legacy, "Badshape", legacyTarget, ["--json"]);
     assert.equal(again.result.status, 0, `a warn-only rule must not fail init:\n${again.text}`);
@@ -272,7 +274,7 @@ try {
     assert.doesNotMatch(again.text, /Migration finished with blockers|Migration incomplete|still failing/);
   });
 
-  check("a merely linked repo (no g33 opt-in) is never gated: the BMAD update lands, nothing is withheld", () => {
+  check("a linked repo is never gated: the BMAD update lands, nothing is withheld", () => {
     const m = machine();
     const target = repo(m, "linkedonly", { project_name: "Linkedonly", project_id: "linkedonly", status: "active" });
     const first = apply(m, "Linkedonly", target, ["--json"]);
@@ -283,8 +285,7 @@ try {
     assert.equal(again.result.status, 0, again.text);
     const report = JSON.parse(again.result.stdout);
     const unfinished = report.migrationReport.results.filter((entry) => entry.status === "blocked" || entry.status === "partial");
-    assert.deepEqual(unfinished, [], "linked-only must not leave bmad.version withheld on the g33 adapter gate");
-    assert.equal(manifestOf(target).bmad?.companion?.adapter, undefined, "no adapter may be written for a repo that did not opt in");
+    assert.deepEqual(unfinished, [], "a linked repo must not leave bmad.version unfinished");
   });
 
   check("a re-apply registers a project the registry lost, even with a rule that only warns", () => {

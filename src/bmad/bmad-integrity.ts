@@ -8,7 +8,7 @@ import { SUPPORTED_CLIS } from "../recipes/supported-clis";
 /**
  * `bmad.integrity`: every installed BMAD skill file under the CLI skill roots must hold the bytes
  * `_bmad/_config/files-manifest.csv` recorded when the installer wrote it. A mismatch means something
- * (the g33 companion's capture/restore, a stale restore, a hand edit) left the skill off the installed
+ * (the retired g33 companion's capture/restore, a stale restore, a hand edit) left the skill off the installed
  * version. The repair is the pinned installer, through bmad.scaffold's own migrate.
  */
 
@@ -135,7 +135,7 @@ export function createBmadIntegrityCheck(scaffold: RecipeOwnedCheck, options: Bm
     const drift = driftPaths(before);
     const installed = options.installedVersion(ctx.repoRoot);
     const note = installed && installed !== options.pin ? [`installed BMAD ${installed} differs from the pinned installer ${options.pin}`] : [];
-    // Same installer path scaffold repairs through (script restore, g33-free update boundary, skill handoff).
+    // Same installer path scaffold repairs through (script restore, installer, skill handoff).
     const result = await scaffold.migrate(ctx, { ...finding, id: scaffold.id, title: scaffold.title });
     const relabeled = { ...result, ...base, details: [...note, ...result.details] };
     if (result.status === "blocked" || result.status === "skipped") return relabeled;

@@ -37,7 +37,6 @@ import type { TrustedCopierIdentity } from "../lifecycle/preflight";
 import type { NotebookPlanV1 } from "../notebook/observation";
 import { NotebookRecipe } from "./NotebookRecipe";
 import { ensureKrebsScope, KREBS_SCOPE_RULE_ID, krebsScopeDisabled } from "../parity/krebs-scope";
-import { companionDetails, enrollG33Companion, enrollmentDetails, g33CompanionEnabled, runG33Companion, type CompanionResult } from "../bmad/companion";
 
 export interface ProjectRecipeInput {
   plan: ProjectInitPlan;
@@ -260,8 +259,8 @@ function refreshPlanFromCanonicalManifest(plan: ProjectInitPlan): void {
  *
  * It executes the selected plan, initializes declared lifecycle dependencies
  * only for a fresh scaffold, applies only explicitly selected sync migrations,
- * proves eligibility, initializes Git, runs the external tail, then performs
- * optional local enrollment reconciliation before the final Registry mutation.
+ * proves eligibility, initializes Git, runs the external tail, then hires the
+ * optional Krebs scope before the final Registry mutation.
  * Only read-only postcondition verification follows that finalizer.
  * No implicit migrate-all repair phase exists.
  */
@@ -315,20 +314,6 @@ export class ProjectRecipe extends Recipe<ProjectRecipeInput | ProjectInitPlan> 
       repoRoot: targetDir,
       bmadVersionPin: mode === "create" ? BMAD_INSTALLER_VERSION : ctx.bmadVersionPin,
     };
-    let bmadCompanion: CompanionResult | undefined;
-    let g33DeferredForEnrollment = false;
-    const enrollG33 = async () => {
-      const enrollment = await enrollG33Companion({ ...transactionContext, repoRoot: targetDir, dryRun: ctx.dryRun });
-      logs.push(...enrollmentDetails(enrollment));
-      changedFiles.push(...enrollment.changedFiles);
-      phases.push({
-        id: "project.optional:g33-enrollment",
-        status: enrollment.status === "enrolled" ? "changed" : enrollment.status === "planned" ? "planned"
-          : enrollment.status === "already-configured" ? "unchanged" : "skipped",
-        changedFiles: enrollment.changedFiles,
-        message: `Optional g33 enrollment (${enrollment.status}): ${enrollment.summary}`,
-      });
-    };
     let migrationReport: MigrationReport | undefined;
     let unfinishedMigrations: { result: MigrationReport["results"][number]; phase: RecipePhaseOutcome }[] = [];
     const warnings: string[] = [];
@@ -378,16 +363,6 @@ export class ProjectRecipe extends Recipe<ProjectRecipeInput | ProjectInitPlan> 
       });
 
       if (errors.length === 0 && executed.ok && mode === "create") {
-        // Record policy before dependencies. g33 is opt-in only, so a project that
-        // is disabled here (no enabled: true, no adapter) stays disabled: the late
-        // finalizer attempt below only reports the opt-in skip. Opted-in projects
-        // already ran their optional owner, including any failed partial apply.
-        try {
-          g33DeferredForEnrollment = !g33CompanionEnabled(targetDir);
-          // Already linked when the manifest landed: eligible now, so enroll before the
-          // BMAD pass runs the companion, or it reports "not configured" first.
-          if (!g33DeferredForEnrollment && plan.project.ticket_provider.state === "linked") await enrollG33();
-        } catch { /* BmadRecipe reports malformed optional configuration. */ }
         const dependencyResult = await this.registry.initDependencies(this.metadata.id, transactionContext, normalized, ["notebook"]);
         logs.push(...dependencyResult.logs);
         errors.push(...dependencyResult.errors);
@@ -459,8 +434,8 @@ export class ProjectRecipe extends Recipe<ProjectRecipeInput | ProjectInitPlan> 
         // PJAN-211: whether an unfinished rule fails the transaction is decided
         // by the rule's own AUDIT, after the whole run, not by the migration's
         // word for it. `blocked`/`partial` used to fail the transaction
-        // outright, so `bmad.version` ("update withheld: g33 companion adapter
-        // not configured", audit status `warn`) stopped the registry finalizer
+        // outright, so a `bmad.version` that refused before any write (audit
+        // status `warn`) stopped the registry finalizer
         // and made a re-apply of an already-adopted repo exit 1 with the
         // project unregistered. Every other gate here already follows the same
         // rule (`gatesProject`: a project-scoped `fail`); this one did not.
@@ -515,8 +490,8 @@ export class ProjectRecipe extends Recipe<ProjectRecipeInput | ProjectInitPlan> 
 
       // Complete every required ordinary local operation that can fail before
       // entering the external tail. External scripts persist their identifiers.
-      // The optional enrollment reconciliation can write before the finalizer;
-      // its failure never changes rollback latches or fails required init.
+      // The optional Krebs scope can write before the finalizer; its failure
+      // never changes rollback latches or fails required init.
       if (errors.length === 0 && mode === "create") {
         if (hasGitRepository(this.runtime, targetDir)) {
           phases.push({ id: "project.git", status: "unchanged", changedFiles: [], message: "Git repository already initialized" });
@@ -646,32 +621,9 @@ export class ProjectRecipe extends Recipe<ProjectRecipeInput | ProjectInitPlan> 
         }
       }
 
-      // Fresh BMAD dependencies ran while the board was only planned. Reconcile
-      // once against the authoritative on-disk linked binding, after external
-      // success and manifest refresh, but BEFORE the last Registry mutation.
-      // Optional errors (and any partial writes) are recorded, never promoted
-      // into required transaction failures or a fresh-target rollback.
-      if (errors.length === 0 && registryFinalizerEligible && mode === "create" && g33DeferredForEnrollment
-        && plan.project.ticket_provider.state === "linked") {
-        // Deferred means not opted in, so enrollment reports the opt-in skip and
-        // writes nothing. Optional like the companion: a failure is an advisory, and
-        // the companion still runs so its own "disabled" message stays truthful.
-        await enrollG33();
-        bmadCompanion = await runG33Companion(targetDir, ctx.dryRun);
-        logs.push(...companionDetails(bmadCompanion));
-        changedFiles.push(...bmadCompanion.changedFiles);
-        phases.push({
-          id: "project.optional:g33-companion",
-          status: bmadCompanion.status === "changed" ? "changed" : bmadCompanion.status === "planned" ? "planned"
-            : bmadCompanion.status === "unchanged" ? "unchanged" : "skipped",
-          changedFiles: bmadCompanion.changedFiles,
-          message: `Optional g33 (${bmadCompanion.status}): ${bmadCompanion.summary}`,
-        });
-      }
-
       // Every project with a linked Plane board gets a Krebs scope (rule
       // fleet.krebs-scope): the owner CLIs do the work (Flume hires, Krebs says
-      // whether it took). Optional like g33: a failure is an advisory, never an
+      // whether it took). Optional: a failure is an advisory, never an
       // init failure or a rollback, and a dry run, or PJ_SKIP_KREBS_SCOPE=1, runs
       // nothing. It runs before the Registry finalizer because the hire writes the
       // PM into .project.json agents, which the finalizer persists.
@@ -817,7 +769,6 @@ export class ProjectRecipe extends Recipe<ProjectRecipeInput | ProjectInitPlan> 
       selectedParityRules: normalized.selectedRuleIds ?? [],
       migrationReport,
       warnings,
-      ...(bmadCompanion ? { bmadCompanion } : {}),
     };
   }
 
