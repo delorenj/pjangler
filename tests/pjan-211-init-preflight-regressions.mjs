@@ -229,7 +229,7 @@ try {
   });
 
   check("applying writes the object form, which is what the registry accepts, and links the board once", () => {
-    const applied = apply(legacy, "Badshape", legacyTarget, ["--json"]);
+    const applied = apply(legacy, "Badshape", legacyTarget, ["--ticket-provider", "plane", "--json"]);
     assert.equal(applied.result.status, 0, `adoption must succeed:\n${applied.text}`);
     const artifacts = manifestOf(legacyTarget).source_artifacts;
     assert.deepEqual(artifacts, [{ kind: "reference", path: PATH_ARTIFACT }]);
@@ -277,7 +277,8 @@ try {
   check("a linked repo is never gated: the BMAD update lands, nothing is withheld", () => {
     const m = machine();
     const target = repo(m, "linkedonly", { project_name: "Linkedonly", project_id: "linkedonly", status: "active" });
-    const first = apply(m, "Linkedonly", target, ["--json"]);
+    // An unbound manifest stays boardless unless this provisioning fixture opts in.
+    const first = apply(m, "Linkedonly", target, ["--ticket-provider", "plane", "--json"]);
     assert.equal(first.result.status, 0, first.text);
     assert.equal(adapterCalls(m).length, 1, "the fixture must be a linked project");
     fallBehind(target);
