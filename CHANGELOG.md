@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- `fix(tree-diff)`: `pj migrate --all` no longer sits silent for minutes on `bmad.version` in a real project. The PJAN-212 damage snapshot read and sha256-hashed every file in the repo, build output included: in green-in-between that was 66,750 files and 48 GiB (46 GiB of it `server/target`, `native`, `admin` and `.claude/worktrees`), about 60 s per walk with a warm cache and far longer cold, taken before the installer and again after a failure, with no output while it ran. Inside a git work tree `snapshotTree` now records a git-ignored file by metadata (mode, size, mtime, ctime) instead of reading it; a write there still moves ctime and still counts as a change, while tracked and untracked non-ignored files, the ones git can recover, stay byte-exact. Outside a repo, or with `hashIgnored: true`, it hashes everything as before. The same walk on green-in-between now takes 1.1 s. The bmad-method installer also runs under a 15-minute timeout with `GIT_TERMINAL_PROMPT=0`, so a stalled module clone ends as a named failure rather than a hang. `tests/pjan-184-tree-primitives-regressions.ts` group 4.
+
 ### Added
 
 - `feat(parity)`: `lifecycle.declaration` seeds an explicit `.launch.yaml` (`mode: develop`) in every project. Every reader (flume `launch`/`mode`, Krebs, the pj prompt) already treated an absent file as `develop`, but Holocene's Products hub could only say "No committed .launch.yaml; lifecycle is unknown" for 52 of 57 registered projects. The rule is project-scoped, purely local (it reads one path and never gates on a remote service) and registered with the project checks, so `pj audit` reports it, `pj migrate lifecycle.declaration` applies it, `pj migrate --all` includes it and `pj init` ships it through its migrate-all step. Migrate only ever CREATES the file (the owner edits it afterwards; a present file is never rewritten, under any flag); a symlink, a non-regular file, unreadable YAML or an unknown/missing `mode:` fails and is NOT fixable. `tests/lifecycle-declaration-regressions.mjs`.
