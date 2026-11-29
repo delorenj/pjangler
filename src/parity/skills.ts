@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readlinkSync, realpathSync, renameSync, rmSync, unlinkSync, writeFileSync } from "node:fs";
+import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readlinkSync, realpathSync, renameSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { basename, dirname, join, relative, resolve } from "node:path";
 import {
@@ -544,6 +544,10 @@ export interface SkillSynchronization {
   details: string[];
 }
 
+function lstatSafe(path: string) {
+  try { return lstatSync(path); } catch { return undefined; }
+}
+
 /** Hard cap on root-collision rounds; each round is one full core sync plan. */
 const MAX_ROOT_COLLISION_ROUNDS = 256;
 
@@ -576,6 +580,29 @@ export async function synchronizeProjectSkills(ctx: Context, extra: SkillSynchro
   if (ctx.acceptRegistryMatches) return { ok: false, changedFiles,
     details: ["--accept-registry-matches is retired. " + migrationGuidance(ctx)] };
   const details: string[] = [];
+  // PJAN-138: every legacy link this run replaced, with its exact link text.
+  // A sync that then fails puts each one back, so a failure is never
+  // destructive to the skill roots the repo had before.
+  const unlinked = new Map<string, string>();
+  const failed = (): SkillSynchronization => {
+    for (const [path, text] of unlinked) {
+      const label = relative(resolve(ctx.repoRoot), path);
+      if (lstatSafe(path)) {
+        details.push(`could not restore legacy link ${label} -> ${text}: the failed sync left an entry there`);
+        continue;
+      }
+      try {
+        symlinkSync(text, path);
+        const index = changedFiles.indexOf(path);
+        if (index >= 0) changedFiles.splice(index, 1);
+        details.push(`restored legacy link ${label} -> ${text} (the sync failed after it was replaced)`);
+      } catch (error) {
+        details.push(`could not restore legacy link ${label} -> ${text}: ${error instanceof Error ? error.message : String(error)}`);
+      }
+    }
+    unlinked.clear();
+    return { ok: false, changedFiles: [...new Set(changedFiles)], details };
+  };
   try {
     const declaration = await readSelectionManifest(options.project);
     if (!declaration.exists) {
@@ -596,7 +623,6 @@ export async function synchronizeProjectSkills(ctx: Context, extra: SkillSynchro
     changedFiles.push(...handoff.changedFiles);
     details.push(...handOffDetails(handoff, Boolean(ctx.dryRun)));
     const handedOff = new Set([...handoff.excluded, ...handoff.released]);
-    const unlinked = new Set<string>();
     let rehanded = false;
     for (let round = 0; ; round++) {
       const result = await sync({ ...options, dryRun: Boolean(ctx.dryRun) });
@@ -619,7 +645,7 @@ export async function synchronizeProjectSkills(ctx: Context, extra: SkillSynchro
           const waiting = [...replaceable, ...excludable];
           if (waiting.length) details.push(`left in place until the blocked collision(s) above are resolved: ${waiting.map(({ path }) => relative(resolve(ctx.repoRoot), path)).join(", ")}`);
           details.push(migrationGuidance(ctx));
-          return { ok: false, changedFiles: [...new Set(changedFiles)], details };
+          return failed();
         }
         if (ctx.dryRun) {
           for (const { path, decision } of replaceable) {
@@ -636,8 +662,9 @@ export async function synchronizeProjectSkills(ctx: Context, extra: SkillSynchro
         const fresh = replaceable.filter(({ path }) => !unlinked.has(path));
         if (fresh.length && round < MAX_ROOT_COLLISION_ROUNDS) {
           for (const { path, decision } of fresh) {
+            const text = readlinkSync(path);
             unlinkSync(path);
-            unlinked.add(path);
+            unlinked.set(path, text);
             changedFiles.push(path);
             details.push(decision.detail);
           }
@@ -670,8 +697,11 @@ export async function synchronizeProjectSkills(ctx: Context, extra: SkillSynchro
         return { ok: true, changedFiles: [...new Set(changedFiles)], details };
       }
       details.push(...skillDiagnostics(result.findings));
-      if (!result.ok) details.push(migrationGuidance(ctx));
-      return { ok: result.ok, changedFiles: [...new Set(changedFiles)], details };
+      if (!result.ok) {
+        details.push(migrationGuidance(ctx));
+        return failed();
+      }
+      return { ok: true, changedFiles: [...new Set(changedFiles)], details };
     }
   } catch (error) {
     const findings = error && typeof error === "object" && "findings" in error
@@ -680,7 +710,7 @@ export async function synchronizeProjectSkills(ctx: Context, extra: SkillSynchro
     details.push(...skillDiagnostics(findings));
     if (!findings.length) details.push(error instanceof Error ? error.message : String(error));
     details.push(migrationGuidance(ctx));
-    return { ok: false, changedFiles, details };
+    return failed();
   }
 }
 

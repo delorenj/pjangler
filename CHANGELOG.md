@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- `fix(skills)` (PJAN-138): when `skills.project-manifest` replaces legacy `.agents/skills` links that collide with a selected catalog skill and the Skillex sync after that fails, each removed link is put back with its exact link text, and the report says so. Before, the links were already gone and stayed gone, so a failed `pj migrate` broke the repo's skill roots. A sync that succeeds still replaces them.
 - `fix(migrate)` (PJAN-146, PJAN-237): every way `pj migrate` stops without a report now gives one refusal shape, and refuses before anything is read or written. With `--json` that shape is `{ok:false, error[, hint][, validRuleIds]}` on stdout with nothing on stderr; without it, the message goes to stderr with the hint and the valid ids beneath it. Before, only PJAN-114's unknown-rule refusal printed JSON, so a script parsing stdout got nothing back from the others. The refusals that changed:
   - the no-rule `--json` refusal and the non-TTY picker refusal, which now list the valid ids;
   - the `--rules` / positional conflict, whose `./<name>` hint now appears in the JSON as well;
