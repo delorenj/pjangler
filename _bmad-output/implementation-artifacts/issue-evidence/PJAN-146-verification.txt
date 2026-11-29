@@ -11,3 +11,57 @@ EXIT 0: typecheck ok (2.2s), build ok (195ms), four suites PASS (58.7s), 4 attem
 Full npm test is NOT green/claimed: earlier candidate run first failed with an uninitialized worktree submodule (now initialized); unrelated existing failures include check:hermetic-test-env reading PJAN75_CLI_BUILT in pjan-75-regressions.mjs. No full-suite certification.
 
 Landed gate results and final main revision are reported by the landing worker after integration; this record does not present candidate gates as landed results.
+
+---
+
+PJAN-146 recovery verification — 2026-11-29
+
+Recovery state: the previously reviewed candidate (recovery worktree branch pjan-146-land,
+tip 15262e5fffba294f35113f176c53867380b94f64, commits 1a6b58a/8f742ba/c25540d/a1dd0d9/15262e5)
+is ALREADY an ancestor of origin/main: merge commit fd1247b29bac45626286f403a5720ee450d64cc0
+("Merge branch 'main' ... into PJAN-105-recheck-evidence", parents 5e019c3 + 15262e5) carried
+the full PJAN-146 changeset (src/index.ts guards, tests/pjan-146-migrate-guards.mjs,
+scripts/run-tests.mjs registration, pj.usage.kdl entries, docs/architecture.md) onto current main.
+Local shared main 42efd58 is behind origin/main by 7 and was left untouched; its unrelated dirty
+files (bloodbank-events.jsonl, src/project/boardQuery.ts, tests/pjan-87-board-read-regressions.mjs,
+runtime/intake-decisions.jsonl, tests/pjan-120-credential-parity.mjs) were never touched.
+Both historical worktrees (.worktrees/PJAN-146-migrate-guard @ 5da5bb6,
+/home/delorenj/code/33GOD/.pjan146-wt @ 15262e5) are preserved unmodified.
+
+Fresh candidate: worktree .worktrees/PJAN-146-verify, branch pjan-146-verify, created from
+origin/main fd1247b. No source changes were needed — the landed implementation already satisfies
+the ACs; this branch carries only this evidence file for fresh independent review.
+
+Environment: node v26.5.0, npm ci --no-audit --no-fund (exit 0), git submodule update --init
+--recursive (fresh worktree requires it; without it parity-migrate-regressions fails with ENOENT
+on templates/commonproject/template/.mise/scripts/codegraph.sh — environment, not code).
+
+Verification commands and exits (all in .worktrees/PJAN-146-verify @ fd1247b):
+  npm run build                    EXIT 0 (esbuild bundle ok, usage kdl copied, skill export verified)
+  npm run typecheck                EXIT 0 (tsc --noEmit clean)
+  node tests/pjan-146-migrate-guards.mjs        EXIT 0
+  node tests/pjan-114-add-guard-regressions.mjs EXIT 0 (PJAN-114 rule-first JSON contract preserved)
+  node tests/parity-migrate-regressions.mjs     EXIT 0 (after submodule init; "parity migrate regressions passed")
+  node tests/pjan-36-regressions.mjs            EXIT 0
+  node tests/pjan-75-regressions.mjs            EXIT 0
+  node tests/usage-portability.test.mjs         EXIT 0 (pj.usage.kdl matches parser output)
+
+Independent live probes against dist/index.js in private hermetic fixtures (scratch TMPDIR,
+isolated HOME + work dirs, snapshot before/after, assert exit 1 AND zero target/sibling/HOME
+receipt writes): 21/21 PASS.
+  - nonexistent target: single-rule, --rules, --all forms, target-is-a-file, dangling symlink —
+    all refused exit 1, zero writes.
+  - AC2 exact: `migrate skills.project-manifest bmad.cli-roots --json` → exit 1, stdout is exactly
+    {ok:false,error:"...did you mean --rules skills.project-manifest,bmad.cli-roots"}, no results
+    report, zero writes. Plain (non-json) form and excess positionals with --all likewise refused.
+  - malformed --rules: '', whitespace-only, leading/trailing/embedded comma holes, commas-only —
+    all refused exit 1, zero writes (no fall-through to positional/default/all behavior).
+  - incompatible flags: --rules + --all, --rules + positional rule id, --rules + two positionals —
+    all refused exit 1, zero writes.
+  - unknown ids: --rules no.such.rule --json → exit 1 with {ok:false,error:"Unknown parity rule
+    id(s)...", validRuleIds:[...]} actionable payload; unknown positional rule id likewise, zero writes.
+  - preserved behavior: existing directory named like a known rule id addressed as ./<name> remains a
+    valid target (exit 0 dry-run); valid existing target + --dry-run runs the migration.
+
+Full test suite not run (historically red; attribution per earlier sections of this file).
+No board writes by this worker. No main merge/push by this worker — candidate branch only.
