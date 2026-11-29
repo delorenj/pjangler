@@ -22,7 +22,16 @@ export interface ReservedModuleEviction {
   original?: string;
 }
 
-const indentOf = (line: string): number => line.length - line.trimStart().length;
+// The line terminator is not indentation (PJAN-190): counting it made a bare "\n" line indent 1, so a
+// blank separator between column-zero items looked like a deeper body line.
+const indentOf = (line: string): number => {
+  const content = line.replace(/\r?\n$/, "");
+  return content.length - content.trimStart().length;
+};
+// A blank separator survives an eviction; one holding a tab does not, because YAML forbids tabs as
+// indentation and the kept line could land where the evicted record's body was.
+const isBlankSeparator = (line: string): boolean => /^[ ]*\r?\n?$/.test(line);
+const isBlank = (line: string): boolean => /^\s*$/.test(line);
 // Split lines keep their line ending, and `.` never spans it while `$` matches only at end of
 // input: without the optional CRLF/LF tail a line like "  # note\n" is NOT blank-or-comment
 // (PJAN-185), which hid legacy reserved entries behind any comment inside the list.
@@ -76,7 +85,7 @@ export function stripModuleItems(raw: string, classify: (entry: unknown) => stri
   // Trailing blanks/comments belong to whatever follows the list, not to its last item.
   while (end > first && isBlankOrComment(lines[end - 1]!)) end--;
 
-  const items: Array<{ start: number; stop: number }> = [];
+  const items: Array<{ start: number; stop: number; keep: Set<number> }> = [];
   for (let index = first; index < end; index++) {
     if (indentOf(lines[index]!) === itemIndent && /^\s*-(\s|$)/.test(lines[index]!) && !isBlankOrComment(lines[index]!)) {
       // Comment ownership (PJAN-185): an evicted entry takes only its own body. In the blank/comment
@@ -84,13 +93,19 @@ export function stripModuleItems(raw: string, classify: (entry: unknown) => stri
       // fall in no item's span and always survive; only deeper-indent lines are inside the previous
       // item's body and follow it when it is evicted. Comments before the first item and after the
       // list are likewise never dropped.
+      //
+      // PJAN-190: the whole blank/comment run is classified line by line, so a deeper body comment
+      // after an at-indent annotation no longer drags that annotation along, and a blank line is a
+      // separator between entries (it survives) rather than body, whatever its whitespace.
       if (items.length) {
-        let stop = index;
-        const start = items[items.length - 1]!.start;
-        while (stop - 1 > start && isBlankOrComment(lines[stop - 1]!) && indentOf(lines[stop - 1]!) <= itemIndent) stop--;
-        items[items.length - 1]!.stop = stop;
+        const previous = items[items.length - 1]!;
+        previous.stop = index;
+        for (let run = index; run - 1 > previous.start && isBlankOrComment(lines[run - 1]!); run--) {
+          const line = lines[run - 1]!;
+          if (isBlank(line) ? isBlankSeparator(line) : indentOf(line) <= itemIndent) previous.keep.add(run - 1);
+        }
       }
-      items.push({ start: index, stop: end });
+      items.push({ start: index, stop: end, keep: new Set<number>() });
     }
   }
 
@@ -103,7 +118,7 @@ export function stripModuleItems(raw: string, classify: (entry: unknown) => stri
     const name = classify(entry);
     if (name === undefined) continue;
     evicted.push(name);
-    for (let index = item.start; index < item.stop; index++) drop.add(index);
+    for (let index = item.start; index < item.stop; index++) if (!item.keep.has(index)) drop.add(index);
   }
   if (!evicted.length) return undefined;
   return { text: lines.filter((_, index) => !drop.has(index)).join(""), evicted };

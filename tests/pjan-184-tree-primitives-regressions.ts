@@ -154,6 +154,42 @@ try {
       // A comment deeper than the item indent is inside the previous item's body and follows it:
       assert.equal(stripReservedModuleEntries(`modules:\n${legacy}    # body trailer\n${real}`)!.text, `modules:\n${real}`);
       assert.equal(stripReservedModuleEntries(`modules:\n  - name: custom\n    # why null\n    version: null\n    source: unknown\n${real}`)!.text, `modules:\n${real}`);
+      // PJAN-190: the run before the next entry is classified line by line. A deeper comment after
+      // an at-indent annotation no longer drags the annotation out with the evicted entry above.
+      const mixed = `modules:\n${legacy}  # about next\n    # deeper\n${real}`;
+      assert.equal(stripReservedModuleEntries(mixed)!.text, `modules:\n  # about next\n${real}`, "the at-indent annotation survives a deeper comment below it");
+      assert.equal(stripReservedModuleEntries(crlf(mixed))!.text, crlf(`modules:\n  # about next\n${real}`));
+      // PJAN-190: a blank line between entries is a separator and survives, LF or CRLF, bare or
+      // whitespace-only, at any depth; the line terminator is not indentation.
+      const legacy0 = "- name: custom\n  version: null\n  source: unknown\n";
+      const real0 = "- name: bmm\n  version: 6.12.0\n  source: built-in\n";
+      const columnZero = `modules:\n${legacy0}\n${real0}ides:\n- claude\n`;
+      assert.equal(stripReservedModuleEntries(columnZero)!.text, `modules:\n\n${real0}ides:\n- claude\n`, "a bare blank line between column-zero items survives");
+      assert.equal(stripReservedModuleEntries(crlf(columnZero))!.text, crlf(`modules:\n\n${real0}ides:\n- claude\n`));
+      const deepBlank = `modules:\n${legacy}      \n${real}`;
+      assert.equal(stripReservedModuleEntries(deepBlank)!.text, `modules:\n      \n${real}`, "a whitespace-only separator deeper than the items survives byte for byte");
+      assert.equal(stripReservedModuleEntries(crlf(deepBlank))!.text, crlf(`modules:\n      \n${real}`));
+      assert.equal(stripReservedModuleEntries(`modules:\n${legacy}\n${real.replace(/\n$/, "")}`)!.text, `modules:\n\n${real.replace(/\n$/, "")}`, "no final newline");
+      assert.equal(stripReservedModuleEntries(`modules:\n${legacy}\n  - name: scripts\n    version: null\n    source: unknown\nnext: 1\n`)!.text,
+        "modules:\n\nnext: 1\n", "a separator between two evicted entries is kept");
+      // A whitespace-only line holding a tab goes with the evicted record: kept, it would leave YAML
+      // that refuses to parse ("tabs are not allowed as indentation"), LF or CRLF.
+      for (const tabbed of [`modules:\n${legacy}\t\n  - name: scripts\n    version: null\n    source: unknown\nnext: 1\n`]) {
+        for (const text of [tabbed, crlf(tabbed)]) {
+          const out = stripReservedModuleEntries(text)!.text;
+          assert.equal(out, text.includes("\r") ? "modules:\r\nnext: 1\r\n" : "modules:\nnext: 1\n");
+          assert.doesNotThrow(() => YAML.parse(out));
+        }
+      }
+      // A blank line INSIDE an evicted body (between its own fields) is the body's, and goes with it.
+      assert.equal(stripReservedModuleEntries(`modules:\n  - name: custom\n\n    version: null\n    source: unknown\n${real}`)!.text, `modules:\n${real}`);
+      // Parse equality for the PJAN-190 shapes: the original minus exactly the evicted entry.
+      for (const text of [mixed, columnZero, deepBlank, crlf(mixed), crlf(columnZero)]) {
+        const before = YAML.parse(text) as { modules: Array<{ name: string }>; ides?: unknown };
+        const after = YAML.parse(stripReservedModuleEntries(text)!.text) as typeof before;
+        assert.deepEqual(after.modules, before.modules.filter((module) => module.name !== "custom"));
+        assert.deepEqual(after.ides, before.ides);
+      }
       // A bare `- custom` scalar stays an operator selection, byte for byte, comment or not.
       assert.equal(stripReservedModuleEntries("modules:\n  # pick\n  - custom\nnext: 1\n"), undefined);
       assert.equal(stripReservedModuleEntries(`modules:\n${legacy}  - custom\n`)!.text, "modules:\n  - custom\n");
