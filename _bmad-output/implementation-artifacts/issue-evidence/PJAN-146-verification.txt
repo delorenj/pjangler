@@ -65,3 +65,30 @@ receipt writes): 21/21 PASS.
 
 Full test suite not run (historically red; attribution per earlier sections of this file).
 No board writes by this worker. No main merge/push by this worker — candidate branch only.
+
+---
+
+PJAN-146 independent review + landed record — 2026-11-29 (later)
+
+Independent review of exact candidate b6576c81dfa1514c26e5b8c0d6d44cd4c4815508
+(worktree .worktrees/PJAN-146-verify, branch pjan-146-verify):
+  Verdict: SPEC PASS, QUALITY PASS_WITH_MINOR_FINDINGS.
+  Reviewer independently reran build, typecheck, and the focused suites
+  (PJAN-146 migrate guards, PJAN-114 add guard, parity-migrate, PJAN-36, PJAN-75,
+  usage portability) — all exit 0.
+  Reviewer independently reran node tests/pjan-146-migrate-guards.mjs — exit 0,
+  diff clean, and re-verified 15262e5 is an ancestor of remote main fd1247b.
+  32 adversarial probes: 31 PASS, 1 reported pre-existing ambiguity (NOT all
+  probes green — do not read this section as a clean probe sweep):
+    1. `--all bmad.cli-roots` with an existing directory of that name reads the
+       positional as the repo per the documented --all contract
+       (src/index.ts:1611 comment: "When --all is used, any positional argument
+       is the repo path, not a rule-id"). Pre-existing, documented compatibility
+       behavior; explicitly OUT of scope to change in this ticket.
+    2. Cosmetic: --all excess-argument hint prioritization. Non-blocking.
+  Both observations are recorded as non-blocking known limits; no further app
+  edits were requested or made.
+
+Landing: branch pjan-146-verify (evidence-only delta on origin/main) merged into
+main and pushed under standing owner authority after the independent review
+above. Landed verification results are recorded below this line once produced.
