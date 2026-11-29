@@ -25,7 +25,6 @@ import { existsSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync 
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { startThrowawayRedis } from "./pjan-182-crank-regressions-helpers.mjs";
-import { runOnPty } from "./helpers/pty-run.mjs";
 
 const root = resolve(import.meta.dirname, "..");
 const pj = join(root, "dist", "index.js");

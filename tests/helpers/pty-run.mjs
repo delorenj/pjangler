@@ -19,7 +19,9 @@
 //     SIGKILLed a child that was a few milliseconds from exiting 0 -- reporting timedOut with
 //     the whole expected output on screen. Now EIO only ends the READING; the exit is awaited
 //     (to the settle deadline) and the child's real status is reported. timedOut means the
-//     child really did not exit within `settleMs` (or a step never showed up in `timeoutMs`).
+//     child really did not exit within `settleMs` (or the steps did not all finish within
+//     `timeoutMs`: ONE deadline shared by every step, raw-mode waits included, not a fresh
+//     budget per step; `settleMs` is a separate budget that starts after the last step).
 //
 //  2. A key is written only once the child has put the terminal in raw mode (ICANON off),
 //     which is what Ink does -- in the same synchronous effect batch that installs its input
@@ -123,7 +125,7 @@ try:
             if eof:
                 break
             if time.time() > deadline:
-                fail("step %d did not show /%s/ within %d ms" % (index + 1, step["wait"], spec["timeout"] * 1000))
+                fail("step %d did not show /%s/ before the %d ms step budget (one budget shared by every step) ran out" % (index + 1, step["wait"], spec["timeout"] * 1000))
                 break
             pump(0.05)
         if timed_out or not pat.search(text()):
@@ -140,7 +142,7 @@ try:
                     if eof:
                         break
                     if time.time() > deadline:
-                        fail("step %d: /%s/ is on screen but the child never switched the terminal to raw mode (nobody is reading keys) within %d ms" % (index + 1, step["wait"], spec["timeout"] * 1000))
+                        fail("step %d: /%s/ is on screen but the child never switched the terminal to raw mode (nobody is reading keys) before the %d ms step budget (one budget shared by every step) ran out" % (index + 1, step["wait"], spec["timeout"] * 1000))
                         break
                     pump(0.01)
                 if timed_out:

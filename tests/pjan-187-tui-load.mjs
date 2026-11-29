@@ -226,7 +226,7 @@ try {
       }),
       steps: [{ wait: "dependencies are not installed" }],
     });
-    assert.equal(r.timedOut, false, r.output);
+    assert.equal(r.timedOut, false, `${r.reason}\n${r.output}`);
     assert.equal(r.status, 1, r.output);
     assert.match(r.output, /TUI screen \.\/crank\/tui\.js is built but its dependencies are not installed/);
     assert.match(r.output, /cannot find package 'ink' imported by .*install\/dist\/crank\/tui\.js/);

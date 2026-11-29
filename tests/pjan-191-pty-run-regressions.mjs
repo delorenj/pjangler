@@ -19,10 +19,12 @@ import "./helpers/hermetic-suite.mjs";
 
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { runOnPty } from "./helpers/pty-run.mjs";
 import { hermeticEnv } from "./helpers/hermetic-env.mjs";
 
 const env = hermeticEnv({ TERM: "xterm-256color" });
+const root = resolve(import.meta.dirname, "..");
 const py = (code) => ["python3", "-I", "-c", code];
 const run = (code, steps, extra = {}) => {
   const started = Date.now();
@@ -103,9 +105,20 @@ try {
     const r = run("import time\nprint('hello',flush=True)\ntime.sleep(300)", [{ wait: "hello" }, { wait: "never-shown" }], { timeoutMs: 1000, settleMs: 1000 });
     assert.equal(r.timedOut, true);
     assert.equal(r.status, -9);
-    assert.match(r.reason, /step 2 did not show \/never-shown\/ within 1000 ms/);
+    assert.match(r.reason, /step 2 did not show \/never-shown\/ before the 1000 ms step budget \(one budget shared by every step\) ran out/);
     assert.equal(r.stepsDone, 1);
     assert.ok(r.elapsedMs < 4000, `${r.elapsedMs} ms`);
+  });
+
+  section("timeoutMs is ONE budget for all the steps, not a fresh one per step", () => {
+    // each screen arrives 700 ms after the one before: well inside a per-step 1000 ms budget,
+    // but the second is 1400 ms in, past the shared one. Load only makes the child slower, so
+    // the shared budget can only run out sooner, never pass this by accident.
+    const r = run("import time\ntime.sleep(0.7)\nprint('one',flush=True)\ntime.sleep(0.7)\nprint('two',flush=True)\ntime.sleep(300)", [{ wait: "one" }, { wait: "two" }], { timeoutMs: 1000, settleMs: 1000 });
+    assert.equal(r.timedOut, true, `${r.reason}\n${r.output}`);
+    assert.equal(r.stepsDone, 1);
+    assert.match(r.reason, /^step 2 did not show \/two\/ before the 1000 ms step budget \(one budget shared by every step\) ran out$/);
+    assert.equal(r.output.includes("two"), false, "the run must end at the shared deadline, before the second screen");
   });
 
   section("a hang leaves nothing behind: the child's whole process group is killed", () => {
@@ -162,6 +175,45 @@ try {
     assert.match(many.output, /keys:abc/);
   });
 
+  section("real Ink: a key waits for Ink's own raw-mode switch, so the first frame never swallows or echoes it", () => {
+    // The Python cases above pin the gate with tty.setraw; this pins the thing it exists for.
+    // Ink draws "frame" at once and mounts its useInput screen 600 ms later (a loaded TUI
+    // between its first frame and its input handler). A key written on "frame" lands in a
+    // cooked terminal and the line discipline echoes it onto the screen, so the only "Z" on
+    // screen must be the one the handler printed, and only after "listening".
+    const ink = [
+      'import React, { useEffect, useState } from "react";',
+      'import { render, Text, useApp, useInput } from "ink";',
+      "const h = React.createElement;",
+      "function Listener() {",
+      "  const { exit } = useApp();",
+      "  const [key, setKey] = useState(null);",
+      "  useInput((input) => setKey(input));",
+      "  useEffect(() => { if (key !== null) exit(); }, [key]);",
+      '  return h(Text, null, key === null ? "listening" : "got:" + key);',
+      "}",
+      "function App() {",
+      "  const [ready, setReady] = useState(false);",
+      "  useEffect(() => { const t = setTimeout(() => setReady(true), 600); return () => clearTimeout(t); }, []);",
+      '  return ready ? h(Listener) : h(Text, null, "frame");',
+      "}",
+      "render(h(App));",
+    ].join("\n");
+    const r = runOnPty({
+      argv: [process.execPath, "--input-type=module", "-e", ink],
+      cwd: root, // resolves ink and react from this checkout
+      env: hermeticEnv({ TERM: "xterm-256color", NO_COLOR: "1" }),
+      steps: [{ wait: "frame", send: "Z" }, { wait: "got:Z" }],
+      timeoutMs: 8000,
+      settleMs: 3000,
+    });
+    assert.equal(r.timedOut, false, `${r.reason}\n${r.output}`);
+    assert.equal(r.status, 0, r.output);
+    assert.equal(r.stepsDone, 2);
+    assert.ok(r.output.indexOf("listening") < r.output.indexOf("got:Z"), r.output);
+    assert.equal(r.output.replace(/got:Z/g, "").includes("Z"), false, `the key reached a cooked terminal and was echoed:\n${r.output}`);
+  });
+
   section("a child that reads COOKED input opts out with ready:false; without it the run says exactly why it never typed", () => {
     const cooked = "name = input('name? ')\nprint('hi ' + name, flush=True)";
     const ok = run(cooked, [{ wait: "name\\?", send: "ada\r", ready: false }, { wait: "hi ada" }], { timeoutMs: 8000, settleMs: 3000 });
@@ -169,7 +221,7 @@ try {
     assert.equal(ok.status, 0);
     const stuck = run(cooked, [{ wait: "name\\?", send: "ada\r" }], { timeoutMs: 1000, settleMs: 1000 });
     assert.equal(stuck.timedOut, true);
-    assert.match(stuck.reason, /step 1: \/name\\\?\/ is on screen but the child never switched the terminal to raw mode/);
+    assert.match(stuck.reason, /step 1: \/name\\\?\/ is on screen but the child never switched the terminal to raw mode \(nobody is reading keys\) before the 1000 ms step budget \(one budget shared by every step\) ran out/);
     assert.equal(stuck.output.includes("hi ada"), false, "the key was never written");
   });
 
