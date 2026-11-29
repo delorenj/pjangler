@@ -150,7 +150,7 @@ async function writeManifest(original: ReadManifest, manifest: Json): Promise<Re
 }
 
 // Merge only the leaves changed by this client; unrelated direct edits stay authoritative.
-function mergeChanges(base: any, desired: any, current: any, path: string): any {
+export function mergeChanges(base: any, desired: any, current: any, path: string): any {
   if (equal(base, desired) || equal(current, desired)) return current;
   if (equal(current, base)) return desired;
   if (object(base) && object(desired) && object(current)) {
@@ -164,7 +164,7 @@ function mergeChanges(base: any, desired: any, current: any, path: string): any 
   throw new RegistryError(`Concurrent manifest change conflicts at ${path}; reload the registry and retry`, 409, 'stale_manifest');
 }
 
-function applyRecord(manifest: Json, current: Json, next: Json): Json {
+export function applyRecord(manifest: Json, current: Json, next: Json): Json {
   const result = structuredClone(manifest);
   for (const key of new Set([...Object.keys(current), ...Object.keys(next)])) {
     if (['slug', 'project_id', 'repo_path', 'index_status', 'index_error'].includes(key) || key.startsWith('__registry_') || equal(current[key], next[key])) continue;

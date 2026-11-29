@@ -12,6 +12,7 @@ import {
   type ProjectInitPlan,
   type ProjectManifest,
   type ProjectTicketProvider,
+  validateSafePathSegment,
 } from "../project/index";
 import { ticketScope } from "../project/ticketScope";
 import { validateManifestShape } from "../project/manifestIndex";
@@ -181,7 +182,7 @@ function hasGitRepository(runtime: ProjectRecipeRuntime, targetDir: string): boo
  * canonical result back into the pending central-registry write so persisting
  * the registry last cannot reintroduce pre-provisioning state on the next run.
  */
-function refreshPlanFromCanonicalManifest(plan: ProjectInitPlan): void {
+export function refreshPlanFromCanonicalManifest(plan: ProjectInitPlan): void {
   const manifestPath = join(plan.project.repo_path, ".project.json");
   const manifest = JSON.parse(readFileSync(manifestPath, "utf8")) as ProjectManifest;
   if (!manifest || typeof manifest !== "object" || Array.isArray(manifest)) {
@@ -189,12 +190,20 @@ function refreshPlanFromCanonicalManifest(plan: ProjectInitPlan): void {
   }
 
   const agents = createSafeRecord<ProjectAgentRecord>();
+  // PJAN-173: the projection is keyed by AGENT ID, exactly as `.project.json`
+  // keys it. It used to be keyed by role, so the registry write-back
+  // (ManifestIndex.applyRecord copies `agents` verbatim) wrote a "pm" key beside
+  // or instead of "<id>-pm". The one-agent-per-role rule is kept, separately.
+  const seenRoles = new Set<string>();
   for (const [agentId, entry] of Object.entries(manifest.agents ?? {})) {
     const rawRole = typeof entry?.role === "string" ? entry.role : "";
     if (!rawRole.trim()) throw new Error(`${manifestPath} agents.${agentId}.role is missing`);
     const role = normalizeAgentRole(rawRole);
-    if (Object.hasOwn(agents, role)) throw new Error(`${manifestPath} declares more than one ${role} agent`);
-    agents[role] = {
+    validateSafePathSegment(agentId, `${manifestPath} agents key`);
+    if (seenRoles.has(role)) throw new Error(`${manifestPath} declares more than one ${role} agent`);
+    seenRoles.add(role);
+    agents[agentId] = {
+      ...entry,
       role,
       role_dir: entry.role_dir,
       provisioning_state: entry.provisioning_state ?? "provisioned",

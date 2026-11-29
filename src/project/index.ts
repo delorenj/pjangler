@@ -1428,7 +1428,8 @@ export function planProjectInit(input: ProjectInitInput): ProjectInitPlan {
   //
   // `.project.json.agents` is a PROJECTION of the org chart, not a place a
   // project declares intent. The handbook says so: `agent_role_directory` flows
-  // agents.{id}.role_dir -> projects.{slug}.agents.{role}.role_dir, one way.
+  // agents.{id}.role_dir -> projects.{slug}.agents.{id}.role_dir, one way
+  // (keyed by agent id; PJAN-173 retired the role-keyed projection).
   // `pj init --provision-agent` used to write a "planned" entry here for an
   // employee nobody had hired yet; hiring is `flume hire <title>` now, and Flume
   // owns the record.
@@ -1780,7 +1781,7 @@ export async function executeProjectInitPlan(
               ...currentValue,
               ...value,
               ticket_provider: { ...(isRecord(currentValue.ticket_provider) ? currentValue.ticket_provider : {}), ...(isRecord(value.ticket_provider) ? value.ticket_provider : {}) },
-              agents: { ...(isRecord(currentValue.agents) ? currentValue.agents : {}), ...(isRecord(value.agents) ? value.agents : {}) },
+              agents: dropShadowedRoleKeys({ ...(isRecord(currentValue.agents) ? currentValue.agents : {}), ...(isRecord(value.agents) ? value.agents : {}) }),
               ...(value.notebook ? {
                 notebook: {
                   ...currentNotebook,
@@ -1839,11 +1840,45 @@ export async function executeProjectInitPlan(
   return { ok: errors.length === 0, plan, logs, errors, changedFiles: [...new Set(changedFiles)].sort() };
 }
 
+/**
+ * PJAN-173: the `.project.json` key for a registry agent entry. The only legacy
+ * form that needs a rename is the role-keyed one (`pm` for role `pm`), which
+ * becomes `<slug>-<role>`. Every other key is an agent id already (`bloodbank-pm`
+ * under slug `bb`, `pilot-pm` under `px`) and is kept verbatim: prefixing it
+ * with the slug minted a second key (`bb-bloodbank-pm`) beside the original.
+ */
+function agentEntryRole(entry: unknown): string | undefined {
+  const role = isRecord(entry) ? entry.role : undefined;
+  if (typeof role !== "string" || !role.trim()) return undefined;
+  try { return normalizeAgentRole(role); } catch { return undefined; }
+}
+
+/**
+ * PJAN-173: drop a role-keyed agent entry (key === its own normalized role, the
+ * legacy `pm` form) when ANOTHER key already declares the same role. That
+ * sibling is the real agent id; keeping both is what made a later refresh throw
+ * "declares more than one pm agent" after the manifest was written. A lone
+ * role-keyed entry, or one whose siblings have other roles, is never dropped.
+ */
+export function dropShadowedRoleKeys<T>(agents: Record<string, T>): Record<string, T> {
+  const entries = Object.entries(agents);
+  return Object.fromEntries(entries.filter(([key, entry]) => {
+    if (agentEntryRole(entry) !== key) return true;
+    return !entries.some(([other, sibling]) => other !== key && agentEntryRole(sibling) === key);
+  }));
+}
+
+function manifestAgentKey(slug: string, name: string, role: unknown, taken: Record<string, unknown>): string {
+  const rename = `${slug}-${name}`;
+  return agentEntryRole({ role }) === name && !Object.hasOwn(taken, rename) ? rename : name;
+}
+
 export function projectManifestFromRegistryProject(project: ProjectRecord): ProjectManifest {
   const { board_url: _derivedUrl, ...ticketProvider } = project.ticket_provider;
+  const recordAgents = dropShadowedRoleKeys(project.agents);
   const agents = Object.fromEntries(
-    Object.entries(project.agents).map(([name, agent]) => [
-      name.startsWith(`${project.slug}-`) ? name : `${project.slug}-${name}`,
+    Object.entries(recordAgents).map(([name, agent]) => [
+      manifestAgentKey(project.slug, name, agent.role, recordAgents),
       {
         ...agent,
         role: agent.role,

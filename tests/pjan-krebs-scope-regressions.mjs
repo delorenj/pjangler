@@ -360,7 +360,10 @@ test("pj init gives the new project a Krebs scope, and persists the PM the hire 
   assert.ok(existsSync(join(dir, "agents/hermes/pm/role.yaml")));
   const record = YAML.parse(readFileSync(registry, "utf8")).projects["init-ok"];
   assert.equal(record.ticket_provider.state, "linked");
-  assert.ok(record.agents?.pm, `the registry record carries the hired PM: ${JSON.stringify(record.agents)}`);
+  // PJAN-173: keyed by the agent id the hire wrote, never by the bare role.
+  const pms = Object.entries(record.agents ?? {}).filter(([, agent]) => agent.role === "pm");
+  assert.equal(pms.length, 1, `the registry record carries the hired PM: ${JSON.stringify(record.agents)}`);
+  assert.notEqual(pms[0][0], "pm", "the PM is keyed by its agent id, not its role");
 });
 
 test("pj init: a hire that fails is an advisory, never an init failure or a rollback", () => {
