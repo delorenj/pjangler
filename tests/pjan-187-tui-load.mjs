@@ -109,6 +109,42 @@ try {
     });
   }
 
+  console.log("built screen, shared chunk OUTSIDE dist/crank missing a file: still 'built', never 'not built' (PJAN-192)");
+  {
+    // The not-built decision is the filesystem's, never the message's: a built screen whose shared
+    // chunk lives elsewhere under dist/ (esbuild's dist/chunks/) and imports a missing file must
+    // not read as an unbuilt screen just because the importer is outside dist/crank/.
+    mkdirSync(join(workspace, "dist", "chunks"), { recursive: true });
+    writeFileSync(join(workspace, "dist", "chunks", "shared-pjan-192.js"), "import './gone-pjan-192.js';\nexport const s = 1;\n");
+    screen("needs-shared.js", "import '../chunks/shared-pjan-192.js';\nexport const m = 1;\n");
+    await assert.rejects(loadScreen("./crank/needs-shared.js", base), (error) => {
+      assert.ok(error instanceof TuiUnavailableError);
+      assert.match(error.message, /TUI screen \.\/crank\/needs-shared\.js is built but its dependencies are not installed/);
+      assert.match(error.message, /cannot find module '.*\/dist\/chunks\/gone-pjan-192\.js' imported by .*\/dist\/chunks\/shared-pjan-192\.js/);
+      assert.doesNotMatch(error.message, /is not built|npm run build/, "the screen exists; only its chunk's import is missing");
+      return true;
+    });
+  }
+
+  console.log("built screen, resolver wording Node no longer matches: the generic detail, still 'built' (PJAN-192)");
+  {
+    // A REAL resolver error (code and resolver frames intact) whose message is not the
+    // "Cannot find (package|module) '...' imported from ..." shape a future Node might drop.
+    screen(
+      "new-wording.js",
+      "try { await import('no-such-package-pjan-192'); } catch (e) { e.message = 'Unresolvable specifier no-such-package-pjan-192'; throw e; }\nexport const m = 1;\n",
+    );
+    await assert.rejects(loadScreen("./crank/new-wording.js", base), (error) => {
+      assert.ok(error instanceof TuiUnavailableError, "a real resolver failure is still reworded, whatever its wording");
+      assert.equal(
+        error.message,
+        "TUI screen ./crank/new-wording.js is built but its dependencies are not installed: an import of it cannot be resolved; " +
+          "run npm ci in this checkout, or reinstall the global package (npm i -g @delorenj/pjangler)",
+      );
+      return true;
+    });
+  }
+
   console.log("every other import failure propagates unchanged: never disguised as TuiUnavailableError");
   {
     screen("syntax.js", "export const = broken(\n");
