@@ -28,6 +28,7 @@ function refuses(args, expected, cwd = scratch) {
     assert.equal(payload.ok, false);
     assert.equal(payload.results, undefined, "refusal must not print a migration report");
     assert.match(payload.error, expected);
+    assert.equal(result.stderr, "", "under --json the refusal is on stdout only");
     return payload;
   }
   assert.equal(result.stdout, "", "refusal must not print a migration report");
@@ -104,6 +105,23 @@ try {
   assert.deepEqual(JSON.parse(dup.stdout).selectedRules, ["bmad.cli-roots"], "a repeated --rules id runs once");
   assert.deepEqual(readdirSync(existing), [], "follow-up refusals and dry runs write nothing");
   assert.deepEqual(readdirSync(home), [], "follow-up refusals write nothing to HOME");
+
+  // PJAN-237: every way migrate stops without a report speaks the same --json envelope. The hint is in the
+  // envelope too; the missing-rule and non-TTY refusals list the valid ids; an empty positional is refused
+  // rather than resolving to the cwd.
+  const ambiguousRules = refuses(["--rules", "skills.project-manifest", "bmad.cli-roots", "--json"], /cannot be combined/, existing);
+  assert.match(ambiguousRules.hint, /\.\/<name>/, "the ./<name> hint survives --json");
+  assert.match(refuses(["--rules", "skills.project-manifest", "bmad.cli-roots"], /cannot be combined/, existing).stderr, /\.\/<name>/);
+  const noRule = refuses(["--json"], /JSON output requires a rule-id, --rules or --all/, existing);
+  assert.ok(noRule.validRuleIds.includes("bmad.cli-roots"), "the missing-rule refusal lists what to pass");
+  refuses([], /Provide a rule-id, use --rules or --all, or run in an interactive terminal/, existing);
+  for (const args of [["", existing], ["bmad.cli-roots", ""], ["--all", ""], ["--rules", "bmad.cli-roots", ""]]) {
+    const payload = refuses([...args, "--json"], /empty positional argument/, existing);
+    assert.ok(payload.validRuleIds.length, `${JSON.stringify(args)} lists the valid ids`);
+    refuses(args, /empty positional argument/, existing);
+  }
+  assert.deepEqual(readdirSync(existing), [], "PJAN-237 refusals write nothing to the target or cwd");
+  assert.deepEqual(readdirSync(home), [], "PJAN-237 refusals write nothing to HOME");
 
   console.log("PJAN-146 migrate positional and target guards: passed");
 } finally {
