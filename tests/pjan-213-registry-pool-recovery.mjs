@@ -67,6 +67,7 @@ await quietError(async (logs) => {
     assert.equal(response.status, 200);
     assert.equal((await response.json()).ok, true);
   } finally { await service.close(); }
+  assert.equal(pool.listenerCount("error"), 0, "caller pool listener removed on close");
 });
 console.log("PASS registry service idle error and health 503-to-200 recovery");
 
@@ -86,13 +87,30 @@ await quietWarning(async () => {
   const service = await createRegistryService({ pool: retryPool, host: "127.0.0.1", port: 0 });
   try { assert.equal(retryPool.calls, 3); } finally { await service.close(); }
 });
-const permanentPool = new FakePool([transient("42501")]);
-await assert.rejects(createRegistryService({ pool: permanentPool, host: "127.0.0.1", port: 0 }), { code: "42501" });
-assert.equal(permanentPool.calls, 1, "permission errors fail immediately");
+for (const code of ["42501", "28P01", "42601", "3D000"]) {
+  const permanentPool = new FakePool([transient(code)]);
+  await assert.rejects(createRegistryService({ pool: permanentPool, host: "127.0.0.1", port: 0 }), { code });
+  assert.equal(permanentPool.calls, 1, `${code} fails immediately`);
+  assert.equal(permanentPool.listenerCount("error"), 0, "failed startup removes caller pool listener");
+}
+const missingFilePool = new FakePool([Object.assign(new Error("ENOENT: no such file or directory, open '/missing/root.crt'"), { code: "ENOENT" })]);
+await assert.rejects(createRegistryService({ pool: missingFilePool, host: "127.0.0.1", port: 0 }), { code: "ENOENT" });
+assert.equal(missingFilePool.calls, 1, "missing non-socket files are permanent");
 const exhausted = new FakePool(Array.from({ length: 5 }, () => transient("ECONNREFUSED")));
 await quietWarning(() => assert.rejects(createRegistryService({ pool: exhausted, host: "127.0.0.1", port: 0 }), { code: "ECONNREFUSED" }));
 assert.equal(exhausted.calls, 4, "transient startup errors have a finite attempt budget");
-console.log("PASS bounded transient startup retry, exhausted budget, and permanent failure fast path");
+assert.equal(exhausted.listenerCount("error"), 0, "retry exhaustion removes caller pool listener");
+const reusedPool = new FakePool();
+const callerListener = () => {};
+reusedPool.on("error", callerListener);
+for (let i = 0; i < 12; i++) {
+  const service = await createRegistryService({ pool: reusedPool, host: "127.0.0.1", port: 0 });
+  assert.equal(reusedPool.listenerCount("error"), 2);
+  await service.close();
+  assert.equal(reusedPool.listenerCount("error"), 1, "service removes only its own observer");
+}
+assert.equal(reusedPool.listeners("error")[0], callerListener);
+console.log("PASS bounded transient startup retry, permanent failure fast path and reusable pool listener lifecycle");
 
 // This real pool targets an unused loopback port, not a shared DB. Observe
 // pool.end() on failed startup so an owned pool cannot leak after retry exhaustion.

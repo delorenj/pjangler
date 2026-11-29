@@ -9,10 +9,23 @@ const RETRYABLE_CONNECTIVITY_CODES = new Set([
   'ECONNREFUSED', 'ECONNRESET', 'ETIMEDOUT', 'EHOSTUNREACH', 'ENETUNREACH',
   '57P01', '57P02', '57P03', '53300',
 ]);
+const RETRYABLE_HANDSHAKE_MESSAGES = new Set([
+  'Connection terminated unexpectedly',
+  'Connection terminated due to connection timeout',
+]);
 
-function retryableStartupError(error: unknown): boolean {
-  const code = (error as { code?: unknown } | null)?.code;
-  return typeof code === 'string' && (code.startsWith('08') || RETRYABLE_CONNECTIVITY_CODES.has(code));
+function retryableStartupError(error: unknown, pool: Pool): boolean {
+  if (!(error instanceof Error)) return false;
+  const code = (error as NodeJS.ErrnoException).code;
+  if (code === 'ENOENT') {
+    // An absent local PostgreSQL socket is transient while the server is starting.
+    // A missing certificate or other file is a configuration error, not a retry.
+    const socket = `.s.PGSQL.${process.env.PGPORT ?? '5432'}`;
+    const host = (pool.options as { host?: string } | undefined)?.host ?? process.env.PGHOST;
+    return !!host?.startsWith('/') && error.message.includes(socket);
+  }
+  if (typeof code === 'string') return code.startsWith('08') || RETRYABLE_CONNECTIVITY_CODES.has(code);
+  return RETRYABLE_HANDSHAKE_MESSAGES.has(error.message);
 }
 
 async function initializeWithRetry(index: ManifestIndex): Promise<void> {
@@ -21,7 +34,7 @@ async function initializeWithRetry(index: ManifestIndex): Promise<void> {
       await index.initialize();
       return;
     } catch (error) {
-      if (attempt >= STARTUP_RETRY_DELAYS_MS.length || !retryableStartupError(error)) throw error;
+      if (attempt >= STARTUP_RETRY_DELAYS_MS.length || !retryableStartupError(error, index.pool)) throw error;
       console.warn(`PJangler registry PostgreSQL startup unavailable; retrying (${attempt + 1}/${STARTUP_RETRY_DELAYS_MS.length}):`, error);
       await new Promise(resolve => setTimeout(resolve, STARTUP_RETRY_DELAYS_MS[attempt]));
     }
@@ -73,9 +86,9 @@ export function registryListeningMessage(service: { url: string; host: string })
 export async function createRegistryService(options: { pool?: Pool; port?: number; host?: string } = {}) {
   const host = options.host ?? registryBindHost();
   const pool = options.pool ?? new Pool({ database: process.env.PGDATABASE ?? '33god', connectionTimeoutMillis: 5000, statement_timeout: 15000 });
-  observeRegistryPoolErrors(pool);
+  const removePoolErrorListener = observeRegistryPoolErrors(pool);
   const index = new ManifestIndex(pool);
-  try { await initializeWithRetry(index); } catch (error) { if (!options.pool) await pool.end(); throw error; }
+  try { await initializeWithRetry(index); } catch (error) { try { if (!options.pool) await pool.end(); } finally { removePoolErrorListener(); } throw error; }
   const server = createServer(async (request, response) => {
     response.setHeader('content-type', 'application/json');
     response.setHeader('cache-control', 'no-store');
@@ -132,13 +145,15 @@ export async function createRegistryService(options: { pool?: Pool; port?: numbe
   await new Promise<void>((resolve, reject) => {
     server.once('error', reject);
     server.listen(options.port ?? Number(process.env.PJ_REGISTRY_PORT ?? 8764), host, () => { server.off('error', reject); resolve(); });
-  }).catch(async error => { if (!options.pool) await pool.end(); throw error; });
+  }).catch(async error => { try { if (!options.pool) await pool.end(); } finally { removePoolErrorListener(); } throw error; });
   const address = server.address();
   return {
     server, pool, index, host, url: registryLocalUrl(host, typeof address === 'object' ? address?.port : options.port),
     async close() {
-      await new Promise<void>((resolve, reject) => server.close(error => error ? reject(error) : resolve()));
-      if (!options.pool) await pool.end();
+      try {
+        await new Promise<void>((resolve, reject) => server.close(error => error ? reject(error) : resolve()));
+        if (!options.pool) await pool.end();
+      } finally { removePoolErrorListener(); }
     },
   };
 }
