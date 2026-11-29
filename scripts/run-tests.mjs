@@ -94,6 +94,7 @@ const SUITES = [
   "tests/pjan-128-skills-wiring-regressions.mjs",
   "tests/pjan-135-skill-roots-regressions.mjs",
   "tests/pjan-138-root-link-restore-regressions.mjs",
+  "tests/pjan-238-root-link-journal-regressions.mjs",
   "tests/pjan-135-skill-roots-safety-regressions.mjs",
   "tests/pjan-135-skill-roots-property.mjs",
   "tests/pjan-135-guidance-commands-regressions.mjs",
