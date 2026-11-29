@@ -840,7 +840,9 @@ async function runProjectInit(name: string | undefined, options: ProjectInitCliO
         live: options.live ?? false,
         projectSlug: target.slug,
         projectIdentifier: target.identifier,
-        ticketProvider: target.ticketProvider,
+        // The planner inherits the canonical binding itself; a display default
+        // is not an explicit request to revive a skipped provider.
+        ticketProvider: options.ticketProvider,
         boardId: target.boardId,
         boardUrl: options.boardUrl,
         skipPlane: options.skipBoard ?? false,
