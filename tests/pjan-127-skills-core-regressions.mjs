@@ -220,3 +220,26 @@ test("failed initial manifest publication reports no applied manifest write", ()
     assert.equal(existsSync(destination), false);
   } finally { f.close(); }
 });
+
+// PJAN-207: the template's docs must describe the skills flow that exists.
+// Rendered payload (everything CommonProject tracks under template/) may not
+// mention the retired `skills:sync` task or the deleted Python engine at all;
+// CommonProject's own docs may say the task is gone but never tell anyone to
+// run it or call Skillex pinned.
+test("CommonProject docs never advertise the retired skills:sync task or a pinned Skillex", () => {
+  const commonProject = join(root, "templates", "commonproject");
+  const listed = spawnSync("git", ["-C", commonProject, "ls-files", "--", "template"], { encoding: "utf8" });
+  assert.equal(listed.status, 0, listed.stderr);
+  const payload = listed.stdout.split("\n").filter(Boolean);
+  assert.ok(payload.length > 20, `CommonProject template listing looks empty (${payload.length} files)`);
+  const offenders = [];
+  for (const path of payload) {
+    const text = readFileSync(join(commonProject, path), "utf8");
+    if (/skills:sync|sync-skills\.py/.test(text)) offenders.push(`rendered ${path}`);
+  }
+  for (const path of ["AGENTS.md", "README.md"]) {
+    const text = readFileSync(join(commonProject, path), "utf8");
+    if (/mise run skills:sync|runs? the pinned Skillex|sync-skills\.py --scope|skillex 0\.1\./i.test(text)) offenders.push(path);
+  }
+  assert.deepEqual(offenders, [], "docs still tell users to run the retired skills task; point them at `pj skills sync --scope project --project .`");
+});
