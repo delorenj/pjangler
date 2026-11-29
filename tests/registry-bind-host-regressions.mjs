@@ -10,6 +10,7 @@ import "./helpers/hermetic-suite.mjs";
 // same trick as tests/pjan-36-regressions.mjs) and driven in-process with a stub
 // pool: binding a socket needs no database.
 import assert from "node:assert/strict";
+import { EventEmitter } from "node:events";
 import { mkdtempSync, rmSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -41,12 +42,14 @@ const READINESS = /http:\/\/127\.0\.0\.1:\d+/;
 
 /** Everything initialize() and GET /health ask of a pool, and nothing more. */
 function stubPool() {
+  const pool = new EventEmitter();
   const client = { async query() { return { rows: [] }; }, release() {} };
-  return {
+  Object.assign(pool, {
     async connect() { return client; },
     async query() { return { rows: [{ "?column?": 1 }] }; },
     async end() { throw new Error("an injected pool belongs to the caller; the service must not end it"); },
-  };
+  });
+  return pool;
 }
 
 async function withService(options, check) {

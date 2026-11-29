@@ -2,6 +2,31 @@ import { createServer, type IncomingMessage } from 'node:http';
 import { Pool } from 'pg';
 import { readFile } from 'node:fs/promises';
 import { ManifestIndex, RegistryError } from './manifestIndex';
+import { observeRegistryPoolErrors } from './poolErrors';
+
+const STARTUP_RETRY_DELAYS_MS = [250, 500, 1000];
+const RETRYABLE_CONNECTIVITY_CODES = new Set([
+  'ECONNREFUSED', 'ECONNRESET', 'ETIMEDOUT', 'EHOSTUNREACH', 'ENETUNREACH',
+  '57P01', '57P02', '57P03', '53300',
+]);
+
+function retryableStartupError(error: unknown): boolean {
+  const code = (error as { code?: unknown } | null)?.code;
+  return typeof code === 'string' && (code.startsWith('08') || RETRYABLE_CONNECTIVITY_CODES.has(code));
+}
+
+async function initializeWithRetry(index: ManifestIndex): Promise<void> {
+  for (let attempt = 0; ; attempt++) {
+    try {
+      await index.initialize();
+      return;
+    } catch (error) {
+      if (attempt >= STARTUP_RETRY_DELAYS_MS.length || !retryableStartupError(error)) throw error;
+      console.warn(`PJangler registry PostgreSQL startup unavailable; retrying (${attempt + 1}/${STARTUP_RETRY_DELAYS_MS.length}):`, error);
+      await new Promise(resolve => setTimeout(resolve, STARTUP_RETRY_DELAYS_MS[attempt]));
+    }
+  }
+}
 
 const MAX_BODY = 8 * 1024 * 1024;
 async function body(request: IncomingMessage): Promise<Record<string, any>> {
@@ -48,8 +73,9 @@ export function registryListeningMessage(service: { url: string; host: string })
 export async function createRegistryService(options: { pool?: Pool; port?: number; host?: string } = {}) {
   const host = options.host ?? registryBindHost();
   const pool = options.pool ?? new Pool({ database: process.env.PGDATABASE ?? '33god', connectionTimeoutMillis: 5000, statement_timeout: 15000 });
+  observeRegistryPoolErrors(pool);
   const index = new ManifestIndex(pool);
-  try { await index.initialize(); } catch (error) { if (!options.pool) await pool.end(); throw error; }
+  try { await initializeWithRetry(index); } catch (error) { if (!options.pool) await pool.end(); throw error; }
   const server = createServer(async (request, response) => {
     response.setHeader('content-type', 'application/json');
     response.setHeader('cache-control', 'no-store');
