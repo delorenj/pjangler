@@ -100,6 +100,27 @@ try {
     assert.equal(inventory.some((path) => path.startsWith(forbidden)), false, `packed development content: ${forbidden}`);
   }
   assert.equal(inventory.some((path) => path.includes("/__pycache__/") || path.endsWith(".pyc")), false, "packed artifact must exclude Python caches");
+  // PJAN-170: npm silently strips files whose basename is literally
+  // `.gitignore` or `.npmrc`, at any depth, even inside a `files` allowlist.
+  // The hook layer's ignore therefore ships as `.gitignore.jinja` (Copier's
+  // `_templates_suffix` removes the suffix on render). Guard the whole
+  // template payload, not only that file: every file CommonProject tracks
+  // under template/ must be in the tarball, so the next stripped name fails
+  // here instead of vanishing for npm installs.
+  assert.ok(
+    inventory.includes("package/templates/commonproject/template/.agents/hooks/.gitignore.jinja"),
+    "the hook-layer ignore must ship under its pack-safe name",
+  );
+  const trackedTemplate = run("git", ["-C", join(root, "templates", "commonproject"), "ls-files", "--", "template"])
+    .stdout.split("\n").filter(Boolean).map((path) => `package/templates/commonproject/${path}`);
+  assert.ok(trackedTemplate.length > 20, `CommonProject template listing looks empty (${trackedTemplate.length} files)`);
+  const packedSet = new Set(inventory);
+  const droppedFromPack = trackedTemplate.filter((path) => !packedSet.has(path));
+  assert.deepEqual(
+    droppedFromPack,
+    [],
+    "npm pack dropped tracked template files; rename literal .gitignore/.npmrc basenames to a .jinja form",
+  );
   // No sourcemap may reappear in the published artifact.
   //
   // FIRST, before the size ceiling, and that ordering is the point: a map that
@@ -236,6 +257,18 @@ try {
   assert.doesNotMatch(renderedIgnore, /^!\.(?:claude|codex|gemini|copilot|opencode|kimi-code|zcode)\//m);
   assert.doesNotMatch(renderedIgnore, /^\.(?:claude|codex|gemini|copilot|opencode|kimi-code|zcode)\//m, "global client rules must not be copied into the repo contract");
   for (const cliRoot of unsupportedRoots) assert.equal(existsSync(join(target, cliRoot)), false, `unsupported generated root ${cliRoot}`);
+
+  // PJAN-170: rendered from the packed artifact, the hook layer keeps its
+  // runtime-state ignore under the real name, with no `.jinja` left behind.
+  const hookIgnore = join(target, ".agents", "hooks", ".gitignore");
+  assert.equal(existsSync(hookIgnore), true, "packed init must render .agents/hooks/.gitignore");
+  assert.match(readFileSync(hookIgnore, "utf8"), /^\.lastagent$/m, "hook ignore must keep the .lastagent exclusion");
+  assert.equal(existsSync(`${hookIgnore}.jinja`), false, "the .jinja suffix must not survive rendering");
+  assert.equal(
+    run("git", ["check-ignore", "-q", ".agents/hooks/.lastagent"], { cwd: target, env: retryEnv, allowFailure: true }).status,
+    0,
+    ".agents/hooks/.lastagent must be ignored in the generated project",
+  );
 
   const configToml = readFileSync(join(target, "_bmad", "config.toml"), "utf8");
   assert.match(configToml, /^project_name = "Requested PJAN 57 Name"$/m);
