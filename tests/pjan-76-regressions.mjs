@@ -23,7 +23,7 @@ import { hermeticEnv, hermeticScratch } from "./helpers/hermetic-env.mjs";
 // in the create test below, which does run the real installer.
 
 import assert from "node:assert/strict";
-import { existsSync, lstatSync, mkdirSync, readFileSync, readlinkSync, readdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { existsSync, lstatSync, mkdirSync, readFileSync, readlinkSync, readdirSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
 import { join, relative, resolve } from "node:path";
 import { spawnSync } from "node:child_process";
 
@@ -277,13 +277,13 @@ check("an init on a cold cache installs BMAD and emits only supported CLI roots"
   assert.equal(readFileSync(join(custom, "SKILL.md"), "utf8"), "personal bytes\n");
 
   // The same refusal must happen for a dangling custom link and in dry-run.
-  rmSync(personal);
+  unlinkSync(personal);
   symlinkSync(join(workspace, "unknown-missing-skill"), personal);
   assert.equal(migrate(true).rule.status, "blocked");
   assert.equal(lstatSync(personal).isSymbolicLink(), true);
   assert.equal(lstatSync(pendingLink).isSymbolicLink(), true);
-  rmSync(personal);
-  rmSync(pendingLink);
+  unlinkSync(personal);
+  unlinkSync(pendingLink);
 
   // Every supported physical skill root, canonical included: live absolute,
   // live relative, and dangling pack targets. Unlink only the projection.
@@ -293,7 +293,7 @@ check("an init on a cold cache installs BMAD and emits only supported CLI roots"
   for (const [index, skillRoot] of allRoots.entries()) {
     // Init's CLI aliases point to canonical: replace the alias with an empty
     // physical directory so each projection can be verified independently.
-    if (lstatSync(skillRoot).isSymbolicLink()) rmSync(skillRoot);
+    if (lstatSync(skillRoot).isSymbolicLink()) unlinkSync(skillRoot);
     mkdirSync(skillRoot, { recursive: true });
     const name = `bmad-retired-${index}`;
     const destination = join(skillRoot, name);
@@ -336,7 +336,7 @@ check("an init on a cold cache installs BMAD and emits only supported CLI roots"
   assert.match(JSON.stringify(refusedAlias.rule), /\.zcode\/skills/);
   assert.ok(lstatSync(foreignLink).isSymbolicLink());
   assert.equal(readlinkSync(alias), foreign);
-  rmSync(alias);
+  unlinkSync(alias);
   mkdirSync(alias);
   const cliCustom = join(alias, "bmad-my-cli-custom");
   symlinkSync(relative(alias, custom), cliCustom);
