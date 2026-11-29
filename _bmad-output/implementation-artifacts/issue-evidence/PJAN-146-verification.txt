@@ -92,3 +92,32 @@ Independent review of exact candidate b6576c81dfa1514c26e5b8c0d6d44cd4c4815508
 Landing: branch pjan-146-verify (evidence-only delta on origin/main) merged into
 main and pushed under standing owner authority after the independent review
 above. Landed verification results are recorded below this line once produced.
+
+Landed record — 2026-11-29
+
+Integration: shared main fast-forwarded by `git pull --no-rebase origin main`
+(42efd58 -> fd1247b; upstream delta touched none of the locally dirty unrelated
+files), then `git merge --no-ff pjan-146-verify` (evidence file only, no
+conflicts), then `git push origin main`.
+  Remote main: 1f60b89ccb38aebc832952a7df848e5fe2124bd4
+  https://github.com/delorenj/pjangler/commit/1f60b89ccb38aebc832952a7df848e5fe2124bd4
+  Ancestry verified on fetched origin/main: implementation source tip
+  15262e5fffba294f35113f176c53867380b94f64 and evidence commits b6576c8 and
+  521ee778bf5a70630489829304c31089dbf7160c are all ancestors.
+
+Landed verification, clean worktree of exact remote main 1f60b89
+(.worktrees/PJAN-146-landed, detached, submodule initialized, npm ci):
+  npm run build                              EXIT 0
+  npm run typecheck                          EXIT 0
+  node tests/pjan-146-migrate-guards.mjs     EXIT 0
+  node tests/pjan-114-add-guard-regressions.mjs EXIT 0
+  node tests/parity-migrate-regressions.mjs  EXIT 0
+  node tests/pjan-36-regressions.mjs         EXIT 0
+  node tests/pjan-75-regressions.mjs         EXIT 0
+  node tests/usage-portability.test.mjs      EXIT 0
+
+The unrelated dirty files on the shared main checkout
+(_bmad-output/implementation-artifacts/bloodbank-events.jsonl,
+src/project/boardQuery.ts, tests/pjan-87-board-read-regressions.mjs,
+runtime/intake-decisions.jsonl, tests/pjan-120-credential-parity.mjs) were
+preserved untouched through pull, merge and push. No board writes by this worker.
