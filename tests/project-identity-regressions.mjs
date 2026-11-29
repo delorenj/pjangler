@@ -1183,7 +1183,6 @@ check("init inherits declared scopes but refuses conflicts", () => {
   assert.throws(() => planProjectInit(input), /Project board_id already registered/);
 });
 
-for (const dir of cleanup) rmSync(dir, { recursive: true, force: true });
 await checkAsync("shared claimants move together without apply-order churn", async () => {
   const dir = makeDir("shared-relocation");
   const registryPath = join(dir, "projects.yaml");
@@ -1248,6 +1247,7 @@ await checkAsync("a relocation into another claimant's workspace preserves both 
   assert.equal(loadProjectRegistry(registryPath).projects.moving.ticket_provider.workspace, "33god");
 });
 
+for (const dir of cleanup) rmSync(dir, { recursive: true, force: true });
 if (failures) {
   console.log(`project identity regressions: ${failures} assertion(s) failed`);
   process.exit(1);
