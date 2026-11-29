@@ -13,7 +13,7 @@ All three use branch `PJAN-17-recovery`. These are implementation candidates for
 | Owner | Tested source revision / remote commit | Isolated worktree |
 | --- | --- | --- |
 | pjangler | [`c83aadeac84b149b608dc1ab1fb361169869feaa`](https://github.com/delorenj/pjangler/commit/c83aadeac84b149b608dc1ab1fb361169869feaa); this evidence receives a separate documentation-only follow-up | `/home/delorenj/code/33GOD/pjangler/.worktrees/PJAN-17-recovery` |
-| Flume | [`a63bdeef3fef6560a610862ffa8ccc721c8c5fdb`](https://github.com/delorenj/flume/commit/a63bdeef3fef6560a610862ffa8ccc721c8c5fdb) | `/home/delorenj/code/33GOD/flume/.worktrees/PJAN-17-recovery` |
+| Flume | [`82fd70e9326b21c007a22258689db6d8978bbf6e`](https://github.com/delorenj/flume/commit/82fd70e9326b21c007a22258689db6d8978bbf6e); includes the F1/F2 review repairs below | `/home/delorenj/code/33GOD/flume/.worktrees/PJAN-17-recovery` |
 | Hermes | [`898086f1fb500565b3471591ae986018b0e96e29`](https://github.com/delorenj/hermes-agent-template/commit/898086f1fb500565b3471591ae986018b0e96e29) | `/home/delorenj/code/33GOD/hermes-agent-template/.worktrees/PJAN-17-recovery` |
 
 - pjangler preserves existing absent/none/skipped binding intent without an explicit supported selection or board link. The CLI no longer passes a derived display default as an explicit request. Preview keeps manifest/registry bytes unchanged; apply retains binding semantics while using the existing required-field and provenance normalization. Fresh-project Plane defaults and explicit supported opt-in remain. Two preflight provisioning fixtures now explicitly select Plane rather than relying on the removed implicit adoption behavior.
@@ -37,6 +37,27 @@ All logs below share the prefix `/home/delorenj/.hermes/profiles/pjangler-pm/cac
 | All three scoped diffs `git diff --check`; both adapter mirror `cmp` checks | 0 | direct terminal output |
 
 Initial namespace/device/ownership attempts were corrected in the disposable harness, not by weakening receipt safety. An initial full run lacking PostgreSQL was aborted (`pjangler-full-missing-pg-aborted.log`). The first complete PostgreSQL-backed run was 132/133, exit 1 (`pjangler-full.log`): the sole failing suite contained two implicit-provider provisioning fixtures directly affected by the new adoption contract. Those fixtures now explicitly select Plane; targeted and complete reruns both pass. No unrelated failure is silently attributed or fixed.
+
+### Independent review F1/F2 repair (2026-11-29)
+
+Independent reviewer `sa-0-b84b9b71` returned **FAIL** on the preceding Flume candidate: supported Plane/Trello identity bypassed both canonical `skipped` consent and present identity-field shape checks. The earlier passing gates did not cover these ordinary APPLY cases. Pjangler and Hermes had no actionable review findings and their source is unchanged in this repair.
+
+Flume `82fd70e9326b21c007a22258689db6d8978bbf6e` repairs only those boundaries:
+
+- **F1:** the canonical resolver now returns provider identity separately from its skipped provisioning grant. Prompt and direct-render entrypoints carry `state: skipped` into `skipPlane` before Copier env/credentials are prepared; the deferred external-board command rechecks the same negative grant before dispatch. Supported identity alone never cancels the skip. Ordinary `HireRecipe.init(... dryRun: false)` fixtures for **both Plane and Trello**, with no caller `local`/`skipPlane` workaround and disposable credentials available, pass through real Copier and the committed pin's real `42-ticket-provider.sh`: effective `SKIP_PLANE=1`, credentials scrubbed, adapter invocation **0**, canonical binding retained. Corresponding `deferred` positive controls reach each fixture adapter exactly once and link the fixture board, so a disconnected marker cannot produce a false PASS.
+- **F2:** present `board_id` and `workspace` fields must be strings before the supported-provider return. The review's object Plane board, numeric Trello board and object Plane workspace cases join the permanent matrix: **15 cases**, each tested through Prompt/Validate/RunCopier direct commands and recipe dry/APPLY. Every rejection leaves repo paths/bytes unchanged, host config absent, Copier/credential/network-tool markers absent and fetch count **0**. Missing and empty supported identity strings retain their previous behavior; no unrelated schema is added.
+
+Actual checks on the **committed isolated Flume revision** (same scratch log prefix as above):
+
+| Command | Exit / result | Log |
+| --- | --- | --- |
+| `node scripts/run-tests.mjs pjan-17-provider pm-launch-mode pm-launch-copy-gate scaffold-conditional role-hire project-modes` | **0; typecheck/build; 6/6 selected suites passed**; bounded wrapper 106.0 seconds | `flume-review-fixes.log` |
+| `node tests/pjan-17-provider-bindings.mjs` | **0**; F1 ordinary APPLY + positive controls; F2 15 matrices; zero live requests; both providers rendered through committed Hermes pin | `flume-review-fixes-details.log` |
+| `node --check tests/pjan-17-provider-bindings.mjs`, `git diff --check` | 0 | terminal output |
+
+The APPLY regression intentionally fences off unrelated host tasks: its Copier wrapper delegates rendering to real installed Copier, executes the pinned real board script with marker-only fixture adapters, then returns fixture status **42** after that board step exits **0**, preventing later gateway/profile effects. These are real recipe APPLY boundary regressions, **not a claim of successful end-to-end hires**. The test runner used a scratch-backed filesystem namespace, disposable HOME/XDG and an unshared network namespace. The consumer pin remains `898086f1fb500565b3471591ae986018b0e96e29`; no Hermes or deployed script was edited. Flume repair diff: `flume-review-fixes.diff`.
+
+Flume task-branch push and `git ls-remote` both confirm `82fd70e9326b21c007a22258689db6d8978bbf6e`. This evidence is the only new pjangler change. Its unchanged 133-suite full gate was not repeated, per owner direction. **Parent independent re-review remains required; no main landing, Plane write, live board, deployment or credential change occurred.**
 
 ### Review and landing limits
 
