@@ -968,7 +968,14 @@ async function reconcileOneProject(
   // searching every workspace is what turns james-brennan's "33god/JAME" into
   // "automaticai/JIMB" instead of stamping a provider identifier onto a record
   // that names the wrong workspace.
-  for (const [workspace, boards] of ctx.boardsByWorkspace) {
+  // Verify the recorded workspace first. A board ID may occur in another
+  // workspace too; only search those scopes when its recorded binding is absent.
+  const recordedWorkspace = (provider.workspace ?? "").trim();
+  const providerWorkspaces = [...ctx.boardsByWorkspace];
+  providerWorkspaces.sort(([left], [right]) =>
+    Number(right.toLowerCase() === recordedWorkspace.toLowerCase()) -
+    Number(left.toLowerCase() === recordedWorkspace.toLowerCase()));
+  for (const [workspace, boards] of providerWorkspaces) {
     const board = boards.get(boardId);
     if (!board) continue;
     const destinationOwners = claimed.get(claimKey(workspace, boardId));

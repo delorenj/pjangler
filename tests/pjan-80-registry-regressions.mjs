@@ -397,6 +397,72 @@ try {
     await ok('/v1/remove', 'POST', { project_id: name });
   }
   console.log('PASS PJAN-200 collision diagnostics: missing/duplicate scope, multiple defaults, different board; recorded evidence unchanged');
+  for (const projectId of Object.keys((await ok()).projects)) await ok('/v1/remove', 'POST', { project_id: projectId });
+  const workspacePaths = new Map();
+  for (const [name, workspace] of [['workspace-one', '33god'], ['workspace-two', 'automaticai']]) {
+    const path = manifest(name, {
+      project_id: name, project_name: name, agents: {},
+      ticket_provider: {
+        type: 'plane', workspace, board_id: boardId, identifier: 'TOLT', state: 'linked',
+        identifier_source: 'provider', identifier_fetched_at: options.now.toISOString(),
+        board_confirmed_at: options.now.toISOString(), scope_label: `repo:${name}`,
+      },
+    });
+    workspacePaths.set(name, path);
+    await ok('/v1/index', 'POST', { manifest_path: path });
+  }
+  const workspaceOptions = {
+    ...options,
+    fetchBoards: async (workspace) => new Map([[boardId, {
+      id: boardId, workspace, identifier: 'TOLT', name: 'TOLT', archived: false,
+    }]]),
+  };
+  const beforeWorkspaces = (await db.query('SELECT project_id, content_hash, xmin::text AS version FROM pjangler_index.projects ORDER BY project_id')).rows;
+  const separateWorkspaces = await reconcileProjectIdentity({ ...workspaceOptions, apply: true });
+  assert.equal(separateWorkspaces.ok, true, JSON.stringify(separateWorkspaces.errors));
+  assert.ok(separateWorkspaces.projects.every((project) => project.status === 'linked'));
+  assert.equal(separateWorkspaces.changes.projects.length, 0);
+  for (const [name, workspace] of [['workspace-one', '33god'], ['workspace-two', 'automaticai']]) {
+    for (const provider of [read(workspacePaths.get(name)).ticket_provider, (await ok()).projects[name].ticket_provider,
+      (await db.query('SELECT snapshot FROM pjangler_index.projects WHERE project_id=$1', [name])).rows[0].snapshot.ticket_provider]) {
+      assert.equal(provider.workspace, workspace);
+      assert.equal(provider.board_id, boardId);
+      assert.equal(provider.identifier, 'TOLT');
+    }
+  }
+  assert.deepEqual((await db.query('SELECT project_id, content_hash, xmin::text AS version FROM pjangler_index.projects ORDER BY project_id')).rows, beforeWorkspaces);
+  console.log('PASS PJAN-200 same board-id text in separate workspaces remains linked through disposable service');
+  const projectEntry = join(temp, 'project.mjs');
+  buildSync({ entryPoints: [join(root, 'src/project/index.ts')], outfile: projectEntry, bundle: true, platform: 'node', format: 'esm', packages: 'external' });
+  const { planProjectInit } = await import(projectEntry);
+  const planInput = (name, targetDir) => ({
+    name, targetDir, registryPath: url, pjanglerRoot: root, projectSlug: name,
+    skipPlane: true, provisionTicketBoard: false, scaffold: false,
+  });
+  for (const projectId of Object.keys((await ok()).projects)) await ok('/v1/remove', 'POST', { project_id: projectId });
+  const normalizedClaim = (name, board, label, isDefault = false, identifier = 'TOLT') => ({
+    project_id: name, project_name: name, agents: {},
+    ticket_provider: {
+      type: 'plane', workspace: '33god', board_id: board, identifier,
+      identifier_source: 'provider', identifier_fetched_at: '2026-01-01T00:00:00.000Z',
+      board_confirmed_at: '2026-01-01T00:00:00.000Z', state: 'linked',
+      ...(label ? { scope_label: label } : {}), ...(isDefault ? { scope_default: true } : {}),
+    },
+  });
+  await ok('/v1/index', 'POST', { manifest_path: manifest('existing-solo', normalizedClaim('existing-solo', `${boardId} `, '', false, 'STALE')) });
+  const undeclaredTarget = join(temp, 'init-undeclared'); mkdirSync(undeclaredTarget);
+  writeFileSync(join(undeclaredTarget, '.project.json'), `${JSON.stringify(normalizedClaim('init-undeclared', boardId, '', false, 'OTHER'))}\n`);
+  assert.throws(() => planProjectInit(planInput('init-undeclared', undeclaredTarget)), /Project board_id already registered/);
+  await ok('/v1/remove', 'POST', { project_id: 'existing-solo' });
+  for (const [name, board, label] of [['existing-one', `${boardId} `, 'repo:one'], ['existing-two', ` ${boardId}`, 'repo:two']]) {
+    await ok('/v1/index', 'POST', { manifest_path: manifest(name, normalizedClaim(name, board, label, true)) });
+  }
+  const intruderTarget = join(temp, 'init-intruder'); mkdirSync(intruderTarget);
+  writeFileSync(join(intruderTarget, '.project.json'), `${JSON.stringify(normalizedClaim('init-intruder', boardId, 'repo:three'))}\n`);
+  const beforeInit = (await db.query('SELECT project_id, content_hash, xmin::text AS version FROM pjangler_index.projects ORDER BY project_id')).rows;
+  assert.throws(() => planProjectInit(planInput('init-intruder', intruderTarget)), /Project board_id already registered/);
+  assert.deepEqual((await db.query('SELECT project_id, content_hash, xmin::text AS version FROM pjangler_index.projects ORDER BY project_id')).rows, beforeInit);
+  console.log('PASS PJAN-200 init rejects whitespace-normalized undeclared and full-group default conflicts through disposable service');
 } finally {
   if (child && child.exitCode === null) { child.kill('SIGTERM'); await new Promise(resolve => child.once('exit', resolve)); }
   if (db) await db.end();

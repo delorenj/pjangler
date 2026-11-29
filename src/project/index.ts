@@ -2130,25 +2130,27 @@ function validateNoDuplicateProject(registry: ProjectRegistry, project: ProjectR
   if (existingSameSlug && !overwrite && resolve(existingSameSlug.repo_path) !== resolve(project.repo_path)) {
     throw new Error(`Project slug already exists in registry: ${project.slug}`);
   }
+  const scope = ticketProviderScope(project.ticket_provider);
+  const boardId = project.ticket_provider.board_id?.trim();
+  const identifier = project.ticket_provider.identifier?.trim().toUpperCase();
+  const sameScope: ProjectRecord[] = [];
   for (const [slug, existing] of Object.entries(registry.projects)) {
     if (slug === project.slug) continue;
     if (resolve(existing.repo_path) === resolve(project.repo_path)) {
       throw new Error(`Project repo_path already registered by ${slug}: ${project.repo_path}`);
     }
-    if (ticketProviderScope(existing.ticket_provider) !== ticketProviderScope(project.ticket_provider)) continue;
-    if (existing.ticket_provider.board_id?.trim() && existing.ticket_provider.board_id === project.ticket_provider.board_id) {
-      const claims = [project, ...Object.values(registry.projects).filter((record) =>
-        record.slug !== project.slug && ticketProviderScope(record.ticket_provider) === ticketProviderScope(project.ticket_provider) &&
-        record.ticket_provider.board_id?.trim() === project.ticket_provider.board_id?.trim()
-      )];
-      if (sharedBoardConflict(claims.map((claim) => claim.ticket_provider))) {
-        throw new Error(`Project board_id already registered by ${slug}: ${project.ticket_provider.board_id}`);
-      }
+    if (ticketProviderScope(existing.ticket_provider) === scope) sameScope.push(existing);
+  }
+  if (boardId) {
+    const boardClaims = sameScope.filter((existing) => existing.ticket_provider.board_id?.trim() === boardId);
+    if (boardClaims.length && sharedBoardConflict([project.ticket_provider, ...boardClaims.map((claim) => claim.ticket_provider)])) {
+      throw new Error(`Project board_id already registered by ${boardClaims[0]!.slug}: ${project.ticket_provider.board_id}`);
     }
-    if (existing.ticket_provider.identifier && existing.ticket_provider.identifier.toUpperCase() === project.ticket_provider.identifier?.toUpperCase()) {
-      if (sharedBoardConflict([existing.ticket_provider, project.ticket_provider])) {
-        throw new Error(`Project identifier already registered by ${slug}: ${project.ticket_provider.identifier}`);
-      }
+  }
+  if (identifier) {
+    const identifierClaims = sameScope.filter((existing) => existing.ticket_provider.identifier?.trim().toUpperCase() === identifier);
+    if (identifierClaims.length && sharedBoardConflict([project.ticket_provider, ...identifierClaims.map((claim) => claim.ticket_provider)])) {
+      throw new Error(`Project identifier already registered by ${identifierClaims[0]!.slug}: ${project.ticket_provider.identifier}`);
     }
   }
 }

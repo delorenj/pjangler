@@ -1210,6 +1210,29 @@ await checkAsync("shared claimants move together without apply-order churn", asy
   assert.equal((await runProjects({ registryPath, hermesRegistryPath }, { apply: true, fetchBoards })).changes.projects.length, 0);
 });
 
+await checkAsync("identical board IDs in separate workspaces reconcile against their own provider scope", async () => {
+  const dir = makeDir("shared-workspaces");
+  const registryPath = join(dir, "projects.yaml");
+  const hermesRegistryPath = join(dir, "agents.yaml");
+  writeFileSync(hermesRegistryPath, "schema_version: 1\nagents: {}\n");
+  saveProjectRegistry(registryOf(
+    sharedRecord("workspace-one", "repo:one"),
+    sharedRecord("workspace-two", "repo:two", false, { workspace: "automaticai" }),
+  ), registryPath);
+  const fixture = { registryPath, hermesRegistryPath };
+  const fetchBoards = async (workspace) => new Map([[BOARD.shared, {
+    id: BOARD.shared, workspace, identifier: "TOLT", name: "TOLT", archived: false,
+  }]]);
+  const report = await runProjects(fixture, { apply: true, fetchBoards });
+  assert.equal(report.ok, true, JSON.stringify(report.errors));
+  for (const record of Object.values(loadProjectRegistry(registryPath).projects)) {
+    assert.equal(record.ticket_provider.board_id, BOARD.shared);
+    assert.equal(record.ticket_provider.identifier, "TOLT");
+    assert.equal(record.ticket_provider.state, "linked");
+  }
+  assert.equal((await runProjects(fixture, { apply: true, fetchBoards })).changes.projects.length, 0);
+});
+
 await checkAsync("a relocation into another claimant's workspace preserves both bindings", async () => {
   const dir = makeDir("shared-boundary");
   const registryPath = join(dir, "projects.yaml");
