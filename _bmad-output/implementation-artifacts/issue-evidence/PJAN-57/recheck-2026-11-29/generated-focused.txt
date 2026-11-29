@@ -1,0 +1,1 @@
+PJAN-57 packed generated-project lifecycle: PASS (delorenj-pjangler-1.5.73.tgz, 736492 bytes, 73 entries)

@@ -1,0 +1,5 @@
+npm notice run @delorenj/pjangler@1.5.73 test:bmad-config-authority
+npm notice run node tests/pjan-166-bmb-setup-contract.mjs
+PJAN-166 real fresh init: 6.12.1; seven harness help projections; Core help catalog
+PJAN-166 existing migration: bmad-method 6.12.1; bmb v2.2.2, cis v0.3.2; Core help 11239 bytes / 9 entries
+PJAN-166 BMB config-authority contract passed (real bmad-method install, real bmad-bmb-setup scripts, Contract A rows 1-7 on real trees, repeat setup/repair x3 each checked against the model, scripts-only restore with no reinstall)

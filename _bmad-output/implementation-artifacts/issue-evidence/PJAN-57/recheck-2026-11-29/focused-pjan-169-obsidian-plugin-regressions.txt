@@ -1,0 +1,1 @@
+pjan-169 obsidian-plugin regressions: ok

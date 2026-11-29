@@ -1,0 +1,7 @@
+pjan-210 hub versioning
+  ok   the audit stands down for a hub app and names the hub as the version authority
+  ok   migrating it by id writes nothing
+  ok   adopting a hub app leaves its version, deploy and ship tasks byte-identical and adds no version machinery
+  ok   an adopted hub app stays in parity: the rule still stands down and a later migrate changes nothing
+  ok   without tools/ci/mobile-deploy.json the rule still installs the managed block
+pjan-210: hub versioning regressions passed

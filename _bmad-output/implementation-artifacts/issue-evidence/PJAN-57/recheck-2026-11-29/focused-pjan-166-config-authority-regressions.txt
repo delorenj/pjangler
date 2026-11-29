@@ -1,0 +1,32 @@
+✔ row 1, fresh install: passes, and core/config.yaml is no longer a sentinel (1059.78567ms)
+✔ row 2, post-BMB exactly as the skill prescribes: fails on the manifest only, naming the cause and the remedy (1166.693841ms)
+✔ row 3, post-BMB + reinstall: preview writes nothing, migrate restores the install record, audit passes (1332.45209ms)
+✔ AC3 flow: install -> BMB setup -> audit -> repeat setup -> audit -> repair, converging every time (2418.522766ms)
+✔ row 4, a post-BMB tree whose _config survived (the 33GOD shape): passes (574.432823ms)
+✔ row 5, config.toml missing: fails, and migrate restores it (922.283349ms)
+✔ row 6, scripts/ missing: fails (new coverage), one line per missing resolver script, each naming the repair (1154.060136ms)
+✔ a clean scaffold on an install bmad.setup-scripts declines: migrate carries no restore line (481.036751ms)
+✔ row 6 on a fresh clone or worktree: git ignores _bmad/scripts, and the line says so only when git does (1324.814773ms)
+✔ row 7, cis/config.yaml missing: fails, with and without a consolidated config (1192.879957ms)
+✔ rule 4: the consolidated config satisfies a module only when it parses to a mapping with that module's key (3838.409886ms)
+✔ rule 4: the per-module file alone is enough, even beside an unparseable consolidated config (594.521569ms)
+✔ a missing install record names a cause only when the tree shows it (4825.977147ms)
+✔ project_name: a wrong [core] value is reported, previewed, and restored by migrate (1059.030827ms)
+✔ runtime TOML: malformed native config and foreign project_name cannot fool CLI audit (1155.685956ms)
+✔ scripts are the only gap: migrate restores them from the verified pinned package, with no reinstall and no other write (3654.977686ms)
+✔ scripts plus another issue: the scripts restore, and the installer path takes only the rest (a wrong project_name) (564.46848ms)
+✔ a sentinel the install cannot attest: no partial restore; the dry run and the real run both take the installer path (596.769293ms)
+✔ a non-sentinel script the install cannot attest: the sentinels restore, and the result says what was left (950.528118ms)
+✔ a clone missing the scripts AND the install record: scripts restored, the installer path takes the rest (799.927564ms)
+✔ an invalid install record: migrate is blocked and restores nothing, even with every script attested (642.597548ms)
+✔ a symlinked _bmad/scripts: migrate is blocked with the refusal and writes nothing through the link (667.331862ms)
+✔ migrate: an installer that exits 0 and repairs nothing is partial, not applied (1335.961743ms)
+✔ init (`pj recipe run bmad`): an installer that exits 0 and repairs nothing fails the postcondition (699.357431ms)
+ℹ tests 24
+ℹ suites 0
+ℹ pass 24
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 33024.783047

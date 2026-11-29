@@ -1,0 +1,36 @@
+✔ F1/A1: a .agents/skills link back into the alias entry is never a duplicate; the only copy survives and the root blocks (665.018719ms)
+✔ F1/s8: a counterpart link into another CLI root keeps both identical copies (140.051474ms)
+✔ F3: an alias link whose .agents/skills counterpart resolves back through it keeps the only pointer (138.447308ms)
+✔ F9/A2: a link into another CLI root's real entry is not that entry's duplicate; content survives every run and converges (150.584446ms)
+✔ F2/A4: .agents -> .claude blocks every conversion; nothing is dropped as its own duplicate (30.482445ms)
+✔ F2/s3: .agents -> a shared directory never moves project skills out of the repository (29.344201ms)
+✔ F2 through the rule: skills.project-manifest never deletes before skillex refuses a symlinked .agents (49.192522ms)
+✔ F10/B1: a CLI skills root that is its own git clone is never relocated (72.414237ms)
+✔ F10/B2: a submodule at a CLI skills root is never relocated and the parent stays operable (171.253048ms)
+✔ F10: an entry holding its own .git is never moved (58.701336ms)
+✔ F4/F13: tracked alias links block: nothing is untracked, moved or deleted (175.090249ms)
+✔ F5/F12: sibling-relative links survive in one run with their relative text, and dry run matches apply (78.133799ms)
+✔ F5 through migrate --all: bmad.cli-roots never drops a link the skills conversion left behind (810.096756ms)
+✔ F6: a nested link that climbs out of its entry blocks the move (41.901243ms)
+✔ F6: same-text nested links that resolve to different content are not duplicates (51.681491ms)
+✔ F7: executable bits are part of identity for both the duplicate and the stub rule (135.888893ms)
+✔ F8: the whole-root plan is exactly what apply does across aliases (138.818266ms)
+✔ F11/D1: dry run reports what apply achieves when a moved real directory collides with a selected catalog skill (831.854967ms)
+✔ F11/D2: dry run sees every root collision, not only the first (1049.566724ms)
+✔ a blocked root collision leaves every other legacy link in place: no name loses its link while the sync is refused (921.626413ms)
+✔ F15: aliases skillex migrate --apply wrote are left alone and the repo converges (real skillex CLI) (1787.774933ms)
+✔ F15/s5: following pj's own guidance (skillex migrate --apply) and then pj migrate --all converges (real skillex CLI) (2648.797874ms)
+✔ F15 end to end through the real pj CLI: skillex migrate --apply, then pj migrate, never breaks skillex ownership (6873.880646ms)
+✔ a step that fails mid-apply rolls every earlier step back and leaves the repo exactly as it was (32.186913ms)
+✔ a post-apply mismatch found on disk is reversed from the journal and reported blocked (43.287618ms)
+✔ an interrupted run blocks the next plan with its restore instructions, and following them restores the repo byte for byte (320.702317ms)
+✔ a crash after ANY step is reversed byte for byte by the restore command the next plan names (22788.78155ms)
+✔ F14: BMAD pack eviction refuses selected activation before touching any link or catalog bytes (507.459559ms)
+ℹ tests 28
+ℹ suites 0
+ℹ pass 28
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 40768.279987

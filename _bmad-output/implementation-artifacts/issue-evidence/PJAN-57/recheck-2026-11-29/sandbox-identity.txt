@@ -1,0 +1,6 @@
+uid=1000(delorenj) gid=1000(delorenj) groups=1000(delorenj),65534(nogroup),65534(nogroup),65534(nogroup),65534(nogroup),65534(nogroup),65534(nogroup),65534(nogroup),65534(nogroup),65534(nogroup),65534(nogroup),65534(nogroup),65534(nogroup),65534(nogroup),65534(nogroup),65534(nogroup),65534(nogroup)
+1000 1000 /
+1000 1000 /tmp
+v26.4.0
+copier 9.14.0
+"0.4.10"

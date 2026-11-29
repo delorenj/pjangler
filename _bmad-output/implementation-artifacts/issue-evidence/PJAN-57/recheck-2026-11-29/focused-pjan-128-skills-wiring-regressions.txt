@@ -1,0 +1,13 @@
+✔ missing project manifest uses the public diagnostic and is selected by --all (354.406847ms)
+✔ --all repairs dead hooks independently of blocked skill adoption (missing manifest) (340.126828ms)
+✔ --all repairs dead hooks independently of blocked skill adoption (existing manifest) (382.042353ms)
+✔ --all repairs dead hooks independently of blocked skill adoption (malformed manifest) (344.053467ms)
+✔ --all converts a lossless real .claude/skills and repairs dead hooks in one run (399.189315ms)
+ℹ tests 5
+ℹ suites 0
+ℹ pass 5
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 1829.00955

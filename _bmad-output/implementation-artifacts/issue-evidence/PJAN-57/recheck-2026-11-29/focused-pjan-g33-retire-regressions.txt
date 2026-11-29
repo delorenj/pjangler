@@ -1,0 +1,15 @@
+PASS full footprint removed
+PASS bmad block with other keys is kept
+PASS hand-edited override: stripped when unambiguous, conflict (partial, file named) otherwise
+PASS foreign or sub g33 tables are conflicts
+PASS config.toml comments around the g33 table are kept
+PASS idempotent
+PASS dry run writes nothing
+PASS no-footprint repo passes; a user override without g33 is left alone
+PASS a skillex refusal is partial with the exact remedy
+PASS non-catalog skill entries are conflicts
+PASS integrity audit: clean passes, byte-mismatched and missing files are flagged, links and bytecode are not judged
+PASS integrity migrate: reuses scaffold's pinned installer path, dry run restores nothing, a no-op repair is partial
+PASS integrity repair version: the installed verified version, never a downgrade to the pin
+PASS wiring order
+PASS bmad.scaffold installs at ctx.bmadInstallerVersion, the pin by default

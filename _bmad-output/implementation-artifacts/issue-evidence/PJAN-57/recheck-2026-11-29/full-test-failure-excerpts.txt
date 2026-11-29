@@ -1,0 +1,987 @@
+Real aggregate failure excerpts (first 2400 characters per failed suite; not full diagnostics).
+Raw aggregate SHA-256: df87dc56779af3c2776433a2716275077ecb19c430fe42a2c76b72f1ebab2371
+
+[ 7/133] pjan-165-import-regressions ... FAIL (729ms)
+node:internal/modules/run_main:107
+    triggerUncaughtException(
+    ^
+
+AssertionError [ERR_ASSERTION]: {"ok":false,"status":"refused","plan":{"mode":"local","source":"/tmp/pjan-165-import-WtrueG/checkout","url":"/tmp/pjan-165-import-WtrueG/upstream.git","name":"checkout","target":"/tmp/pjan-165-import-WtrueG/parent/checkout","registry":"http://127.0.0.1:40701","changes":["Move /tmp/pjan-165-import-WtrueG/checkout to /tmp/pjan-165-import-WtrueG/parent/checkout","Stage .gitmodules and gitlink checkout; no commit","Record the source in /tmp/pjan-165-import-WtrueG/parent/.git/config (pjangler-import.checkout.source) so a repeat converges even if the receipt is lost","Enroll /tmp/pjan-165-import-WtrueG/parent/checkout/.project.json in http://127.0.0.1:40701"],"bindings":[],"projectId":"stable-id"},"error":"A receipt ancestor belongs to another filesystem user."}
+
+1 !== 0
+
+    at file://<REPO>/tests/pjan-165-import-regressions.mjs:38:60
+    at process.processTicksAndRejections (node:internal/process/task_queues:104:5) {
+  generatedMessage: false,
+  code: 'ERR_ASSERTION',
+  actual: 1,
+  expected: 0,
+  operator: 'strictEqual',
+  diff: 'simple'
+}
+
+Node.js v26.4.0
+
+
+[ 8/133] pjan-165-import-receipt-recovery ... FAIL (5.6s)
+FAIL R1 receipt loss: the same local import from the former source converges to unchanged
+AssertionError [ERR_ASSERTION]: {"ok":false,"status":"refused","plan":{"mode":"local","source":"/tmp/pjan-165-import-receipt-wASpA3/loss-dir","url":"/tmp/pjan-165-import-receipt-wASpA3/loss-dir-upstream.git","name":"loss-dir","target":"/tmp/pjan-165-import-receipt-wASpA3/loss-dir-parent/loss-dir","registry":"http://127.0.0.1:39399","changes":["Move /tmp/pjan-165-import-receipt-wASpA3/loss-dir to /tmp/pjan-165-import-receipt-wASpA3/loss-dir-parent/loss-dir","Stage .gitmodules and gitlink loss-dir; no commit","Record the source in /tmp/pjan-165-import-receipt-wASpA3/loss-dir-parent/.git/config (pjangler-import.loss-dir.source) so a repeat converges even if the receipt is lost","Enroll /tmp/pjan-165-import-receipt-wASpA3/loss-dir-parent/loss-dir/.project.json in http://127.0.0.1:39399"],"bindings":[],"projectId":"r1-loss-dir"},"error":"A receipt ancestor belongs to another filesystem user."}
+
+1 !== 0
+
+    at enrolled (file://<REPO>/tests/pjan-165-import-receipt-recovery.mjs:55:10)
+    at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+    at async file://<REPO>/tests/pjan-165-import-receipt-recovery.mjs:111:17
+    at async test (file://<REPO>/tests/pjan-165-import-receipt-recovery.mjs:104:9)
+    at async file://<REPO>/tests/pjan-165-import-receipt-recovery.mjs:109:3
+FAIL R1 receipt loss: --dry-run also reports unchanged and writes nothing
+AssertionError [ERR_ASSERTION]: {"ok":false,"status":"refused","plan":{"mode":"local","source":"/tmp/pjan-165-import-receipt-wASpA3/loss-dry","url":"/tmp/pjan-165-import-receipt-wASpA3/loss-dry-upstream.git","name":"loss-dry","target":"/tmp/pjan-165-import-receipt-wASpA3/loss-dry-parent/loss-dry","registry":"http://127.0.0.1:39399","changes":["Move /tmp/pjan-165-import-receipt-wASpA3/loss-dry to /tmp/pjan-165-import-receipt-wASpA3/loss-dry-parent/loss-dry","Stage .gitmodules and gitlink loss-dry; no commit","Record the source in /tmp/pjan-165-import-receipt-wASpA3/loss-dry-parent/.git/config (pjangler-import.loss-dry.source) so a repeat converges even if the receipt is lost","Enroll /tmp/pjan-165-import-receipt-wASpA3/loss-dry-parent/loss-dry/.project.json in http://127.0.0.1:39399"],"bindings":[],"projectId":"r1-loss-dry"},"error":"A receipt ancestor be
+[rest of this failure omitted]
+
+[33/133] pjan-208-bmad-pin-currency-regressions ... FAIL (2.2s)
+pjan-208 BMAD pin currency
+  pin 6.12.1; seeded upstream stable 6.12.4 (newer), next 6.12.2-next.1 (stale)
+  FAIL fresh `pj init <name>` succeeds with a newer stable published: create init failed: ["skills.project-manifest: 10 Skillex finding(s)\n      - E_RECEIPT_UNSAFE_PATH: A receipt ancestor belongs to another filesystem user. (/) — Inspect the receipt location and its ownership, then reread it under the activation lock. Use explicit migration for legacy state.\n      - E_RECEIPT_UNSAFE_PATH: A receipt ancestor belongs to another filesystem user. (/) — Inspect the receipt location and its ownership, then reread it under the activation lock. Use explicit migration for legacy state.\n      - CLI skills root .claude/skills: absent — create ../.agents/skills\n      - CLI skills root .codex/skills: absent — create ../.agents/skills\n      - CLI skills root .gemini/skills: absent — create ../.agents/skills\n      - CLI skills root .copilot/skills: absent — create ../.agents/skills\n      - CLI skills root .opencode/skills: absent — create ../.agents/skills\n      - CLI skills root .kimi-code/skills: absent — create ../.agents/skills\n      - CLI skills root .kimi/skills: absent — create ../.agents/skills\n      - CLI skills root .zcode/skills: absent — create ../.agents/skills\n      - Legacy selections or skill-root content need explicit review. Preview: pj skills migrate --project \"/tmp/pjan-208-pin-currency-NoPJhl/at-pin/Pin Currency Project\". Apply the reviewed plan: pj skills migrate --project \"/tmp/pjan-208-pin-currency-NoPJhl/at-pin/Pin Currency Project\" --apply (add --mapping <file> only for content the preview reports as ambiguous). PJangler relocates CLI-root skill entries losslessly into .agents/skills so each root can become the alias, but never claims ownership of foreign or installer-owned skills and never deletes content that is not a proven duplicate."]
+
+1 !== 0
+
+  FAIL an unpinned audit of that project reports the newer stable as an advisory pass: {"id":"bmad.version","title":"BMAD version currency","status":"skip","summary":"No BMAD install present","details":[],"fixable":false,"scope":"project"}
+
+'skip' !== 'pass'
+
+  FAIL `pj init` over the existing project succeeds, keeps the pin, and runs no installer: Expected values to be strictly equal:
+
+'create' !== 'sync'
+
+  FAIL an e
+[rest of this failure omitted]
+
+[34/133] pjan-127-skills-core-regressions ... FAIL (1.8s)
+✖ fresh project uses public init and sync; audit and repeated migration converge (131.78827ms)
+✖ existing inherit_global false and manifest bytes survive project migration (130.741738ms)
+✖ explicit project never mutates the nested invocation or global activation (140.664175ms)
+✖ a declared set exclusively replaces the root and exclusive packs use canonical catalog links (141.116718ms)
+✖ core sync preserves installer real entries and correct foreign links without adoption (142.90565ms)
+✔ malformed and legacy selections refuse without activation writes, with migration guidance (284.292807ms)
+✔ unknown canonical selection and a differing CLI-root collision refuse without activation writes (285.190218ms)
+✖ dry-run of a valid selection plans complete activation without writing state (137.578261ms)
+✖ migration retires enter/watch/provision scripts and preserves unrelated hooks (139.465306ms)
+✖ task audit judges the managed-name task and ignores comments or other tasks (133.282004ms)
+✔ failed initial manifest publication reports no applied manifest write (125.423506ms)
+ℹ tests 11
+ℹ suites 0
+ℹ pass 3
+ℹ fail 8
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 1796.457689
+
+✖ failing tests:
+
+test at tests/pjan-127-skills-core-regressions.mjs:40:1
+✖ fresh project uses public init and sync; audit and repeated migration converge (131.78827ms)
+  AssertionError [ERR_ASSERTION]: {"repo":"/tmp/pjan-127-wqXa4n/project","dryRun":false,"ok":false,"selectedRules":["skills.project-manifest"],"results":[{"id":"skills.project-manifest","title":"Skillex project skills","status":"partial","summary":"Skillex requires attention before project migration","changedFiles":["/tmp/pjan-127-wqXa4n/project/mise.toml","/tmp/pjan-127-wqXa4n/project/.claude","/tmp/pjan-127-wqXa4n/project/.claude/skills","/tmp/pjan-127-wqXa4n/project/.codex","/tmp/pjan-127-wqXa4n/project/.codex/skills","/tmp/pjan-127-wqXa4n/project/.copilot","/tmp/pjan-127-wqXa4n/project/.copilot/skills","/tmp/pjan-127-wqXa4n/project/.gemini","/tmp/pjan-127-wqXa4n/project/.gemini/skills","/tmp/pjan-127-wqXa4n/project/.kimi","/tmp/pjan-127-wqXa4n/project/.kimi-code","/tmp/pjan-127-wqXa4n/project/.kimi-code/skills","/tmp/pjan-127-wqXa4n/project/.kimi/skills","/tmp/pjan-127-wqXa4n/project/.opencode","/tmp/pjan-127-wqXa4n/project/.opencode/skills","/tmp/pjan-127-wqXa4n/project/.z
+[rest of this failure omitted]
+
+[35/133] pjan-128-skills-wiring-regressions ... FAIL (495ms)
+✖ missing project manifest uses the public diagnostic and is selected by --all (37.401258ms)
+✖ --all repairs dead hooks independently of blocked skill adoption (missing manifest) (63.975134ms)
+✔ --all repairs dead hooks independently of blocked skill adoption (existing manifest) (118.061133ms)
+✔ --all repairs dead hooks independently of blocked skill adoption (malformed manifest) (105.654674ms)
+✖ --all converts a lossless real .claude/skills and repairs dead hooks in one run (35.353038ms)
+ℹ tests 5
+ℹ suites 0
+ℹ pass 2
+ℹ fail 3
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 363.75823
+
+✖ failing tests:
+
+test at tests/pjan-128-skills-wiring-regressions.mjs:51:1
+✖ missing project manifest uses the public diagnostic and is selected by --all (37.401258ms)
+  AssertionError [ERR_ASSERTION]: {"repo":"/tmp/pjan-128-5QjiIS/project","dryRun":false,"ok":false,"selectedRules":["skills.project-manifest"],"results":[{"id":"skills.project-manifest","title":"Skillex project skills","status":"partial","summary":"Skillex requires attention before project migration","changedFiles":["/tmp/pjan-128-5QjiIS/project/.claude","/tmp/pjan-128-5QjiIS/project/.claude/skills","/tmp/pjan-128-5QjiIS/project/.codex","/tmp/pjan-128-5QjiIS/project/.codex/skills","/tmp/pjan-128-5QjiIS/project/.copilot","/tmp/pjan-128-5QjiIS/project/.copilot/skills","/tmp/pjan-128-5QjiIS/project/.gemini","/tmp/pjan-128-5QjiIS/project/.gemini/skills","/tmp/pjan-128-5QjiIS/project/.kimi","/tmp/pjan-128-5QjiIS/project/.kimi-code","/tmp/pjan-128-5QjiIS/project/.kimi-code/skills","/tmp/pjan-128-5QjiIS/project/.kimi/skills","/tmp/pjan-128-5QjiIS/project/.opencode","/tmp/pjan-128-5QjiIS/project/.opencode/skills","/tmp/pjan-128-5QjiIS/project/.zcode","/tmp/pjan-128-5QjiIS/project/.zcode/skills"],"details":["create .claude","create .claude/skills -> ../.agents/skills","create .codex","create .codex/skills -> ../.agents/skills","create .gemini","create .gemini/skills -> ../.agents/skills","create .copilot","create .copilot/skills -> ../.agents/skills","create .opencode","create .opencode/skills -> ../.agents/skills","create .kimi-code","create .kimi-code/skills -> ../.agents/skills","create .kimi","create .kimi/skills -> ../.agents/skills","create .zcode","create .zcode/skills -> ../.agents/skills","E_RECEIPT_UNSAFE_PATH: A receipt ancestor belongs to another f
+[rest of this failure omitted]
+
+[36/133] pjan-135-skill-roots-regressions ... FAIL (576ms)
+✔ the CLI aliases are exactly the ones the bundled skillex core checks (0.806861ms)
+✖ infra shape: real .claude/skills with BMAD dirs and duplicate legacy links is fixable, converts losslessly, then passes (26.468567ms)
+✔ a real-directory collision with differing content leaves that root untouched and blocks with the path (56.551615ms)
+✔ a dangling alias is replaced, an alias already reaching .agents/skills is left alone, and one to another target blocks naming it (26.49635ms)
+✖ tracked content moves only when attested BMAD output, and is then untracked (91.827709ms)
+✔ dry run writes nothing (tree, inodes and git index) and reports the plan as changed paths (37.802014ms)
+✖ an interrupted conversion re-plans from disk and converges (38.47388ms)
+✖ a stub counterpart wholly contained in the alias entry is replaced by it (ssbnk shape) (47.00726ms)
+✖ root collisions: legacy links outside the repo are replaced; a repo-owned differing shadow blocks (11.920854ms)
+✔ bmad.cli-roots reports a real skills root as an issue, fixable only when the shared plan is clean, and converts it (51.739677ms)
+✖ migrate --all promotes a rule an earlier migration unblocked into one bounded second pass (38.543671ms)
+ℹ tests 11
+ℹ suites 0
+ℹ pass 5
+ℹ fail 6
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 431.529989
+
+✖ failing tests:
+
+test at tests/pjan-135-skill-roots-regressions.mjs:125:1
+✖ infra shape: real .claude/skills with BMAD dirs and duplicate legacy links is fixable, converts losslessly, then passes (26.468567ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+  + actual - expected
+  
+  + 'E_RECEIPT_UNSAFE_PATH'
+  - 'E_ACTIVATION_CONFLICT'
+       ^
+  
+      at TestContext.<anonymous> (file://<REPO>/tests/pjan-135-skill-roots-regressions.mjs:143:12)
+      at async Test.run (node:internal/test_runner/test:1389:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:960:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: 'E_RECEIPT_UNSAFE_PATH',
+    expected: 'E_ACTIVATION_CONFLICT',
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at tests/pjan-135-skill-roots-regressions.mjs:216:1
+✖ tracked content moves only when attested BMAD output, and is then untracked (91.827709ms)
+  AssertionError [ERR_ASSERTION]: {
+    "id": "skills.project-manifest",
+    
+[rest of this failure omitted]
+
+[37/133] pjan-135-skill-roots-safety-regressions ... FAIL (9.6s)
+✔ F1/A1: a .agents/skills link back into the alias entry is never a duplicate; the only copy survives and the root blocks (110.323963ms)
+✔ F1/s8: a counterpart link into another CLI root keeps both identical copies (25.985036ms)
+✔ F3: an alias link whose .agents/skills counterpart resolves back through it keeps the only pointer (34.47828ms)
+✔ F9/A2: a link into another CLI root's real entry is not that entry's duplicate; content survives every run and converges (43.322055ms)
+✔ F2/A4: .agents -> .claude blocks every conversion; nothing is dropped as its own duplicate (8.911252ms)
+✔ F2/s3: .agents -> a shared directory never moves project skills out of the repository (8.194231ms)
+✔ F2 through the rule: skills.project-manifest never deletes before skillex refuses a symlinked .agents (17.19906ms)
+✔ F10/B1: a CLI skills root that is its own git clone is never relocated (25.359838ms)
+✔ F10/B2: a submodule at a CLI skills root is never relocated and the parent stays operable (64.913792ms)
+✔ F10: an entry holding its own .git is never moved (20.96723ms)
+✔ F4/F13: tracked alias links block: nothing is untracked, moved or deleted (57.637712ms)
+✔ F5/F12: sibling-relative links survive in one run with their relative text, and dry run matches apply (23.449969ms)
+✖ F5 through migrate --all: bmad.cli-roots never drops a link the skills conversion left behind (57.733743ms)
+✔ F6: a nested link that climbs out of its entry blocks the move (16.950882ms)
+✔ F6: same-text nested links that resolve to different content are not duplicates (15.080878ms)
+✔ F7: executable bits are part of identity for both the duplicate and the stub rule (44.298947ms)
+✔ F8: the whole-root plan is exactly what apply does across aliases (69.975781ms)
+✖ F11/D1: dry run reports what apply achieves when a moved real directory collides with a selected catalog skill (73.988763ms)
+✖ F11/D2: dry run sees every root collision, not only the first (90.052474ms)
+✖ a blocked root collision leaves every other legacy link in place: no name loses its link while the sync is refused (32.543295ms)
+✖ F15: aliases skillex migrate --apply wrote are left alone and the repo converges (real skillex CLI) (119.234985ms)
+✖ F15/s5: following pj's own guidance (skillex migrate --apply) and then pj migrate --all converges (real skillex CLI) (230.224902ms)
+✖ F15 end to 
+[rest of this failure omitted]
+
+[39/133] pjan-135-guidance-commands-regressions ... FAIL (21.1s)
+✔ pj skills runs the skillex CLI SKILLEX_BIN names, argv untouched (1544.837444ms)
+✔ pj skills resolves skillex as SKILLEX_BIN, PATH, then the mise shim, and fails clearly when none exists (298.591462ms)
+✔ pj skills forwards termination signals to skillex, waits for it, and ends the way skillex ended (996.98118ms)
+✖ migrationGuidance names commands that run, and runs as printed (433.757939ms)
+✔ the fix scan reads every literal of a fix expression, and misses no skillex command the core names (478.919541ms)
+✔ the resolver fails a removed nested subcommand instead of accepting its group's help (585.535917ms)
+✔ every skillex command the core's fix text names is relayed as a pj skills command that resolves (9266.651018ms)
+✔ every pj/pjangler command in pjangler's own strings resolves; skillex is named only by the pinned task (7154.129719ms)
+ℹ tests 8
+ℹ suites 0
+ℹ pass 7
+ℹ fail 1
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 20922.698662
+
+✖ failing tests:
+
+test at tests/pjan-135-guidance-commands-regressions.mjs:343:1
+✖ migrationGuidance names commands that run, and runs as printed (433.757939ms)
+  AssertionError [ERR_ASSERTION]: the preview inspected this project
+      at TestContext.<anonymous> (file://<REPO>/tests/pjan-135-guidance-commands-regressions.mjs:382:10)
+      at Test.runInAsyncScope (node:async_hooks:226:14)
+      at Test.run (node:internal/test_runner/test:1382:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:960:18)
+      at Test.postRun (node:internal/test_runner/test:1522:19)
+      at Test.run (node:internal/test_runner/test:1447:12)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:960:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: false,
+    expected: true,
+    operator: '==',
+    diff: 'simple'
+  }
+
+
+[43/133] pjan-141-142-skills-parity-regressions ... FAIL (339ms)
+✖ PJAN-141: a catalog commit that moves no link leaves the project in parity (warn, not fail) (68.637389ms)
+✖ PJAN-141: a missing link is still drift and still fails (26.875263ms)
+✖ PJAN-142: a repo-owned skill identical to its vendored catalog copy makes way (provenance and bytecode aside) (29.125804ms)
+✖ PJAN-142: a repo-owned skill that differs from the catalog copy stays blocked (27.131817ms)
+✔ PJAN-142: only the root provenance file is metadata; a nested .source.yaml is content (1.186586ms)
+ℹ tests 5
+ℹ suites 0
+ℹ pass 1
+ℹ fail 4
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 156.892076
+
+✖ failing tests:
+
+test at tests/pjan-141-142-skills-parity-regressions.mjs:99:1
+✖ PJAN-141: a catalog commit that moves no link leaves the project in parity (warn, not fail) (68.637389ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+  
+  'fail' !== 'pass'
+  
+      at TestContext.<anonymous> (file://<REPO>/tests/pjan-141-142-skills-parity-regressions.mjs:103:12)
+      at async Test.run (node:internal/test_runner/test:1389:7)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:387:3) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: 'fail',
+    expected: 'pass',
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at tests/pjan-141-142-skills-parity-regressions.mjs:122:1
+✖ PJAN-141: a missing link is still drift and still fails (26.875263ms)
+  Error: ENOENT: no such file or directory, lstat '/tmp/pjan-141-142-CVbqpH/project/.agents/skills/alpha'
+      at rmSync (node:fs:1483:16)
+      at TestContext.<anonymous> (file://<REPO>/tests/pjan-141-142-skills-parity-regressions.mjs:126:5)
+      at async Test.run (node:internal/test_runner/test:1389:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:960:7) {
+    errno: -2,
+    code: 'ENOENT',
+    syscall: 'lstat',
+    path: '/tmp/pjan-141-142-CVbqpH/project/.agents/skills/alpha'
+  }
+
+test at tests/pjan-141-142-skills-parity-regressions.mjs:147:1
+✖ PJAN-142: a repo-owned skill identical to its vendored catalog copy makes way (provenance and bytecode aside) (29.125804ms)
+  AssertionError [ERR_ASSERTION]: ["E_RECEIPT_UNSAFE_PATH: A receipt ancestor belongs to another filesystem user. (/) — Inspect the receipt location and its ownership, then reread it under the activa
+[rest of this failure omitted]
+
+[44/133] pjan-176-bmad-installer-skills-regressions ... FAIL (617ms)
+✖ PJAN-176: an installer copy colliding with an inherited selection is excluded, the rest still syncs (44.085144ms)
+✖ PJAN-176: an installer that replaced a receipt-owned link (pj init order) is released and excluded (32.910376ms)
+✖ PJAN-176: a real directory the installer manifest does not list keeps blocking (24.043628ms)
+✖ PJAN-176: operator exclusions are kept (36.532452ms)
+✖ PJAN-176: an exclusion pjangler wrote is withdrawn once the installer stops providing the skill (32.507126ms)
+✖ PJAN-176: an installer copy of an explicitly selected skill keeps blocking (the operator's call) (26.584605ms)
+✔ PJAN-176: nothing is excluded beside a set (skillex refuses exclusions there) (18.680582ms)
+✖ PJAN-176: an interrupted skillex operation's journal is left for skillex to recover (29.447961ms)
+✔ PJAN-176: an invalid project manifest is skillex's finding, never a handoff crash (gruvato) (26.003301ms)
+✖ PJAN-144: the legacy registry field is fixable drift; migrate drops only that key, in place (177.899412ms)
+ℹ tests 10
+ℹ suites 0
+ℹ pass 2
+ℹ fail 8
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 455.336892
+
+✖ failing tests:
+
+test at tests/pjan-176-bmad-installer-skills-regressions.mjs:109:1
+✖ PJAN-176: an installer copy colliding with an inherited selection is excluded, the rest still syncs (44.085144ms)
+  AssertionError [ERR_ASSERTION]: ["E_RECEIPT_UNSAFE_PATH: A receipt ancestor belongs to another filesystem user. (/) — Inspect the receipt location and its ownership, then reread it under the activation lock. Use explicit migration for legacy state.","E_RECEIPT_UNSAFE_PATH: A receipt ancestor belongs to another filesystem user. (/) — Inspect the receipt location and its ownership, then reread it under the activation lock. Use explicit migration for legacy state.","CLI skills root .claude/skills: absent — create ../.agents/skills","CLI skills root .codex/skills: absent — create ../.agents/skills","CLI skills root .gemini/skills: absent — create ../.agents/skills","CLI skills root .copilot/skills: absent — create ../.agents/skills","CLI skills root .opencode/skills: absent — create ../.agents/skills","CLI skills root .kimi-code/skills: absent — create ../.agents/skills","CLI skills root .kimi/skills: absent — create ../.agents/skills","CLI skills root .zcode/skills: absent — create ../.agents/skill
+[rest of this failure omitted]
+
+[45/133] pjan-inherited-bmad-activation-regressions ... FAIL (298ms)
+✖ a fresh repo's inherited bmad activations make way for the installer; the catalog is untouched (50.895066ms)
+✖ a failed install relinks the inherited activations it moved (26.79382ms)
+✖ an explicit project selection of a bmad-* name still refuses before any write (PJAN-76) (33.214058ms)
+ℹ tests 3
+ℹ suites 0
+ℹ pass 0
+ℹ fail 3
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 114.353476
+
+✖ failing tests:
+
+test at tests/pjan-inherited-bmad-activation-regressions.mjs:105:1
+✖ a fresh repo's inherited bmad activations make way for the installer; the catalog is untouched (50.895066ms)
+  AssertionError [ERR_ASSERTION]: ["create .claude","create .claude/skills -> ../.agents/skills","create .codex","create .codex/skills -> ../.agents/skills","create .gemini","create .gemini/skills -> ../.agents/skills","create .copilot","create .copilot/skills -> ../.agents/skills","create .opencode","create .opencode/skills -> ../.agents/skills","create .kimi-code","create .kimi-code/skills -> ../.agents/skills","create .kimi","create .kimi/skills -> ../.agents/skills","create .zcode","create .zcode/skills -> ../.agents/skills","E_RECEIPT_UNSAFE_PATH: A receipt ancestor belongs to another filesystem user. (/) — Inspect the receipt location and its ownership, then reread it under the activation lock. Use explicit migration for legacy state.","Legacy selections or skill-root content need explicit review. Preview: pj skills migrate --project \"/tmp/pjan-inherited-bmad-hgn1uc/project\". Apply the reviewed plan: pj skills migrate --project \"/tmp/pjan-inherited-bmad-hgn1uc/project\" --apply (add --mapping <file> only for content the preview reports as ambiguous). PJangler relocates CLI-root skill entries losslessly into .agents/skills so each root can become the alias, but never claims ownership of foreign or installer-owned skills and never deletes content that is not a proven duplicate."]
+  + actual - expected
+  
+  + 'partial'
+  - 'applied'
+  
+      at fixture (file://<REPO>/tests/pjan-inherited-bmad-activation-regressions.mjs:86:10)
+      at async TestContext.<anonymous> (file://<REPO>/tests/pjan-inherited-bmad-activation-regressions.mjs:106:13)
+      at async Test.run (node:internal/test_runner/test:1389:7)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:387:3) {
+    generatedMessage: fa
+[rest of this failure omitted]
+
+[47/133] pjan-166-config-authority-regressions ... FAIL (30.1s)
+✔ row 1, fresh install: passes, and core/config.yaml is no longer a sentinel (542.40326ms)
+✔ row 2, post-BMB exactly as the skill prescribes: fails on the manifest only, naming the cause and the remedy (555.268914ms)
+✔ row 3, post-BMB + reinstall: preview writes nothing, migrate restores the install record, audit passes (801.689107ms)
+✔ AC3 flow: install -> BMB setup -> audit -> repeat setup -> audit -> repair, converging every time (1855.4004ms)
+✔ row 4, a post-BMB tree whose _config survived (the 33GOD shape): passes (542.414632ms)
+✔ row 5, config.toml missing: fails, and migrate restores it (963.173155ms)
+✔ row 6, scripts/ missing: fails (new coverage), one line per missing resolver script, each naming the repair (1157.742601ms)
+✔ a clean scaffold on an install bmad.setup-scripts declines: migrate carries no restore line (523.639121ms)
+✔ row 6 on a fresh clone or worktree: git ignores _bmad/scripts, and the line says so only when git does (1202.612473ms)
+✔ row 7, cis/config.yaml missing: fails, with and without a consolidated config (1172.828624ms)
+✔ rule 4: the consolidated config satisfies a module only when it parses to a mapping with that module's key (3797.579628ms)
+✔ rule 4: the per-module file alone is enough, even beside an unparseable consolidated config (548.278672ms)
+✔ a missing install record names a cause only when the tree shows it (4612.943474ms)
+✔ project_name: a wrong [core] value is reported, previewed, and restored by migrate (978.179985ms)
+✔ runtime TOML: malformed native config and foreign project_name cannot fool CLI audit (1056.317056ms)
+✔ scripts are the only gap: migrate restores them from the verified pinned package, with no reinstall and no other write (3382.716917ms)
+✔ scripts plus another issue: the scripts restore, and the installer path takes only the rest (a wrong project_name) (544.102353ms)
+✔ a sentinel the install cannot attest: no partial restore; the dry run and the real run both take the installer path (577.029991ms)
+✔ a non-sentinel script the install cannot attest: the sentinels restore, and the result says what was left (1012.571062ms)
+✔ a clone missing the scripts AND the install record: scripts restored, the installer path takes the rest (836.835587ms)
+✔ an invalid install record: migrate is blocked and restores nothing, even with every script attest
+[rest of this failure omitted]
+
+[48/133] pjan-144-registry-field-regressions ... FAIL (365ms)
+✖ PJAN-144: an inherited skill re-selected through the cache clone previews and applies cleanly (HeyMa) (117.866416ms)
+✔ PJAN-144: a project that only resolves through the cache clone keeps the field and says why (81.37403ms)
+ℹ tests 2
+ℹ suites 0
+ℹ pass 1
+ℹ fail 1
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 202.198852
+
+✖ failing tests:
+
+test at tests/pjan-144-registry-field-regressions.mjs:75:1
+✖ PJAN-144: an inherited skill re-selected through the cache clone previews and applies cleanly (HeyMa) (117.866416ms)
+  AssertionError [ERR_ASSERTION]: ["dropped the legacy registry field (\"https://github.com/delorenj/skillex.git\") from /tmp/pjan-144-8FsjVJ/project/.agents/skills.json: it pinned resolution to the never-fetched ~/.agents/.cache registry clone","create .claude","create .claude/skills -> ../.agents/skills","create .codex","create .codex/skills -> ../.agents/skills","create .gemini","create .gemini/skills -> ../.agents/skills","create .copilot","create .copilot/skills -> ../.agents/skills","create .opencode","create .opencode/skills -> ../.agents/skills","create .kimi-code","create .kimi-code/skills -> ../.agents/skills","create .kimi","create .kimi/skills -> ../.agents/skills","create .zcode","create .zcode/skills -> ../.agents/skills","E_RECEIPT_UNSAFE_PATH: A receipt ancestor belongs to another filesystem user. (/) — Inspect the receipt location and its ownership, then reread it under the activation lock. Use explicit migration for legacy state.","Legacy selections or skill-root content need explicit review. Preview: pj skills migrate --project \"/tmp/pjan-144-8FsjVJ/project\". Apply the reviewed plan: pj skills migrate --project \"/tmp/pjan-144-8FsjVJ/project\" --apply (add --mapping <file> only for content the preview reports as ambiguous). PJangler relocates CLI-root skill entries losslessly into .agents/skills so each root can become the alias, but never claims ownership of foreign or installer-owned skills and never deletes content that is not a proven duplicate."]
+  + actual - expected
+  
+  + 'partial'
+  - 'applied'
+  
+      at TestContext.<anonymous> (file://<REPO>/tests/pjan-144-registry-field-regressions.mjs:85:12)
+      at async Test.run (node:internal/test_runner/test:1389:7)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:387:3) {
+    generate
+[rest of this failure omitted]
+
+[53/133] pjan-188-hermetic-canary-regressions ... FAIL (285ms)
+PASS hermetic base and child-env allowlist hold under a poisoned TMPDIR and env
+node:internal/modules/run_main:107
+    triggerUncaughtException(
+    ^
+
+AssertionError [ERR_ASSERTION]: recipe run bmad --dry-run must succeed against a hostile environment:
+{
+  "recipeId": "bmad",
+  "ok": false,
+  "dryRun": true,
+  "changedFiles": [],
+  "logs": [
+    "secrets.env-op: Reconciled the canonical .env materialization contract",
+    "mise.config-root: Would initialize mise.toml from generated-project template",
+    "mise.versioning: Would initialize mise.toml from generated-project template"
+  ],
+  "errors": [
+    "skills.project-manifest: 10 Skillex finding(s)\n      - E_RECEIPT_UNSAFE_PATH: A receipt ancestor belongs to another filesystem user. (/) — Inspect the receipt location and its ownership, then reread it under the activation lock. Use explicit migration for legacy state.\n      - E_RECEIPT_UNSAFE_PATH: A receipt ancestor belongs to another filesystem user. (/) — Inspect the receipt location and its ownership, then reread it under the activation lock. Use explicit migration for legacy state.\n      - CLI skills root .claude/skills: absent — create ../.agents/skills\n      - CLI skills root .codex/skills: absent — create ../.agents/skills\n      - CLI skills root .gemini/skills: absent — create ../.agents/skills\n      - CLI skills root .copilot/skills: absent — create ../.agents/skills\n      - CLI skills root .opencode/skills: absent — create ../.agents/skills\n      - CLI skills root .kimi-code/skills: absent — create ../.agents/skills\n      - CLI skills root .kimi/skills: absent — create ../.agents/skills\n      - CLI skills root .zcode/skills: absent — create ../.agents/skills\n      - Legacy selections or skill-root content need explicit review. Preview: pj skills migrate --project \"/tmp/pjan-188-canary-Bzy3W8/eligible\". Apply the reviewed plan: pj skills migrate --project \"/tmp/pjan-188-canary-Bzy3W8/eligible\" --apply (add --mapping <file> only for content the preview reports as ambiguous). PJangler relocates CLI-root skill entries losslessly into .agents/skills so each root can become the alias, but never claims ownership of foreign or installer-owned skills and never deletes content that is not a proven duplicate."
+  ],
+  "phases": [
+    {
+      "id": "secrets.env-op",
+      "status":
+[rest of this failure omitted]
+
+[60/133] pjan-g33-retire-regressions ... FAIL (227ms)
+node:internal/modules/run_main:107
+    triggerUncaughtException(
+    ^
+
+AssertionError [ERR_ASSERTION]: 
+node:internal/modules/run_main:107
+    triggerUncaughtException(
+    ^
+
+AssertionError [ERR_ASSERTION]: {"id":"bmad.g33-retire","title":"g33 retirement","status":"partial","summary":"g33 retired except for the items listed below","changedFiles":["/tmp/pjan-g33-retire-b5D0Sd/full-0/.agents/skills/g33-33god-integration","/tmp/pjan-g33-retire-b5D0Sd/full-0/.project.json","/tmp/pjan-g33-retire-b5D0Sd/full-0/_bmad/_config/bmad-help.csv","/tmp/pjan-g33-retire-b5D0Sd/full-0/_bmad/_config/g33-mapping.json","/tmp/pjan-g33-retire-b5D0Sd/full-0/_bmad/_config/manifest.yaml","/tmp/pjan-g33-retire-b5D0Sd/full-0/_bmad/config.yaml","/tmp/pjan-g33-retire-b5D0Sd/full-0/_bmad/custom/bmad-architecture.toml","/tmp/pjan-g33-retire-b5D0Sd/full-0/_bmad/custom/bmad-build.toml","/tmp/pjan-g33-retire-b5D0Sd/full-0/_bmad/custom/bmad-code-review.toml","/tmp/pjan-g33-retire-b5D0Sd/full-0/_bmad/custom/bmad-prd.toml","/tmp/pjan-g33-retire-b5D0Sd/full-0/_bmad/custom/bmad-spec.toml","/tmp/pjan-g33-retire-b5D0Sd/full-0/_bmad/custom/config.toml","/tmp/pjan-g33-retire-b5D0Sd/full-0/_bmad/g33"],"details":["g33-33god-integration: skillex refused the deselect","E_RECEIPT_UNSAFE_PATH: A receipt ancestor belongs to another filesystem user. (/) — Inspect the receipt location and its ownership, then reread it under the activation lock. Use explicit migration for legacy state.","Run: pj skills disable skill g33-33god-integration","_bmad/custom/bmad-build.toml: delete the g33 override (byte-identical to the g33 template)","_bmad/custom/bmad-code-review.toml: delete the g33 override (byte-identical to the g33 template)","_bmad/custom/bmad-prd.toml: delete the g33 override (byte-identical to the g33 template)","_bmad/custom/bmad-spec.toml: delete the g33 override (byte-identical to the g33 template)","_bmad/custom/bmad-architecture.toml: delete the g33 override (byte-identical to the g33 template)","_bmad/custom/config.toml: remove the [modules.g33] table and its comment","_bmad/config.yaml: remove the g33 section","_bmad/g33: remove the g33 module tree","_bmad/_config/g33-mapping.json: delete the g33 module mapping","_bmad/_config/manifest.yaml: remove the g33 module entry","_bmad/_config/bmad-help.csv: remove 4 g33 help row(s)",".project.json: rem
+[rest of this failure omitted]
+
+[61/133] pjan-181-reserved-manifest-modules ... FAIL (209ms)
+node:internal/modules/run_main:107
+    triggerUncaughtException(
+    ^
+
+AssertionError [ERR_ASSERTION]: recipe run bmad
+{
+  "recipeId": "bmad",
+  "ok": false,
+  "dryRun": false,
+  "changedFiles": [
+    "/tmp/pjan-181-reserved-DdGzZq/dry/.env.op",
+    "/tmp/pjan-181-reserved-DdGzZq/dry/.gitignore",
+    "/tmp/pjan-181-reserved-DdGzZq/dry/.mise/scripts/link-agentfiles.sh",
+    "/tmp/pjan-181-reserved-DdGzZq/dry/.mise/scripts/materialize-env.sh",
+    "/tmp/pjan-181-reserved-DdGzZq/dry/.mise/scripts/versioning.sh",
+    "/tmp/pjan-181-reserved-DdGzZq/dry/.mise/version-files.conf",
+    "/tmp/pjan-181-reserved-DdGzZq/dry/mise.toml"
+  ],
+  "logs": [
+    "secrets.env-op: Reconciled the canonical .env materialization contract",
+    "mise.config-root: Updated mise AGENTS-linking contract",
+    "mise.versioning: Versioning block/script/manifest normalized"
+  ],
+  "errors": [
+    "skills.project-manifest: 10 Skillex finding(s)\n      - E_RECEIPT_UNSAFE_PATH: A receipt ancestor belongs to another filesystem user. (/) — Inspect the receipt location and its ownership, then reread it under the activation lock. Use explicit migration for legacy state.\n      - E_RECEIPT_UNSAFE_PATH: A receipt ancestor belongs to another filesystem user. (/) — Inspect the receipt location and its ownership, then reread it under the activation lock. Use explicit migration for legacy state.\n      - CLI skills root .claude/skills: absent — create ../.agents/skills\n      - CLI skills root .codex/skills: absent — create ../.agents/skills\n      - CLI skills root .gemini/skills: absent — create ../.agents/skills\n      - CLI skills root .copilot/skills: absent — create ../.agents/skills\n      - CLI skills root .opencode/skills: absent — create ../.agents/skills\n      - CLI skills root .kimi-code/skills: absent — create ../.agents/skills\n      - CLI skills root .kimi/skills: absent — create ../.agents/skills\n      - CLI skills root .zcode/skills: absent — create ../.agents/skills\n      - Legacy selections or skill-root content need explicit review. Preview: pj skills migrate --project \"/tmp/pjan-181-reserved-DdGzZq/dry\". Apply the reviewed plan: pj skills migrate --project \"/tmp/pjan-181-reserved-DdGzZq/dry\" --apply (add --mapping <file> only for content the preview reports as ambiguous). PJangler relocates CLI-root skill entries 
+[rest of this failure omitted]
+
+[64/133] generated-project-lifecycle-regressions ... FAIL (1.4s)
+node:internal/modules/run_main:107
+    triggerUncaughtException(
+    ^
+
+AssertionError [ERR_ASSERTION]: The input did not match the regular expression /Failed to run bmad-method install|injected hermetic BMAD install failure/. Input:
+
+'skills.project-manifest: 10 Skillex finding(s)\n' +
+  '      - E_RECEIPT_UNSAFE_PATH: A receipt ancestor belongs to another filesystem user. (/) — Inspect the receipt location and its ownership, then reread it under the activation lock. Use explicit migration for legacy state.\n' +
+  '      - E_RECEIPT_UNSAFE_PATH: A receipt ancestor belongs to another filesystem user. (/) — Inspect the receipt location and its ownership, then reread it under the activation lock. Use explicit migration for legacy state.\n' +
+  '      - CLI skills root .claude/skills: absent — create ../.agents/skills\n' +
+  '      - CLI skills root .codex/skills: absent — create ../.agents/skills\n' +
+  '      - CLI skills root .gemini/skills: absent — create ../.agents/skills\n' +
+  '      - CLI skills root .copilot/skills: absent — create ../.agents/skills\n' +
+  '      - CLI skills root .opencode/skills: absent — create ../.agents/skills\n' +
+  '      - CLI skills root .kimi-code/skills: absent — create ../.agents/skills\n' +
+  '      - CLI skills root .kimi/skills: absent — create ../.agents/skills\n' +
+  '      - CLI skills root .zcode/skills: absent — create ../.agents/skills\n' +
+  '      - Legacy selections or skill-root content need explicit review. Preview: pj skills migrate --project "/tmp/pjan-57-packed-lifecycle-wM805Z/Generated Project With Spaces". Apply the reviewed plan: pj skills migrate --project "/tmp/pjan-57-packed-lifecycle-wM805Z/Generated Project With Spaces" --apply (add --mapping <file> only for content the preview reports as ambiguous). PJangler relocates CLI-root skill entries losslessly into .agents/skills so each root can become the alias, but never claims ownership of foreign or installer-owned skills and never deletes content that is not a proven duplicate.'
+
+    at file://<REPO>/tests/generated-project-lifecycle-regressions.mjs:202:10
+    at ModuleJob.run (node:internal/modules/esm/module_job:447:25)
+    at async node:internal/modules/esm/loader:646:26
+    at async asyncRunEntryPointWithESMLoader (node:internal/modules/run_main:101:5) {
+  generatedMessage: true,
+ 
+[rest of this failure omitted]
+
+[70/133] pjan-31a-regressions ... FAIL (696ms)
+file://<REPO>/tests/pjan-31a-regressions.mjs:37
+    throw new Error(`command failed: ${args.join(" ")}\nstdout:\n${result.stdout}\nstderr:\n${result.stderr}`);
+          ^
+
+Error: command failed: project init ReviewedProject --description PJAN-31a rendered code-review workflow coverage --target-dir /tmp/pjan-31a-VdEQ7g/ReviewedProject --registry /tmp/pjan-31a-VdEQ7g/projects.yaml --skip-board --apply --json
+stdout:
+{
+  "recipeId": "project",
+  "ok": false,
+  "dryRun": false,
+  "changedFiles": [],
+  "logs": [
+    "commonproject: agent-hooks layer skipped (global ~/.agents/hooks detected — no per-user CLI injection)",
+    "✅ AGENTS.md links verified in /tmp/pjan-31a-VdEQ7g/ReviewedProject",
+    "Copying from template version None\n\u001b[32m\u001b[1m    create\u001b[39m\u001b[0m  .env.op\n\u001b[32m\u001b[1m    create\u001b[39m\u001b[0m  .copier-answers.yml\n\u001b[32m\u001b[1m    create\u001b[39m\u001b[0m  AGENTS.md\n\u001b[32m\u001b[1m    create\u001b[39m\u001b[0m  .github\n\u001b[32m\u001b[1m    create\u001b[39m\u001b[0m  .github/workflows\n\u001b[32m\u001b[1m    create\u001b[39m\u001b[0m  .github/workflows/code-review.yml\n\u001b[32m\u001b[1m    create\u001b[39m\u001b[0m  .github/scripts\n\u001b[32m\u001b[1m    create\u001b[39m\u001b[0m  .github/scripts/check-gateway-routing.sh\n\u001b[32m\u001b[1m    create\u001b[39m\u001b[0m  .project.json\n\u001b[32m\u001b[1m    create\u001b[39m\u001b[0m  .mise\n\u001b[32m\u001b[1m    create\u001b[39m\u001b[0m  .mise/scripts\n\u001b[32m\u001b[1m    create\u001b[39m\u001b[0m  .mise/scripts/hindsight-setup.sh\n\u001b[32m\u001b[1m    create\u001b[39m\u001b[0m  .mise/scripts/codegraph.sh\n\u001b[32m\u001b[1m    create\u001b[39m\u001b[0m  .mise/scripts/docs-sync.py\n\u001b[32m\u001b[1m    create\u001b[39m\u001b[0m  .mise/scripts/versioning.sh\n\u001b[32m\u001b[1m    create\u001b[39m\u001b[0m  .mise/scripts/link-agentfiles.sh\n\u001b[32m\u001b[1m    create\u001b[39m\u001b[0m  .mise/scripts/materialize-env.sh\n\u001b[32m\u001b[1m    create\u001b[39m\u001b[0m  mise.toml\n\u001b[32m\u001b[1m    create\u001b[39m\u001b[0m  .agents\n\u001b[32m\u001b[1m    create\u001b[39m\u001b[0m  .agents/skills.json\n > Running task 1 of 3: touch .gitignore; if [ -s .gitignore ] && [ -n \"$(tail -c 1 .gitignore)\" ]; then printf '\\n' >> .gitignore; fi; grep -Fqx '# CommonProject repository contract'
+[rest of this failure omitted]
+
+[71/133] pjan-169-obsidian-plugin-regressions ... FAIL (1.3s)
+file://<REPO>/tests/pjan-169-obsidian-plugin-regressions.mjs:52
+    throw new Error(`command failed: ${args.join(" ")}\nstdout:\n${result.stdout}\nstderr:\n${result.stderr}`);
+          ^
+
+Error: command failed: init obsidian-tag-wrangler --obsidian-plugin --description Wrangle tags: fast --registry /tmp/pjan-169-j7PsGL/projects.yaml --skip-board --apply --yes --no-tui --json
+stdout:
+{
+  "recipeId": "project",
+  "ok": false,
+  "dryRun": false,
+  "changedFiles": [],
+  "logs": [
+    "commonproject: agent-hooks layer skipped (global ~/.agents/hooks detected — no per-user CLI injection)",
+    "✅ AGENTS.md links verified in /tmp/pjan-169-j7PsGL/obsidian-tag-wrangler",
+    "Copying from template version None\n\u001b[32m\u001b[1m    create\u001b[39m\u001b[0m  .npmrc\n\u001b[32m\u001b[1m    create\u001b[39m\u001b[0m  .env.op\n\u001b[32m\u001b[1m    create\u001b[39m\u001b[0m  styles.css\n\u001b[32m\u001b[1m    create\u001b[39m\u001b[0m  .editorconfig\n\u001b[32m\u001b[1m    create\u001b[39m\u001b[0m  package-lock.json\n\u001b[32m\u001b[1m    create\u001b[39m\u001b[0m  .copier-answers.yml\n\u001b[32m\u001b[1m    create\u001b[39m\u001b[0m  tsconfig.json\n\u001b[32m\u001b[1m    create\u001b[39m\u001b[0m  AGENTS.md\n\u001b[32m\u001b[1m    create\u001b[39m\u001b[0m  esbuild.config.mjs\n\u001b[32m\u001b[1m    create\u001b[39m\u001b[0m  version-bump.mjs\n\u001b[32m\u001b[1m    create\u001b[39m\u001b[0m  .github\n\u001b[32m\u001b[1m    create\u001b[39m\u001b[0m  .github/workflows\n\u001b[32m\u001b[1m    create\u001b[39m\u001b[0m  .github/workflows/code-review.yml\n\u001b[32m\u001b[1m    create\u001b[39m\u001b[0m  .github/workflows/lint.yml\n\u001b[32m\u001b[1m    create\u001b[39m\u001b[0m  .github/workflows/release.yml\n\u001b[32m\u001b[1m    create\u001b[39m\u001b[0m  .github/scripts\n\u001b[32m\u001b[1m    create\u001b[39m\u001b[0m  .github/scripts/check-gateway-routing.sh\n\u001b[32m\u001b[1m    create\u001b[39m\u001b[0m  .project.json\n\u001b[32m\u001b[1m    create\u001b[39m\u001b[0m  .mise\n\u001b[32m\u001b[1m    create\u001b[39m\u001b[0m  .mise/tasks\n\u001b[32m\u001b[1m    create\u001b[39m\u001b[0m  .mise/tasks/plugin\n\u001b[32m\u001b[1m    create\u001b[39m\u001b[0m  .mise/tasks/plugin/link\n\u001b[32m\u001b[1m    create\u001b[39m\u001b[0m  .mise/scripts\n\u001b[32m\u001b[1m    create\u001b[39m\u001b[0m  .
+[rest of this failure omitted]
+
+[73/133] pjan-43-regressions ... FAIL (172ms)
+node:internal/modules/run_main:107
+    triggerUncaughtException(
+    ^
+
+AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
++ actual - expected
+
++ 'partial'
+- 'applied'
+
+    at file://<REPO>/tests/pjan-43-regressions.mjs:121:12
+    at ModuleJob.run (node:internal/modules/esm/module_job:447:25)
+    at async node:internal/modules/esm/loader:646:26
+    at async asyncRunEntryPointWithESMLoader (node:internal/modules/run_main:101:5) {
+  generatedMessage: true,
+  code: 'ERR_ASSERTION',
+  actual: 'partial',
+  expected: 'applied',
+  operator: 'strictEqual',
+  diff: 'simple'
+}
+
+Node.js v26.4.0
+
+
+[79/133] pjan-67-trusted-lifecycle-regressions ... FAIL (812ms)
+node:internal/modules/run_main:107
+    triggerUncaughtException(
+    ^
+
+AssertionError [ERR_ASSERTION]: pjangler_bootstrap_33god_project: {
+  "recipeId": "project",
+  "ok": false,
+  "dryRun": false,
+  "changedFiles": [],
+  "logs": [
+    "commonproject: agent-hooks layer included",
+    "✅ AGENTS.md links verified in <REPO>/.pjan-67-trusted-lifecycle-l11smm/trusted-project",
+    "Copying from template version None\n\u001b[32m\u001b[1m    create\u001b[39m\u001b[0m  .env.op\n\u001b[32m\u001b[1m    create\u001b[39m\u001b[0m  .copier-answers.yml\n\u001b[32m\u001b[1m    create\u001b[39m\u001b[0m  AGENTS.md\n\u001b[32m\u001b[1m    create\u001b[39m\u001b[0m  .github\n\u001b[32m\u001b[1m    create\u001b[39m\u001b[0m  .github/workflows\n\u001b[32m\u001b[1m    create\u001b[39m\u001b[0m  .github/workflows/code-review.yml\n\u001b[32m\u001b[1m    create\u001b[39m\u001b[0m  .github/scripts\n\u001b[32m\u001b[1m    create\u001b[39m\u001b[0m  .github/scripts/check-gateway-routing.sh\n\u001b[32m\u001b[1m    create\u001b[39m\u001b[0m  .project.json\n\u001b[32m\u001b[1m    create\u001b[39m\u001b[0m  .mise\n\u001b[32m\u001b[1m    create\u001b[39m\u001b[0m  .mise/scripts\n\u001b[32m\u001b[1m    create\u001b[39m\u001b[0m  .mise/scripts/hindsight-setup.sh\n\u001b[32m\u001b[1m    create\u001b[39m\u001b[0m  .mise/scripts/codegraph.sh\n\u001b[32m\u001b[1m    create\u001b[39m\u001b[0m  .mise/scripts/docs-sync.py\n\u001b[32m\u001b[1m    create\u001b[39m\u001b[0m  .mise/scripts/versioning.sh\n\u001b[32m\u001b[1m    create\u001b[39m\u001b[0m  .mise/scripts/link-agentfiles.sh\n\u001b[32m\u001b[1m    create\u001b[39m\u001b[0m  .mise/scripts/materialize-env.sh\n\u001b[32m\u001b[1m    create\u001b[39m\u001b[0m  mise.toml\n\u001b[32m\u001b[1m    create\u001b[39m\u001b[0m  .agents\n\u001b[32m\u001b[1m    create\u001b[39m\u001b[0m  .agents/hooks\n\u001b[32m\u001b[1m    create\u001b[39m\u001b[0m  .agents/hooks/hermes\n\u001b[32m\u001b[1m    create\u001b[39m\u001b[0m  .agents/hooks/hermes/hindsight-hook.sh\n\u001b[32m\u001b[1m    create\u001b[39m\u001b[0m  .agents/hooks/reminder-for-skill-check.sh\n\u001b[32m\u001b[1m    create\u001b[39m\u001b[0m  .agents/hooks/.gitignore\n\u001b[32m\u001b[1m    create\u001b[39m\u001b[0m  .agents/hooks/hooks.master.json\n\u001b[32m\u001b[1m    create\u001b[39m\u001b[0m  .agents/hooks/lib\n\u001b[32m\u00
+[rest of this failure omitted]
+
+[84/133] pjan-76-regressions ... FAIL (18.7s)
+  ok   no BMAD pack is pinned implicitly on either side
+  ok   bmad-method is only ever invoked with the seven supported --tools
+  FAIL an init on a cold cache installs BMAD and emits only supported CLI roots
+       project init failed:
+       {
+         "recipeId": "project",
+         "ok": false,
+         "dryRun": false,
+         "changedFiles": [],
+         "logs": [
+           "commonproject: agent-hooks layer included",
+           "✅ AGENTS.md links verified in /tmp/pjan-76-pS7txN/freshproj",
+           "Copying from template version None\n\u001b[32m\u001b[1m    create\u001b[39m\u001b[0m  .env.op\n\u001b[32m\u001b[1m    create\u001b[39m\u001b[0m  .copier-answers.yml\n\u001b[32m\u001b[1m    create\u001b[39m\u001b[0m  AGENTS.md\n\u001b[32m\u001b[1m    create\u001b[39m\u001b[0m  .github\n\u001b[32m\u001b[1m    create\u001b[39m\u001b[0m  .github/workflows\n\u001b[32m\u001b[1m    create\u001b[39m\u001b[0m  .github/workflows/code-review.yml\n\u001b[32m\u001b[1m    create\u001b[39m\u001b[0m  .github/scripts\n\u001b[32m\u001b[1m    create\u001b[39m\u001b[0m  .github/scripts/check-gateway-routing.sh\n\u001b[32m\u001b[1m    create\u001b[39m\u001b[0m  .project.json\n\u001b[32m\u001b[1m    create\u001b[39m\u001b[0m  .mise\n\u001b[32m\u001b[1m    create\u001b[39m\u001b[0m  .mise/scripts\n\u001b[32m\u001b[1m    create\u001b[39m\u001b[0m  .mise/scripts/hindsight-setup.sh\n\u001b[32m\u001b[1m    create\u001b[39m\u001b[0m  .mise/scripts/codegraph.sh\n\u001b[32m\u001b[1m    create\u001b[39m\u001b[0m  .mise/scripts/docs-sync.py\n\u001b[32m\u001b[1m    create\u001b[39m\u001b[0m  .mise/scripts/versioning.sh\n\u001b[32m\u001b[1m    create\u001b[39m\u001b[0m  .mise/scripts/link-agentfiles.sh\n\u001b[32m\u001b[1m    create\u001b[39m\u001b[0m  .mise/scripts/materialize-env.sh\n\u001b[32m\u001b[1m    create\u001b[39m\u001b[0m  mise.toml\n\u001b[32m\u001b[1m    create\u001b[39m\u001b[0m  .agents\n\u001b[32m\u001b[1m    create\u001b[39m\u001b[0m  .agents/hooks\n\u001b[32m\u001b[1m    create\u001b[39m\u001b[0m  .agents/hooks/hermes\n\u001b[32m\u001b[1m    create\u001b[39m\u001b[0m  .agents/hooks/hermes/hindsight-hook.sh\n\u001b[32m\u001b[1m    create\u001b[39m\u001b[0m  .agents/hooks/reminder-for-skill-check.sh\n\u001b[32m\u001b[1m    create\u001b[39m\u001b[0m  .agents/hooks/.gitignore\n\u001b[32m\u001b[1m    create\u001b[39m\u001b[0m 
+[rest of this failure omitted]
+
+[89/133] pjan-krebs-scope-regressions ... FAIL (12.1s)
+✔ audit: a covered board passes and names the agent; Krebs is asked about this repo (1449.091367ms)
+✔ audit: an exempt board is a skip carrying Krebs's reason, never fixable (954.696209ms)
+✔ audit: an uncovered board is a fixable warn naming the board (852.020658ms)
+✔ audit: krebs missing, crashing or answering garbage is a NON-fixable warn (1949.427901ms)
+✔ a project that is not active, or binds no board, never asks Krebs (2707.278675ms)
+✔ migrate hires exactly once, then confirms coverage with Krebs (744.96903ms)
+✔ Flume's exit code is ignored when Krebs confirms the scope (its machine-wide audit can be red) (208.886766ms)
+✔ a hire that does not produce coverage is blocked, with Flume's output (371.845426ms)
+✔ flume missing is blocked and says so (162.796914ms)
+✔ --dry-run plans and never runs flume; an already-covered or exempt board never hires (474.248814ms)
+✔ PJ_SKIP_KREBS_SCOPE=1 turns the rule off: no krebs, no flume (703.366513ms)
+✖ pj init gives the new project a Krebs scope, and persists the PM the hire wrote (486.240131ms)
+✖ pj init: a hire that fails is an advisory, never an init failure or a rollback (485.330727ms)
+✖ pj init: PJ_SKIP_KREBS_SCOPE=1, a dry run and an exempt board run no hire (479.025285ms)
+ℹ tests 14
+ℹ suites 0
+ℹ pass 11
+ℹ fail 3
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 12045.570289
+
+✖ failing tests:
+
+test at tests/pjan-krebs-scope-regressions.mjs:355:1
+✖ pj init gives the new project a Krebs scope, and persists the PM the hire wrote (486.240131ms)
+  AssertionError [ERR_ASSERTION]: {
+    "recipeId": "project",
+    "ok": false,
+    "dryRun": false,
+    "changedFiles": [],
+    "logs": [
+      "commonproject: agent-hooks layer included",
+      "✅ AGENTS.md links verified in /tmp/krebs-scope-Y2h8bb/init-ok/target",
+      "Copying from template version None\n\u001b[32m\u001b[1m    create\u001b[39m\u001b[0m  .env.op\n\u001b[32m\u001b[1m    create\u001b[39m\u001b[0m  .copier-answers.yml\n\u001b[32m\u001b[1m    create\u001b[39m\u001b[0m  AGENTS.md\n\u001b[32m\u001b[1m    create\u001b[39m\u001b[0m  .github\n\u001b[32m\u001b[1m    create\u001b[39m\u001b[0m  .github/workflows\n\u001b[32m\u001b[1m    create\u001b[39m\u001b[0m  .github/workflows/code-review.yml\n\u001b[32m\u001b[1m    create\u001b[39m\u001b[0m  .github/scripts\n\u001b[32m\u001b[1m    create\u001b[39m\u001b[0m  .gi
+[rest of this failure omitted]
+
+[92/133] skillex-init-regressions ... FAIL (4.5s)
+node:internal/modules/run_main:107
+    triggerUncaughtException(
+    ^
+
+AssertionError [ERR_ASSERTION]: <HOME>/.local/share/mise/installs/node/26.4.0/bin/node <REPO>/dist/index.js init SkillexParity --target-dir /tmp/pjangler-skillex-init-Cw41xZ/source project --registry /tmp/pjangler-skillex-init-Cw41xZ/source-registry.yaml --skip-board --apply --yes --no-tui --json
+{
+  "recipeId": "project",
+  "ok": false,
+  "dryRun": false,
+  "changedFiles": [],
+  "logs": [
+    "commonproject: agent-hooks layer skipped (global ~/.agents/hooks detected — no per-user CLI injection)",
+    "✅ AGENTS.md links verified in /tmp/pjangler-skillex-init-Cw41xZ/source project",
+    "Copying from template version None\n\u001b[32m\u001b[1m    create\u001b[39m\u001b[0m  .env.op\n\u001b[32m\u001b[1m    create\u001b[39m\u001b[0m  .copier-answers.yml\n\u001b[32m\u001b[1m    create\u001b[39m\u001b[0m  AGENTS.md\n\u001b[32m\u001b[1m    create\u001b[39m\u001b[0m  .github\n\u001b[32m\u001b[1m    create\u001b[39m\u001b[0m  .github/workflows\n\u001b[32m\u001b[1m    create\u001b[39m\u001b[0m  .github/workflows/code-review.yml\n\u001b[32m\u001b[1m    create\u001b[39m\u001b[0m  .github/scripts\n\u001b[32m\u001b[1m    create\u001b[39m\u001b[0m  .github/scripts/check-gateway-routing.sh\n\u001b[32m\u001b[1m    create\u001b[39m\u001b[0m  .project.json\n\u001b[32m\u001b[1m    create\u001b[39m\u001b[0m  .mise\n\u001b[32m\u001b[1m    create\u001b[39m\u001b[0m  .mise/scripts\n\u001b[32m\u001b[1m    create\u001b[39m\u001b[0m  .mise/scripts/hindsight-setup.sh\n\u001b[32m\u001b[1m    create\u001b[39m\u001b[0m  .mise/scripts/codegraph.sh\n\u001b[32m\u001b[1m    create\u001b[39m\u001b[0m  .mise/scripts/docs-sync.py\n\u001b[32m\u001b[1m    create\u001b[39m\u001b[0m  .mise/scripts/versioning.sh\n\u001b[32m\u001b[1m    create\u001b[39m\u001b[0m  .mise/scripts/link-agentfiles.sh\n\u001b[32m\u001b[1m    create\u001b[39m\u001b[0m  .mise/scripts/materialize-env.sh\n\u001b[32m\u001b[1m    create\u001b[39m\u001b[0m  mise.toml\n\u001b[32m\u001b[1m    create\u001b[39m\u001b[0m  .agents\n\u001b[32m\u001b[1m    create\u001b[39m\u001b[0m  .agents/skills.json\n > Running task 1 of 3: touch .gitignore; if [ -s .gitignore ] && [ -n \"$(tail -c 1 .gitignore)\" ]; then printf '\\n' >> .gitignore; fi; grep -Fqx '# CommonProject repository contract' .gitignore 2>/dev/null || printf 
+[rest of this failure omitted]
+
+[93/133] pjan-84-registry-flag-regressions ... FAIL (499ms)
+pjan-84 registry flag + migrate postcondition ordering
+node:internal/modules/run_main:107
+    triggerUncaughtException(
+    ^
+
+AssertionError [ERR_ASSERTION]: init must succeed: 
+  ▸ registry-agreement (registry-agreement)
+  registry /tmp/pjan-84-registry-7Sq3PC/registry.yaml
+  target   /tmp/pjan-84-registry-7Sq3PC/registry-agreement
+
+  Actions (3)
+     • registry.upsert
+     • copier.copy.commonproject
+        target: /tmp/pjan-84-registry-7Sq3PC/registry-agreement
+     • project.write-manifest
+        path: /tmp/pjan-84-registry-7Sq3PC/registry-agreement/.project.json
+
+commonproject: agent-hooks layer included
+✅ AGENTS.md links verified in /tmp/pjan-84-registry-7Sq3PC/registry-agreement
+Copying from template version None
+[32m[1m    create[39m[0m  .env.op
+[32m[1m    create[39m[0m  .copier-answers.yml
+[32m[1m    create[39m[0m  AGENTS.md
+[32m[1m    create[39m[0m  .github
+[32m[1m    create[39m[0m  .github/workflows
+[32m[1m    create[39m[0m  .github/workflows/code-review.yml
+[32m[1m    create[39m[0m  .github/scripts
+[32m[1m    create[39m[0m  .github/scripts/check-gateway-routing.sh
+[32m[1m    create[39m[0m  .project.json
+[32m[1m    create[39m[0m  .mise
+[32m[1m    create[39m[0m  .mise/scripts
+[32m[1m    create[39m[0m  .mise/scripts/hindsight-setup.sh
+[32m[1m    create[39m[0m  .mise/scripts/codegraph.sh
+[32m[1m    create[39m[0m  .mise/scripts/docs-sync.py
+[32m[1m    create[39m[0m  .mise/scripts/versioning.sh
+[32m[1m    create[39m[0m  .mise/scripts/link-agentfiles.sh
+[32m[1m    create[39m[0m  .mise/scripts/materialize-env.sh
+[32m[1m    create[39m[0m  mise.toml
+[32m[1m    create[39m[0m  .agents
+[32m[1m    create[39m[0m  .agents/hooks
+[32m[1m    create[39m[0m  .agents/hooks/hermes
+[32m[1m    create[39m[0m  .agents/hooks/hermes/hindsight-hook.sh
+[32m[1m    create[39m[0m  .agents/hooks/reminder-for-skill-check.sh
+[32m[1m    create[39m[0m  .agents/hooks/.gitignore
+[32m[1m    create[39m[0m  .agents/hooks/hooks.master.json
+[32m[1m    create[39m[0m  .agents/hooks/lib
+[32m[1m    create[39m[0m  .agents/hooks/lib/hook-guard.sh
+[32m[1m    create[39m[0m  .agents/hooks/lib/local-config.sh
+[32m[1m    create[39m[0m  .agents/hooks/README.md
+[32m[1m    create[39m[0m  .agents/hooks/sync.py
+[32m[1m    cre
+[rest of this failure omitted]
+
+[94/133] pjan-84-finding-scope-regressions ... FAIL (5.4s)
+pjan-84 finding scope
+  FAIL a broken HOST does not stop a project being created: init must succeed despite host state: 
+  ok   every rule declares a scope, and it reaches the JSON wire
+  ok   ok answers about the PROJECT; hostOk answers about the machine
+  ok   a host-scoped failure is reported, and does not make ok false
+  ok   a warn does not make ok false
+  ok   migration selection still picks up fail AND warn
+  ok   the human renderer surfaces a host problem separately from the verdict
+pjan-84 finding scope: 1 check(s) failed
+
+
+[95/133] pjan-84-orphan-adoption-regressions ... FAIL (2.9s)
+pjan-84 orphan adoption
+  ok   an orphan with a manifest plans as sync, not create
+  ok   a copier render with no manifest also plans as sync
+  ok   a genuinely empty target still plans as create
+  FAIL adopting an orphan converges, and a second run is a no-op: adoption must succeed: 
+  ▸ converges (converges)
+  registry /tmp/pjan-84-orphan-17y07S/registry.yaml
+  target   /tmp/pjan-84-orphan-17y07S/converges
+
+  Actions (2)
+     • registry.upsert
+     • project.write-manifest
+        path: /tmp/pjan-84-orphan-17y07S/converges/.project.json
+
+notebook: Notebook has no configured endpoint (no safe global endpoint configured); global skill and hook projection deferred to `pj notebook migrate --apply`
+
+  ✖ Migration finished with blockers
+  /tmp/pjan-84-orphan-17y07S/converges
+  rules: secrets.env-op, mise.config-root, mise.versioning, skills.project-manifest, bmad.scaffold, bmad.cli-roots, sot.project-json, provenance.copier, lifecycle.declaration
+
+  ✔  secrets.env-op           Reconciled the canonical .env materialization contract  [applied]
+     + /tmp/pjan-84-orphan-17y07S/converges/.env.op
+     + /tmp/pjan-84-orphan-17y07S/converges/.gitignore
+     + /tmp/pjan-84-orphan-17y07S/converges/.mise/scripts/materialize-env.sh
+     + /tmp/pjan-84-orphan-17y07S/converges/mise.toml
+  ✔  mise.config-root         Updated mise AGENTS-linking contract  [applied]
+     ↳ Normalized hooks/watch_files/tasks."link:agentfiles" block and script
+     + /tmp/pjan-84-orphan-17y07S/converges/mise.toml
+     + /tmp/pjan-84-orphan-17y07S/converges/.mise/scripts/link-agentfiles.sh
+  ✔  mise.versioning          Versioning block/script/manifest normalized  [applied]
+     + /tmp/pjan-84-orphan-17y07S/converges/mise.toml
+     + /tmp/pjan-84-orphan-17y07S/converges/.mise/scripts/versioning.sh
+     + /tmp/pjan-84-orphan-17y07S/converges/.mise/version-files.conf
+  ⚠  skills.project-manifest  Skillex requires attention before project migration  [partial]
+     ↳ create .claude/skills -> ../.agents/skills
+     ↳ create .codex
+     ↳ create .codex/skills -> ../.agents/skills
+     ↳ create .gemini
+     ↳ create .gemini/skills -> ../.agents/skills
+     ↳ create .copilot
+     ↳ create .copilot/skills -> ../.agents/skills
+     ↳ create .opencode
+     ↳ create .opencode/skills -> ../.agents/skills
+     ↳ create .kimi-code
+     ↳ create .kimi-c
+[rest of this failure omitted]
+
+[96/133] pjan-115-init-registry-audits-regressions ... FAIL (1.1s)
+pjan-115 init --registry audit propagation
+  ok   sync pre-audit judges the --registry override (binding passes under the chosen registry)
+  ok   sync pre-audit reports not-registered under an override that does not know the project
+  ok   no --registry keeps judging the default registry (unchanged behavior)
+  FAIL apply: the recipe's audits and migrations judge the chosen registry, not the default: apply must converge against the chosen registry: {
+  "recipeId": "project",
+  "ok": false,
+  "dryRun": false,
+  "changedFiles": [
+    "/tmp/pjan-115-init-registry-YBffgA/chosen-audit/.claude/skills",
+    "/tmp/pjan-115-init-registry-YBffgA/chosen-audit/.codex",
+    "/tmp/pjan-115-init-registry-YBffgA/chosen-audit/.codex/skills",
+    "/tmp/pjan-115-init-registry-YBffgA/chosen-audit/.copier-answers.yml",
+    "/tmp/pjan-115-init-registry-YBffgA/chosen-audit/.copilot",
+    "/tmp/pjan-115-init-registry-YBffgA/chosen-audit/.copilot/skills",
+    "/tmp/pjan-115-init-registry-YBffgA/chosen-audit/.env.op",
+    "/tmp/pjan-115-init-registry-YBffgA/chosen-audit/.gemini",
+    "/tmp/pjan-115-init-registry-YBffgA/chosen-audit/.gemini/skills",
+    "/tmp/pjan-115-init-registry-YBffgA/chosen-audit/.gitignore",
+    "/tmp/pjan-115-init-registry-YBffgA/chosen-audit/.kimi",
+    "/tmp/pjan-115-init-registry-YBffgA/chosen-audit/.kimi-code",
+    "/tmp/pjan-115-init-registry-YBffgA/chosen-audit/.kimi-code/skills",
+    "/tmp/pjan-115-init-registry-YBffgA/chosen-audit/.kimi/skills",
+    "/tmp/pjan-115-init-registry-YBffgA/chosen-audit/.launch.yaml",
+    "/tmp/pjan-115-init-registry-YBffgA/chosen-audit/.mise/scripts/link-agentfiles.sh",
+    "/tmp/pjan-115-init-registry-YBffgA/chosen-audit/.mise/scripts/materialize-env.sh",
+    "/tmp/pjan-115-init-registry-YBffgA/chosen-audit/.mise/scripts/versioning.sh",
+    "/tmp/pjan-115-init-registry-YBffgA/chosen-audit/.mise/version-files.conf",
+    "/tmp/pjan-115-init-registry-YBffgA/chosen-audit/.opencode",
+    "/tmp/pjan-115-init-registry-YBffgA/chosen-audit/.opencode/skills",
+    "/tmp/pjan-115-init-registry-YBffgA/chosen-audit/.project.json",
+    "/tmp/pjan-115-init-registry-YBffgA/chosen-audit/.zcode",
+    "/tmp/pjan-115-init-registry-YBffgA/chosen-audit/.zcode/skills",
+    "/tmp/pjan-115-init-registry-YBffgA/chosen-audit/mise.toml"
+  ],
+  "logs": [
+    "notebook: Notebook has no con
+[rest of this failure omitted]
+
+[97/133] pjan-130-init-target-regressions ... FAIL (4.0s)
+pjan-130 init target resolution
+  ok   a positional name inside a git repo targets ./<name>, not the repo root
+  ok   a positional name never rewrites the enclosing project's identity
+  ok   no positional name inside a git repo still adopts that repo
+  ok   --target-dir still wins over a positional name
+  ok   --target-dir pointing at the cwd repo is still an adoption
+  ok   a name that is really a path is refused: "."
+  ok   a name that is really a path is refused: ".."
+  ok   a name that is really a path is refused: "../sibling"
+  ok   a name that is really a path is refused: "nested/child"
+  ok   a name that disagrees with the target's manifest is refused
+  ok   --force is the one way to rename a project on purpose
+  ok   no positional name in a non-git project adopts the manifest directory
+  ok   no positional name in a bare non-git directory is still refused
+  ok   a populated, non-pjangler target directory is refused
+  FAIL an applied `init <name>` creates ./<name> and leaves the repo byte-identical: applied init must succeed: 
+  ▸ sidepiece (sidepiece)
+  registry /tmp/pjan-130-init-target-LjB6rV/registry.yaml
+  target   /tmp/pjan-130-init-target-LjB6rV/host-repo/sidepiece
+
+  Actions (3)
+     • registry.upsert
+     • copier.copy.commonproject
+        target: /tmp/pjan-130-init-target-LjB6rV/host-repo/sidepiece
+     • project.write-manifest
+        path: /tmp/pjan-130-init-target-LjB6rV/host-repo/sidepiece/.project.json
+
+commonproject: agent-hooks layer included
+✅ AGENTS.md links verified in /tmp/pjan-130-init-target-LjB6rV/host-repo/sidepiece
+Copying from template version None
+[32m[1m    create[39m[0m  .env.op
+[32m[1m    create[39m[0m  .copier-answers.yml
+[32m[1m    create[39m[0m  AGENTS.md
+[32m[1m    create[39m[0m  .github
+[32m[1m    create[39m[0m  .github/workflows
+[32m[1m    create[39m[0m  .github/workflows/code-review.yml
+[32m[1m    create[39m[0m  .github/scripts
+[32m[1m    create[39m[0m  .github/scripts/check-gateway-routing.sh
+[32m[1m    create[39m[0m  .project.json
+[32m[1m    create[39m[0m  .mise
+[32m[1m    create[39m[0m  .mise/scripts
+[32m[1m    create[39m[0m  .mise/scripts/hindsight-setup.sh
+[32m[1m    create[39m[0m  .mise/scripts/codegraph.sh
+[32m[1m    create[39m[0m  .mise/scripts/docs-sync.py
+[32m[1m    create[39m[0m  .mise/
+[rest of this failure omitted]
+
+[98/133] pjan-209-init-bootstrap-regressions ... FAIL (3.7s)
+pjan-209 init bootstrap
+  FAIL a new project is created on a machine whose global selection uses a link-source skill: init must succeed:
+       {
+         "recipeId": "project",
+         "ok": false,
+         "dryRun": false,
+         "changedFiles": [],
+         "logs": [
+           "commonproject: agent-hooks layer included",
+           "✅ AGENTS.md links verified in /tmp/pjan-209-W7vIlB/linked/linkedproj",
+           "Copying from template version None\n\u001b[32m\u001b[1m    create\u001b[39m\u001b[0m  .env.op\n\u001b[32m\u001b[1m    create\u001b[39m\u001b[0m  .copier-answers.yml\n\u001b[32m\u001b[1m    create\u001b[39m\u001b[0m  AGENTS.md\n\u001b[32m\u001b[1m    create\u001b[39m\u001b[0m  .github\n\u001b[32m\u001b[1m    create\u001b[39m\u001b[0m  .github/workflows\n\u001b[32m\u001b[1m    create\u001b[39m\u001b[0m  .github/workflows/code-review.yml\n\u001b[32m\u001b[1m    create\u001b[39m\u001b[0m  .github/scripts\n\u001b[32m\u001b[1m    create\u001b[39m\u001b[0m  .github/scripts/check-gateway-routing.sh\n\u001b[32m\u001b[1m    create\u001b[39m\u001b[0m  .project.json\n\u001b[32m\u001b[1m    create\u001b[39m\u001b[0m  .mise\n\u001b[32m\u001b[1m    create\u001b[39m\u001b[0m  .mise/scripts\n\u001b[32m\u001b[1m    create\u001b[39m\u001b[0m  .mise/scripts/hindsight-setup.sh\n\u001b[32m\u001b[1m    create\u001b[39m\u001b[0m  .mise/scripts/codegraph.sh\n\u001b[32m\u001b[1m    create\u001b[39m\u001b[0m  .mise/scripts/docs-sync.py\n\u001b[32m\u001b[1m    create\u001b[39m\u001b[0m  .mise/scripts/versioning.sh\n\u001b[32m\u001b[1m    create\u001b[39m\u001b[0m  .mise/scripts/link-agentfiles.sh\n\u001b[32m\u001b[1m    create\u001b[39m\u001b[0m  .mise/scripts/materialize-env.sh\n\u001b[32m\u001b[1m    create\u001b[39m\u001b[0m  mise.toml\n\u001b[32m\u001b[1m    create\u001b[39m\u001b[0m  .agents\n\u001b[32m\u001b[1m    create\u001b[39m\u001b[0m  .agents/hooks\n\u001b[32m\u001b[1m    create\u001b[39m\u001b[0m  .agents/hooks/hermes\n\u001b[32m\u001b[1m    create\u001b[39m\u001b[0m  .agents/hooks/hermes/hindsight-hook.sh\n\u001b[32m\u001b[1m    create\u001b[39m\u001b[0m  .agents/hooks/reminder-for-skill-check.sh\n\u001b[32m\u001b[1m    create\u001b[39m\u001b[0m  .agents/hooks/.gitignore\n\u001b[32m\u001b[1m    create\u001b[39m\u001b[0m  .agents/hooks/hooks.master.json\n\u001b[32m\u001b[1m    create\u001b[39m\u0
+[rest of this failure omitted]
+
+[99/133] pjan-210-hub-versioning-regressions ... FAIL (2.4s)
+pjan-210 hub versioning
+  ok   the audit stands down for a hub app and names the hub as the version authority
+  ok   migrating it by id writes nothing
+  FAIL adopting a hub app leaves its version, deploy and ship tasks byte-identical and adds no version machinery: adoption must succeed:
+       
+         ▸ hubapp (hubapp)
+         registry /tmp/pjan-210-iMSt7I/m1/registry.yaml
+         target   /tmp/pjan-210-iMSt7I/m1/hubapp
+       
+         Actions (2)
+            • registry.upsert
+            • project.write-manifest
+               path: /tmp/pjan-210-iMSt7I/m1/hubapp/.project.json
+       
+       notebook: Notebook has no configured endpoint (no safe global endpoint configured); global skill and hook projection deferred to `pj notebook migrate --apply`
+       
+         ✖ Migration finished with blockers
+         /tmp/pjan-210-iMSt7I/m1/hubapp
+         rules: secrets.env-op, mise.config-root, skills.project-manifest, bmad.scaffold, bmad.cli-roots, sot.project-json, provenance.copier, lifecycle.declaration
+       
+         ✔  secrets.env-op           Reconciled the canonical .env materialization contract  [applied]
+            + /tmp/pjan-210-iMSt7I/m1/hubapp/.env.op
+            + /tmp/pjan-210-iMSt7I/m1/hubapp/.gitignore
+            + /tmp/pjan-210-iMSt7I/m1/hubapp/.mise/scripts/materialize-env.sh
+            + /tmp/pjan-210-iMSt7I/m1/hubapp/mise.toml
+         ✔  mise.config-root         Updated mise AGENTS-linking contract  [applied]
+            ↳ Normalized hooks/watch_files/tasks."link:agentfiles" block and script
+            + /tmp/pjan-210-iMSt7I/m1/hubapp/mise.toml
+            + /tmp/pjan-210-iMSt7I/m1/hubapp/.mise/scripts/link-agentfiles.sh
+         ⚠  skills.project-manifest  Skillex requires attention before project migration  [partial]
+            ↳ create .claude
+            ↳ create .claude/skills -> ../.agents/skills
+            ↳ create .codex
+            ↳ create .codex/skills -> ../.agents/skills
+            ↳ create .gemini
+            ↳ create .gemini/skills -> ../.agents/skills
+            ↳ create .copilot
+            ↳ create .copilot/skills -> ../.agents/skills
+            ↳ create .opencode
+            ↳ create .opencode/skills -> ../.agents/skills
+            ↳ create .kimi-code
+            ↳ create .kimi-code/skills -> ../.agents/skills
+            ↳ create .kimi
+          
+[rest of this failure omitted]
+
+[100/133] pjan-211-init-preflight-regressions ... FAIL (5.1s)
+pjan-211 init preflight
+  ok   a manifest the registry would refuse is refused before the board, the registry or the repo is touched
+  ok   the dry run refuses the same manifest, so a plan never promises what apply cannot do
+  ok   a wrong shape that is not an old, unambiguous one is never guessed at
+  ok   malformed JSON names the file instead of a bare parser error
+  ok   a bare path in source_artifacts is normalized to {kind, path}, and the plan says so
+  FAIL applying writes the object form, which is what the registry accepts, and links the board once: adoption must succeed:
+       {
+         "recipeId": "project",
+         "ok": false,
+         "dryRun": false,
+         "changedFiles": [
+           "/tmp/pjan-211-04DubG/m5/oldshape/.claude",
+           "/tmp/pjan-211-04DubG/m5/oldshape/.claude/skills",
+           "/tmp/pjan-211-04DubG/m5/oldshape/.codex",
+           "/tmp/pjan-211-04DubG/m5/oldshape/.codex/skills",
+           "/tmp/pjan-211-04DubG/m5/oldshape/.copier-answers.yml",
+           "/tmp/pjan-211-04DubG/m5/oldshape/.copilot",
+           "/tmp/pjan-211-04DubG/m5/oldshape/.copilot/skills",
+           "/tmp/pjan-211-04DubG/m5/oldshape/.env.op",
+           "/tmp/pjan-211-04DubG/m5/oldshape/.gemini",
+           "/tmp/pjan-211-04DubG/m5/oldshape/.gemini/skills",
+           "/tmp/pjan-211-04DubG/m5/oldshape/.gitignore",
+           "/tmp/pjan-211-04DubG/m5/oldshape/.kimi",
+           "/tmp/pjan-211-04DubG/m5/oldshape/.kimi-code",
+           "/tmp/pjan-211-04DubG/m5/oldshape/.kimi-code/skills",
+           "/tmp/pjan-211-04DubG/m5/oldshape/.kimi/skills",
+           "/tmp/pjan-211-04DubG/m5/oldshape/.launch.yaml",
+           "/tmp/pjan-211-04DubG/m5/oldshape/.mise/scripts/link-agentfiles.sh",
+           "/tmp/pjan-211-04DubG/m5/oldshape/.mise/scripts/materialize-env.sh",
+           "/tmp/pjan-211-04DubG/m5/oldshape/.mise/scripts/versioning.sh",
+           "/tmp/pjan-211-04DubG/m5/oldshape/.mise/version-files.conf",
+           "/tmp/pjan-211-04DubG/m5/oldshape/.opencode",
+           "/tmp/pjan-211-04DubG/m5/oldshape/.opencode/skills",
+           "/tmp/pjan-211-04DubG/m5/oldshape/.project.json",
+           "/tmp/pjan-211-04DubG/m5/oldshape/.zcode",
+           "/tmp/pjan-211-04DubG/m5/oldshape/.zcode/skills",
+           "/tmp/pjan-211-04DubG/m5/oldshape/AGENTS.md",
+           "/tmp/pjan-211-04Dub
+[rest of this failure omitted]
+
+[104/133] project-registry-regressions ... FAIL (1.1s)
+file://<REPO>/tests/project-registry-regressions.mjs:35
+    throw new Error(`command failed: ${process.execPath} ${cli} ${args.join(" ")}\nstdout:\n${summary}\nstderr:\n${result.stderr}`);
+          ^
+
+Error: command failed: <HOME>/.local/share/mise/installs/node/26.4.0/bin/node <REPO>/dist/index.js project init SlowBurns --description Civil War letterification experiments --target-dir /tmp/pjangler-project-registry-UVIQiv/SlowBurns --source-skill /tmp/pjangler-project-registry-UVIQiv/skills/civilwar-letterifier --skip-board --apply --json
+stdout:
+{
+  "ok": false,
+  "errors": [
+    "skills.project-manifest: 10 Skillex finding(s)\n      - E_RECEIPT_UNSAFE_PATH: A receipt ancestor belongs to another filesystem user. (/) — Inspect the receipt location and its ownership, then reread it under the activation lock. Use explicit migration for legacy state.\n      - E_RECEIPT_UNSAFE_PATH: A receipt ancestor belongs to another filesystem user. (/) — Inspect the receipt location and its ownership, then reread it under the activation lock. Use explicit migration for legacy state.\n      - CLI skills root .claude/skills: absent — create ../.agents/skills\n      - CLI skills root .codex/skills: absent — create ../.agents/skills\n      - CLI skills root .gemini/skills: absent — create ../.agents/skills\n      - CLI skills root .copilot/skills: absent — create ../.agents/skills\n      - CLI skills root .opencode/skills: absent — create ../.agents/skills\n      - CLI skills root .kimi-code/skills: absent — create ../.agents/skills\n      - CLI skills root .kimi/skills: absent — create ../.agents/skills\n      - CLI skills root .zcode/skills: absent — create ../.agents/skills\n      - Legacy selections or skill-root content need explicit review. Preview: pj skills migrate --project \"/tmp/pjangler-project-registry-UVIQiv/SlowBurns\". Apply the reviewed plan: pj skills migrate --project \"/tmp/pjangler-project-registry-UVIQiv/SlowBurns\" --apply (add --mapping <file> only for content the preview reports as ambiguous). PJangler relocates CLI-root skill entries losslessly into .agents/skills so each root can become the alias, but never claims ownership of foreign or installer-owned skills and never deletes content that is not a proven duplicate."
+  ],
+  "logs": [
+    "commonproject: agent-hooks layer included",
+    "✅ AGENTS
+[rest of this failure omitted]
+
+[106/133] init-board-ingress-regressions ... FAIL (11.4s)
+pj init board ingress
+  ok   init refuses unsupported and cross-provider inherited boards before writes or adapters
+  FAIL an unbound existing manifest may select a supported provider explicitly: 
+  ▸ Unbound Explicit (unbound-explicit)
+  registry /tmp/pj-init-board-workspace-WsnGXX/unbound-explicit-registry.yaml
+  target   /tmp/pj-init-board-workspace-WsnGXX/Unbound Explicit
+
+  Actions (2)
+     • registry.upsert
+     • project.write-manifest
+        path: /tmp/pj-init-board-workspace-WsnGXX/Unbound Explicit/.project.json
+
+notebook: Notebook has no configured endpoint (no safe global endpoint configured); global skill and hook projection deferred to `pj notebook migrate --apply`
+
+  ✔ Migration complete
+  /tmp/pj-init-board-workspace-WsnGXX/Unbound Explicit
+  rules: secrets.env-op, mise.config-root, mise.versioning, bmad.scaffold, bmad.cli-roots, sot.project-json, provenance.copier, lifecycle.declaration
+
+  ✔  secrets.env-op         Reconciled the canonical .env materialization contract  [applied]
+     + /tmp/pj-init-board-workspace-WsnGXX/Unbound Explicit/.env.op
+     + /tmp/pj-init-board-workspace-WsnGXX/Unbound Explicit/.gitignore
+     + /tmp/pj-init-board-workspace-WsnGXX/Unbound Explicit/.mise/scripts/materialize-env.sh
+     + /tmp/pj-init-board-workspace-WsnGXX/Unbound Explicit/mise.toml
+  ✔  mise.config-root       Updated mise AGENTS-linking contract  [applied]
+     ↳ Normalized hooks/watch_files/tasks."link:agentfiles" block and script
+     + /tmp/pj-init-board-workspace-WsnGXX/Unbound Explicit/.mise/scripts/link-agentfiles.sh
+  ✔  mise.versioning        Versioning block/script/manifest normalized  [applied]
+     + /tmp/pj-init-board-workspace-WsnGXX/Unbound Explicit/mise.toml
+     + /tmp/pj-init-board-workspace-WsnGXX/Unbound Explicit/.mise/scripts/versioning.sh
+     + /tmp/pj-init-board-workspace-WsnGXX/Unbound Explicit/.mise/version-files.conf
+  ✔  bmad.scaffold          Installed BMAD scaffold via bmad-method  [applied]
+     ↳ E_RECEIPT_UNSAFE_PATH: A receipt ancestor belongs to another filesystem user. (/) — Inspect the receipt location and its ownership, then reread it under the activation lock. Use explicit migration for legacy state.
+     ↳ Legacy selections or skill-root content need explicit review. Preview: pj skills migrate --project "/tmp/pj-init-board-workspace-WsnGXX/Unbound Expl
+[rest of this failure omitted]

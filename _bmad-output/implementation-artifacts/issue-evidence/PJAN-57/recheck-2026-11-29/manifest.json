@@ -1,0 +1,292 @@
+{
+  "target": "ed80fff3953c0fa81dc1788a697f030be8fc22f7",
+  "started_at": "2026-11-29T11:50:07.681814+00:00",
+  "package_version": "1.5.73",
+  "sandbox": "heavy; bubblewrap host read-only except ticket worktree and private scratch; /tmp bound to private scratch; clean HOME/XDG/Git/npm; private trust-auth PostgreSQL; no credential files",
+  "receipts": [
+    {
+      "name": "dependencies",
+      "command": [
+        "npm",
+        "ci",
+        "--ignore-scripts"
+      ],
+      "exit": 0,
+      "timeout_seconds": 300,
+      "timed_out": false,
+      "duration_seconds": 2.27,
+      "raw_bytes": 826,
+      "raw_sha256": "76786152dafabc8644ae675ae49f6ec6d9bdf0e16823acb5819544e2f96867aa",
+      "receipt_sha256": "76786152dafabc8644ae675ae49f6ec6d9bdf0e16823acb5819544e2f96867aa",
+      "bounded": false
+    },
+    {
+      "name": "toolchain",
+      "command": [
+        "sh",
+        "-c",
+        "node --version; npm --version; copier --version; git submodule status; git status --short"
+      ],
+      "exit": 0,
+      "timeout_seconds": 30,
+      "timed_out": false,
+      "duration_seconds": 0.36,
+      "raw_bytes": 199,
+      "raw_sha256": "16b06da11a40d672e8d271d56195548912f530016176169594e4e0b10c7e179f",
+      "receipt_sha256": "16b06da11a40d672e8d271d56195548912f530016176169594e4e0b10c7e179f",
+      "bounded": false
+    },
+    {
+      "name": "pg-init",
+      "command": [
+        "/usr/lib/postgresql/17/bin/initdb",
+        "-D",
+        "<SCRATCH>/pgdata",
+        "--auth=trust",
+        "--no-locale",
+        "--encoding=UTF8"
+      ],
+      "exit": 0,
+      "timeout_seconds": 30,
+      "timed_out": false,
+      "duration_seconds": 0.67,
+      "raw_bytes": 908,
+      "raw_sha256": "6b17f30aae4c2f0adc40f7f240443da7ab739a7b840a8a9cf524053d649b7ab0",
+      "receipt_sha256": "7adc2ef2cd1f599f6612ae8e61aba1819c617b0359b2267171535b2bb607dda7",
+      "bounded": false
+    },
+    {
+      "name": "pg-start",
+      "command": [
+        "/usr/lib/postgresql/17/bin/pg_ctl",
+        "-D",
+        "<SCRATCH>/pgdata",
+        "-l",
+        "<SCRATCH>/postgres-output",
+        "-o",
+        "-h 127.0.0.1 -p 49743 -k <SCRATCH>/pgsocket",
+        "-w",
+        "start"
+      ],
+      "exit": 0,
+      "timeout_seconds": 30,
+      "timed_out": false,
+      "duration_seconds": 0.16,
+      "raw_bytes": 52,
+      "raw_sha256": "66afd0411ccc09366e99fdd99b85f21899c8d2d064f5835126859618802153ad",
+      "receipt_sha256": "66afd0411ccc09366e99fdd99b85f21899c8d2d064f5835126859618802153ad",
+      "bounded": false
+    },
+    {
+      "name": "build",
+      "command": [
+        "npm",
+        "run",
+        "build"
+      ],
+      "exit": 0,
+      "timeout_seconds": 300,
+      "timed_out": false,
+      "duration_seconds": 0.32,
+      "raw_bytes": 1317,
+      "raw_sha256": "a4f2529f19110cb226267216d7d3f74c054d21e739f235516aaf59543fe2167f",
+      "receipt_sha256": "a4f2529f19110cb226267216d7d3f74c054d21e739f235516aaf59543fe2167f",
+      "bounded": false
+    },
+    {
+      "name": "typecheck",
+      "command": [
+        "npm",
+        "run",
+        "typecheck"
+      ],
+      "exit": 0,
+      "timeout_seconds": 300,
+      "timed_out": false,
+      "duration_seconds": 2.52,
+      "raw_bytes": 79,
+      "raw_sha256": "82b7fa3568924570cb9fed1306bf317f83faa5dc5d0127dd858cc620a3dd9038",
+      "receipt_sha256": "82b7fa3568924570cb9fed1306bf317f83faa5dc5d0127dd858cc620a3dd9038",
+      "bounded": false
+    },
+    {
+      "name": "recipes",
+      "command": [
+        "node",
+        "tests/pjan-57-lifecycle-recipes-regressions.mjs"
+      ],
+      "exit": 0,
+      "timeout_seconds": 300,
+      "timed_out": false,
+      "duration_seconds": 0.47,
+      "raw_bytes": 54,
+      "raw_sha256": "cb199756e7a0f8d10b899e7fc42406ad834736b236f871ff1e2af58bc463194f",
+      "receipt_sha256": "cb199756e7a0f8d10b899e7fc42406ad834736b236f871ff1e2af58bc463194f",
+      "bounded": false
+    },
+    {
+      "name": "dogfood",
+      "command": [
+        "node",
+        "tests/pjan-57-dogfood-regressions.mjs"
+      ],
+      "exit": 0,
+      "timeout_seconds": 300,
+      "timed_out": false,
+      "duration_seconds": 8.43,
+      "raw_bytes": 54,
+      "raw_sha256": "a80bceaa5940e8c16771e55d3c9287602b6578ecc93d09c8322ec58a011e8636",
+      "receipt_sha256": "a80bceaa5940e8c16771e55d3c9287602b6578ecc93d09c8322ec58a011e8636",
+      "bounded": false
+    },
+    {
+      "name": "generated",
+      "command": [
+        "node",
+        "tests/generated-project-lifecycle-regressions.mjs"
+      ],
+      "exit": 1,
+      "timeout_seconds": 300,
+      "timed_out": false,
+      "duration_seconds": 1.92,
+      "raw_bytes": 4429,
+      "raw_sha256": "ebc2683b68e209cb208731885fb005cb37caaddc11f8c2b55cc352b3ea5fe044",
+      "receipt_sha256": "37656ef2605108c1c342944bd850ab78fb7e62eac9b30a59a8ca9dd96341e26d",
+      "bounded": false
+    },
+    {
+      "name": "opt-out",
+      "command": [
+        "node",
+        "tests/pjan-147-env-materialization-opt-out-regressions.mjs"
+      ],
+      "exit": 0,
+      "timeout_seconds": 300,
+      "timed_out": false,
+      "duration_seconds": 4.28,
+      "raw_bytes": 513,
+      "raw_sha256": "81c9c6c342b9182cc3b3081247b9cc453d9ec47d8b78837d66604eaf42493df0",
+      "receipt_sha256": "81c9c6c342b9182cc3b3081247b9cc453d9ec47d8b78837d66604eaf42493df0",
+      "bounded": false
+    },
+    {
+      "name": "package-submodules",
+      "command": [
+        "npm",
+        "run",
+        "check:submodules",
+        "--",
+        "--recursive",
+        "--archive",
+        "--npm"
+      ],
+      "exit": 0,
+      "timeout_seconds": 300,
+      "timed_out": false,
+      "duration_seconds": 0.72,
+      "raw_bytes": 172,
+      "raw_sha256": "434f44e19d5d2dce6e844b4b85f17942b5c3a0b18c288f456acfe06a03c41c9d",
+      "receipt_sha256": "434f44e19d5d2dce6e844b4b85f17942b5c3a0b18c288f456acfe06a03c41c9d",
+      "bounded": false
+    },
+    {
+      "name": "full-test",
+      "command": [
+        "npm",
+        "test"
+      ],
+      "exit": 1,
+      "timeout_seconds": 1200,
+      "timed_out": false,
+      "duration_seconds": 554.12,
+      "raw_bytes": 710037,
+      "raw_sha256": "df87dc56779af3c2776433a2716275077ecb19c430fe42a2c76b72f1ebab2371",
+      "receipt_sha256": "62e850d8210e4c9212ac1dbb7c4a35e9f358163609035f36f1e6acaa03bed23d",
+      "bounded": true
+    },
+    {
+      "name": "probe-build",
+      "command": [
+        "python3",
+        "_bmad-output/implementation-artifacts/issue-evidence/PJAN-57/build-tree-probe.py"
+      ],
+      "exit": 0,
+      "timeout_seconds": 30,
+      "timed_out": false,
+      "duration_seconds": 0.06,
+      "raw_bytes": 77,
+      "raw_sha256": "0a1c97860d3b03d888af496ba2cdf4701b3d5eb49b615f0091c46760af25e52b",
+      "receipt_sha256": "7f196ca5d52bc70b3d4257a1fe0272117e284157caf5d4115f08962ca9b62ee8",
+      "bounded": false
+    },
+    {
+      "name": "tree-probe",
+      "command": [
+        "node",
+        "<SCRATCH>/tmp/pjan57-tree-probe.mjs"
+      ],
+      "exit": 1,
+      "timeout_seconds": 300,
+      "timed_out": false,
+      "duration_seconds": 2.12,
+      "raw_bytes": 4385,
+      "raw_sha256": "d3774de1ef81ac029a224440ff9b3e8b88cd4dc6971e6d0e337f9736336829b9",
+      "receipt_sha256": "06ac550cb1c61f414f7fcff659bfe0a4bc9477f17aa9770b63a6956b1b6db2bf",
+      "bounded": false
+    },
+    {
+      "name": "bmad-real",
+      "command": [
+        "npm",
+        "run",
+        "test:bmad-installer-contract"
+      ],
+      "exit": 0,
+      "timeout_seconds": 300,
+      "timed_out": false,
+      "duration_seconds": 10.17,
+      "raw_bytes": 378,
+      "raw_sha256": "c0719a7f2740597ed5f543a4acc88a5a45b550a0f5718531f4d66efada9f3374",
+      "receipt_sha256": "c0719a7f2740597ed5f543a4acc88a5a45b550a0f5718531f4d66efada9f3374",
+      "bounded": false
+    },
+    {
+      "name": "bmad-config-authority",
+      "command": [
+        "npm",
+        "run",
+        "test:bmad-config-authority"
+      ],
+      "exit": 1,
+      "timeout_seconds": 420,
+      "timed_out": false,
+      "duration_seconds": 5.0,
+      "raw_bytes": 26188,
+      "raw_sha256": "8a22b81d956917018a0de3faff486b9c139d51cfe0c4da4965019d509f271301",
+      "receipt_sha256": "0feee5259154e3f36c2450e2131b59506861cbfb4cf1ea7ac35d06f46aabb9e1",
+      "bounded": false
+    },
+    {
+      "name": "pg-stop",
+      "command": [
+        "/usr/lib/postgresql/17/bin/pg_ctl",
+        "-D",
+        "<SCRATCH>/pgdata",
+        "-m",
+        "immediate",
+        "-w",
+        "stop"
+      ],
+      "exit": 0,
+      "timeout_seconds": 30,
+      "timed_out": false,
+      "duration_seconds": 0.32,
+      "raw_bytes": 56,
+      "raw_sha256": "ca19178a35ab4153b75b494963b66ce8243e1b94c173107c87b44d09db23652d",
+      "receipt_sha256": "ca19178a35ab4153b75b494963b66ce8243e1b94c173107c87b44d09db23652d",
+      "bounded": false
+    }
+  ],
+  "github_token_available": true,
+  "finished_at": "2026-11-29T12:00:01.646739+00:00"
+}

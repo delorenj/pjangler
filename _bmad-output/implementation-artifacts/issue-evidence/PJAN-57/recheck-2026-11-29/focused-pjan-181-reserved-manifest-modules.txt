@@ -1,0 +1,8 @@
+PASS bmad.version dry run reports the eviction without writing
+PASS bmad.version evicts the legacy custom entry and keeps _bmad/custom
+PASS a failed update restores the evicted entry
+PASS bmad.scaffold evicts the legacy custom entry too
+PASS entries with a version/source, or outside the reserved set, are never dropped
+PASS all six BMAD-reserved names are evicted when they carry no version/source
+PASS a comment inside modules: no longer blocks the legacy eviction (end to end)
+PJAN-181 reserved manifest modules: 7 checkpoint groups passed

@@ -1,0 +1,670 @@
+npm notice run @delorenj/pjangler@1.5.73 test:bmad-config-authority
+npm notice run node tests/pjan-166-bmb-setup-contract.mjs
+file://<REPO>/tests/pjan-166-bmb-setup-contract.mjs:71
+  return new Error(`${message}\nResolved at install time: ${resolvedModules}`, { cause: error });
+         ^
+
+Error: real fresh project init: the alias, but never claims ownership of foreign or installer-owned skills and never deletes content that is not a proven duplicate."
+  ],
+  "phases": [
+    {
+      "id": "project.preflight:bmad",
+      "status": "unchanged",
+      "changedFiles": [],
+      "message": "Pinned BMAD installer is available"
+    },
+    {
+      "id": "project.plan",
+      "status": "changed",
+      "changedFiles": [
+        "/tmp/pjan-166-bmb-contract-aOnCG9/fresh-project",
+        "/tmp/pjan-166-bmb-contract-aOnCG9/fresh-project/.agents",
+        "/tmp/pjan-166-bmb-contract-aOnCG9/fresh-project/.agents/hooks",
+        "/tmp/pjan-166-bmb-contract-aOnCG9/fresh-project/.agents/hooks/.gitignore",
+        "/tmp/pjan-166-bmb-contract-aOnCG9/fresh-project/.agents/hooks/README.md",
+        "/tmp/pjan-166-bmb-contract-aOnCG9/fresh-project/.agents/hooks/hermes",
+        "/tmp/pjan-166-bmb-contract-aOnCG9/fresh-project/.agents/hooks/hermes/hindsight-hook.sh",
+        "/tmp/pjan-166-bmb-contract-aOnCG9/fresh-project/.agents/hooks/hindsight",
+        "/tmp/pjan-166-bmb-contract-aOnCG9/fresh-project/.agents/hooks/hindsight/hindsight-journal-write.sh",
+        "/tmp/pjan-166-bmb-contract-aOnCG9/fresh-project/.agents/hooks/hindsight/hindsight-recall.sh",
+        "/tmp/pjan-166-bmb-contract-aOnCG9/fresh-project/.agents/hooks/hindsight/hindsight-retain.sh",
+        "/tmp/pjan-166-bmb-contract-aOnCG9/fresh-project/.agents/hooks/hindsight/hindsight-session-end.sh",
+        "/tmp/pjan-166-bmb-contract-aOnCG9/fresh-project/.agents/hooks/hindsight/lib",
+        "/tmp/pjan-166-bmb-contract-aOnCG9/fresh-project/.agents/hooks/hindsight/lib/hindsight-bank.sh",
+        "/tmp/pjan-166-bmb-contract-aOnCG9/fresh-project/.agents/hooks/hindsight/lib/hindsight-journal.sh",
+        "/tmp/pjan-166-bmb-contract-aOnCG9/fresh-project/.agents/hooks/hooks.master.json",
+        "/tmp/pjan-166-bmb-contract-aOnCG9/fresh-project/.agents/hooks/lib",
+        "/tmp/pjan-166-bmb-contract-aOnCG9/fresh-project/.agents/hooks/lib/hook-guard.sh",
+        "/tmp/pjan-166-bmb-contract-aOnCG9/fresh-project/.agents/hooks/lib/local-config.sh",
+        "/tmp/pjan-166-bmb-contract-aOnCG9/fresh-project/.agents/hooks/reminder-for-skill-check.sh",
+        "/tmp/pjan-166-bmb-contract-aOnCG9/fresh-project/.agents/hooks/sync.py",
+        "/tmp/pjan-166-bmb-contract-aOnCG9/fresh-project/.agents/local.example.json",
+        "/tmp/pjan-166-bmb-contract-aOnCG9/fresh-project/.agents/skills.json",
+        "/tmp/pjan-166-bmb-contract-aOnCG9/fresh-project/.copier-answers.yml",
+        "/tmp/pjan-166-bmb-contract-aOnCG9/fresh-project/.env.op",
+        "/tmp/pjan-166-bmb-contract-aOnCG9/fresh-project/.github",
+        "/tmp/pjan-166-bmb-contract-aOnCG9/fresh-project/.github/scripts",
+        "/tmp/pjan-166-bmb-contract-aOnCG9/fresh-project/.github/scripts/check-gateway-routing.sh",
+        "/tmp/pjan-166-bmb-contract-aOnCG9/fresh-project/.github/workflows",
+        "/tmp/pjan-166-bmb-contract-aOnCG9/fresh-project/.github/workflows/code-review.yml",
+        "/tmp/pjan-166-bmb-contract-aOnCG9/fresh-project/.gitignore",
+        "/tmp/pjan-166-bmb-contract-aOnCG9/fresh-project/.mise",
+        "/tmp/pjan-166-bmb-contract-aOnCG9/fresh-project/.mise/scripts",
+        "/tmp/pjan-166-bmb-contract-aOnCG9/fresh-project/.mise/scripts/codegraph.sh",
+        "/tmp/pjan-166-bmb-contract-aOnCG9/fresh-project/.mise/scripts/docs-sync.py",
+        "/tmp/pjan-166-bmb-contract-aOnCG9/fresh-project/.mise/scripts/hindsight-setup.sh",
+        "/tmp/pjan-166-bmb-contract-aOnCG9/fresh-project/.mise/scripts/link-agentfiles.sh",
+        "/tmp/pjan-166-bmb-contract-aOnCG9/fresh-project/.mise/scripts/materialize-env.sh",
+        "/tmp/pjan-166-bmb-contract-aOnCG9/fresh-project/.mise/scripts/versioning.sh",
+        "/tmp/pjan-166-bmb-contract-aOnCG9/fresh-project/.project.json",
+        "/tmp/pjan-166-bmb-contract-aOnCG9/fresh-project/AGENTS.md",
+        "/tmp/pjan-166-bmb-contract-aOnCG9/fresh-project/CLAUDE.md",
+        "/tmp/pjan-166-bmb-contract-aOnCG9/fresh-project/GEMINI.md",
+        "/tmp/pjan-166-bmb-contract-aOnCG9/fresh-project/mise.toml"
+      ],
+      "message": "Project plan executed"
+    },
+    {
+      "id": "secrets.env-op",
+      "status": "unchanged",
+      "changedFiles": [],
+      "message": "Secret reference file and ignore rules are in parity"
+    },
+    {
+      "id": "mise.config-root",
+      "status": "unchanged",
+      "changedFiles": [],
+      "message": "mise AGENTS-linking parity verified"
+    },
+    {
+      "id": "mise.versioning",
+      "status": "changed",
+      "changedFiles": [
+        "/tmp/pjan-166-bmb-contract-aOnCG9/fresh-project/mise.toml",
+        "/tmp/pjan-166-bmb-contract-aOnCG9/fresh-project/.mise/version-files.conf"
+      ],
+      "message": "Versioning block/script/manifest normalized"
+    },
+    {
+      "id": "skills.project-manifest",
+      "status": "failed",
+      "changedFiles": [],
+      "message": "10 Skillex finding(s)"
+    },
+    {
+      "id": "project.audit:eligibility",
+      "status": "failed",
+      "changedFiles": [],
+      "message": "Lifecycle eligibility audit failed or was skipped; external effects remain disabled"
+    },
+    {
+      "id": "project.audit",
+      "status": "failed",
+      "changedFiles": [],
+      "message": "Lifecycle postcondition audit failed or was skipped"
+    },
+    {
+      "id": "project.rollback",
+      "status": "changed",
+      "changedFiles": [],
+      "message": "Removed the newly-created target after transaction failure"
+    }
+  ],
+  "plan": {
+    "ok": true,
+    "apply": true,
+    "dryRun": false,
+    "live": false,
+    "registryPath": "/tmp/pjan-166-bmb-contract-aOnCG9/fresh-registry.yaml",
+    "project": {
+      "name": "PJAN 166 Config Authority",
+      "project_id": "pjan-166-config-authority",
+      "slug": "pjan-166-config-authority",
+      "repo_path": "/tmp/pjan-166-bmb-contract-aOnCG9/fresh-project",
+      "description": "",
+      "status": "active",
+      "source_artifacts": [],
+      "template": {
+        "commonproject": {
+          "enabled": true,
+          "primary_language": "python"
+        }
+      },
+      "ticket_provider": {
+        "type": "plane",
+        "workspace": "33god",
+        "identifier": "PJAN",
+        "identifier_source": "proposed",
+        "board_id": "",
+        "state": "planned"
+      },
+      "agents": {},
+      "notebook": {
+        "state": "planned",
+        "notebook_name": "PJAN 166 Config Authority"
+      },
+      "created_at": "2026-11-29T11:59:56.958Z",
+      "updated_at": "2026-11-29T11:59:56.958Z"
+    },
+    "manifest": {
+      "project_name": "PJAN 166 Config Authority",
+      "project_description": "",
+      "project_id": "pjan-166-config-authority",
+      "repo_path": "/tmp/pjan-166-bmb-contract-aOnCG9/fresh-project",
+      "status": "active",
+      "source_artifacts": [],
+      "template": {
+        "commonproject": {
+          "enabled": true,
+          "primary_language": "python"
+        }
+      },
+      "created_at": "2026-11-29T11:59:56.958Z",
+      "updated_at": "2026-11-29T11:59:56.958Z",
+      "ticket_provider": {
+        "type": "plane",
+        "workspace": "33god",
+        "identifier": "PJAN",
+        "identifier_source": "proposed",
+        "board_id": "",
+        "state": "planned"
+      },
+      "agents": {},
+      "notebook": {
+        "binding": {
+          "state": "planned",
+          "notebook_name": "PJAN 166 Config Authority"
+        }
+      }
+    },
+    "actions": [
+      {
+        "kind": "registry.upsert",
+        "registryPath": "/tmp/pjan-166-bmb-contract-aOnCG9/fresh-registry.yaml",
+        "slug": "pjan-166-config-authority",
+        "project": {
+          "name": "PJAN 166 Config Authority",
+          "project_id": "pjan-166-config-authority",
+          "slug": "pjan-166-config-authority",
+          "repo_path": "/tmp/pjan-166-bmb-contract-aOnCG9/fresh-project",
+          "description": "",
+          "status": "active",
+          "source_artifacts": [],
+          "template": {
+            "commonproject": {
+              "enabled": true,
+              "primary_language": "python"
+            }
+          },
+          "ticket_provider": {
+            "type": "plane",
+            "workspace": "33god",
+            "identifier": "PJAN",
+            "identifier_source": "proposed",
+            "board_id": "",
+            "state": "planned"
+          },
+          "agents": {},
+          "notebook": {
+            "state": "planned",
+            "notebook_name": "PJAN 166 Config Authority"
+          },
+          "created_at": "2026-11-29T11:59:56.958Z",
+          "updated_at": "2026-11-29T11:59:56.958Z"
+        }
+      },
+      {
+        "kind": "copier.copy.commonproject",
+        "cwd": "<REPO>",
+        "command": [
+          "copier",
+          "copy",
+          "--trust",
+          "--vcs-ref=HEAD",
+          "<REPO>/templates/commonproject",
+          "/tmp/pjan-166-bmb-contract-aOnCG9/fresh-project",
+          "--defaults",
+          "--data",
+          "project_name=PJAN 166 Config Authority",
+          "--data",
+          "project_description=",
+          "--data",
+          "project_slug=pjan-166-config-authority",
+          "--data",
+          "ticket_provider=plane",
+          "--data",
+          "plane_workspace=33god",
+          "--data",
+          "plane_project_id=",
+          "--data",
+          "ticket_workspace=33god",
+          "--data",
+          "board_id=",
+          "--data",
+          "project_identifier=PJAN",
+          "--data",
+          "primary_language=python",
+          "--data",
+          "project_type=base",
+          "--data",
+          "agent_hooks_layer=true"
+        ],
+        "targetDir": "/tmp/pjan-166-bmb-contract-aOnCG9/fresh-project",
+        "data": {
+          "project_name": "PJAN 166 Config Authority",
+          "project_description": "",
+          "project_slug": "pjan-166-config-authority",
+          "ticket_provider": "plane",
+          "plane_workspace": "33god",
+          "plane_project_id": "",
+          "ticket_workspace": "33god",
+          "board_id": "",
+          "project_identifier": "PJAN",
+          "primary_language": "python",
+          "project_type": "base",
+          "agent_hooks_layer": "true"
+        },
+        "overwrite": false
+      },
+      {
+        "kind": "project.write-manifest",
+        "path": "/tmp/pjan-166-bmb-contract-aOnCG9/fresh-project/.project.json",
+        "manifest": {
+          "project_name": "PJAN 166 Config Authority",
+          "project_description": "",
+          "project_id": "pjan-166-config-authority",
+          "repo_path": "/tmp/pjan-166-bmb-contract-aOnCG9/fresh-project",
+          "status": "active",
+          "source_artifacts": [],
+          "template": {
+            "commonproject": {
+              "enabled": true,
+              "primary_language": "python"
+            }
+          },
+          "created_at": "2026-11-29T11:59:56.958Z",
+          "updated_at": "2026-11-29T11:59:56.958Z",
+          "ticket_provider": {
+            "type": "plane",
+            "workspace": "33god",
+            "identifier": "PJAN",
+            "identifier_source": "proposed",
+            "board_id": "",
+            "state": "planned"
+          },
+          "agents": {},
+          "notebook": {
+            "binding": {
+              "state": "planned",
+              "notebook_name": "PJAN 166 Config Authority"
+            }
+          }
+        }
+      }
+    ]
+  },
+  "mode": "create",
+  "selectedOperations": [
+    "registry.upsert",
+    "copier.copy.commonproject",
+    "project.write-manifest"
+  ],
+  "selectedParityRules": [],
+  "warnings": [],
+  "board": {
+    "intended": false,
+    "confirmed": false,
+    "provider": "plane",
+    "workspace": "33god",
+    "identifier": "PJAN",
+    "boardId": "",
+    "state": "planned",
+    "reason": "ticket-provider action disabled by skipPlane=true (--skip-board)",
+    "reached": false
+  }
+}
+
+1 !== 0
+
+Resolved at install time: not resolved yet (the real install had not completed)
+    at withResolvedModules (file://<REPO>/tests/pjan-166-bmb-setup-contract.mjs:71:10)
+    at file://<REPO>/tests/pjan-166-bmb-setup-contract.mjs:408:9
+    at ModuleJob.run (node:internal/modules/esm/module_job:447:25)
+    at async node:internal/modules/esm/loader:646:26
+    at async asyncRunEntryPointWithESMLoader (node:internal/modules/run_main:101:5) {
+  [cause]: AssertionError [ERR_ASSERTION]: real fresh project init: the alias, but never claims ownership of foreign or installer-owned skills and never deletes content that is not a proven duplicate."
+    ],
+    "phases": [
+      {
+        "id": "project.preflight:bmad",
+        "status": "unchanged",
+        "changedFiles": [],
+        "message": "Pinned BMAD installer is available"
+      },
+      {
+        "id": "project.plan",
+        "status": "changed",
+        "changedFiles": [
+          "/tmp/pjan-166-bmb-contract-aOnCG9/fresh-project",
+          "/tmp/pjan-166-bmb-contract-aOnCG9/fresh-project/.agents",
+          "/tmp/pjan-166-bmb-contract-aOnCG9/fresh-project/.agents/hooks",
+          "/tmp/pjan-166-bmb-contract-aOnCG9/fresh-project/.agents/hooks/.gitignore",
+          "/tmp/pjan-166-bmb-contract-aOnCG9/fresh-project/.agents/hooks/README.md",
+          "/tmp/pjan-166-bmb-contract-aOnCG9/fresh-project/.agents/hooks/hermes",
+          "/tmp/pjan-166-bmb-contract-aOnCG9/fresh-project/.agents/hooks/hermes/hindsight-hook.sh",
+          "/tmp/pjan-166-bmb-contract-aOnCG9/fresh-project/.agents/hooks/hindsight",
+          "/tmp/pjan-166-bmb-contract-aOnCG9/fresh-project/.agents/hooks/hindsight/hindsight-journal-write.sh",
+          "/tmp/pjan-166-bmb-contract-aOnCG9/fresh-project/.agents/hooks/hindsight/hindsight-recall.sh",
+          "/tmp/pjan-166-bmb-contract-aOnCG9/fresh-project/.agents/hooks/hindsight/hindsight-retain.sh",
+          "/tmp/pjan-166-bmb-contract-aOnCG9/fresh-project/.agents/hooks/hindsight/hindsight-session-end.sh",
+          "/tmp/pjan-166-bmb-contract-aOnCG9/fresh-project/.agents/hooks/hindsight/lib",
+          "/tmp/pjan-166-bmb-contract-aOnCG9/fresh-project/.agents/hooks/hindsight/lib/hindsight-bank.sh",
+          "/tmp/pjan-166-bmb-contract-aOnCG9/fresh-project/.agents/hooks/hindsight/lib/hindsight-journal.sh",
+          "/tmp/pjan-166-bmb-contract-aOnCG9/fresh-project/.agents/hooks/hooks.master.json",
+          "/tmp/pjan-166-bmb-contract-aOnCG9/fresh-project/.agents/hooks/lib",
+          "/tmp/pjan-166-bmb-contract-aOnCG9/fresh-project/.agents/hooks/lib/hook-guard.sh",
+          "/tmp/pjan-166-bmb-contract-aOnCG9/fresh-project/.agents/hooks/lib/local-config.sh",
+          "/tmp/pjan-166-bmb-contract-aOnCG9/fresh-project/.agents/hooks/reminder-for-skill-check.sh",
+          "/tmp/pjan-166-bmb-contract-aOnCG9/fresh-project/.agents/hooks/sync.py",
+          "/tmp/pjan-166-bmb-contract-aOnCG9/fresh-project/.agents/local.example.json",
+          "/tmp/pjan-166-bmb-contract-aOnCG9/fresh-project/.agents/skills.json",
+          "/tmp/pjan-166-bmb-contract-aOnCG9/fresh-project/.copier-answers.yml",
+          "/tmp/pjan-166-bmb-contract-aOnCG9/fresh-project/.env.op",
+          "/tmp/pjan-166-bmb-contract-aOnCG9/fresh-project/.github",
+          "/tmp/pjan-166-bmb-contract-aOnCG9/fresh-project/.github/scripts",
+          "/tmp/pjan-166-bmb-contract-aOnCG9/fresh-project/.github/scripts/check-gateway-routing.sh",
+          "/tmp/pjan-166-bmb-contract-aOnCG9/fresh-project/.github/workflows",
+          "/tmp/pjan-166-bmb-contract-aOnCG9/fresh-project/.github/workflows/code-review.yml",
+          "/tmp/pjan-166-bmb-contract-aOnCG9/fresh-project/.gitignore",
+          "/tmp/pjan-166-bmb-contract-aOnCG9/fresh-project/.mise",
+          "/tmp/pjan-166-bmb-contract-aOnCG9/fresh-project/.mise/scripts",
+          "/tmp/pjan-166-bmb-contract-aOnCG9/fresh-project/.mise/scripts/codegraph.sh",
+          "/tmp/pjan-166-bmb-contract-aOnCG9/fresh-project/.mise/scripts/docs-sync.py",
+          "/tmp/pjan-166-bmb-contract-aOnCG9/fresh-project/.mise/scripts/hindsight-setup.sh",
+          "/tmp/pjan-166-bmb-contract-aOnCG9/fresh-project/.mise/scripts/link-agentfiles.sh",
+          "/tmp/pjan-166-bmb-contract-aOnCG9/fresh-project/.mise/scripts/materialize-env.sh",
+          "/tmp/pjan-166-bmb-contract-aOnCG9/fresh-project/.mise/scripts/versioning.sh",
+          "/tmp/pjan-166-bmb-contract-aOnCG9/fresh-project/.project.json",
+          "/tmp/pjan-166-bmb-contract-aOnCG9/fresh-project/AGENTS.md",
+          "/tmp/pjan-166-bmb-contract-aOnCG9/fresh-project/CLAUDE.md",
+          "/tmp/pjan-166-bmb-contract-aOnCG9/fresh-project/GEMINI.md",
+          "/tmp/pjan-166-bmb-contract-aOnCG9/fresh-project/mise.toml"
+        ],
+        "message": "Project plan executed"
+      },
+      {
+        "id": "secrets.env-op",
+        "status": "unchanged",
+        "changedFiles": [],
+        "message": "Secret reference file and ignore rules are in parity"
+      },
+      {
+        "id": "mise.config-root",
+        "status": "unchanged",
+        "changedFiles": [],
+        "message": "mise AGENTS-linking parity verified"
+      },
+      {
+        "id": "mise.versioning",
+        "status": "changed",
+        "changedFiles": [
+          "/tmp/pjan-166-bmb-contract-aOnCG9/fresh-project/mise.toml",
+          "/tmp/pjan-166-bmb-contract-aOnCG9/fresh-project/.mise/version-files.conf"
+        ],
+        "message": "Versioning block/script/manifest normalized"
+      },
+      {
+        "id": "skills.project-manifest",
+        "status": "failed",
+        "changedFiles": [],
+        "message": "10 Skillex finding(s)"
+      },
+      {
+        "id": "project.audit:eligibility",
+        "status": "failed",
+        "changedFiles": [],
+        "message": "Lifecycle eligibility audit failed or was skipped; external effects remain disabled"
+      },
+      {
+        "id": "project.audit",
+        "status": "failed",
+        "changedFiles": [],
+        "message": "Lifecycle postcondition audit failed or was skipped"
+      },
+      {
+        "id": "project.rollback",
+        "status": "changed",
+        "changedFiles": [],
+        "message": "Removed the newly-created target after transaction failure"
+      }
+    ],
+    "plan": {
+      "ok": true,
+      "apply": true,
+      "dryRun": false,
+      "live": false,
+      "registryPath": "/tmp/pjan-166-bmb-contract-aOnCG9/fresh-registry.yaml",
+      "project": {
+        "name": "PJAN 166 Config Authority",
+        "project_id": "pjan-166-config-authority",
+        "slug": "pjan-166-config-authority",
+        "repo_path": "/tmp/pjan-166-bmb-contract-aOnCG9/fresh-project",
+        "description": "",
+        "status": "active",
+        "source_artifacts": [],
+        "template": {
+          "commonproject": {
+            "enabled": true,
+            "primary_language": "python"
+          }
+        },
+        "ticket_provider": {
+          "type": "plane",
+          "workspace": "33god",
+          "identifier": "PJAN",
+          "identifier_source": "proposed",
+          "board_id": "",
+          "state": "planned"
+        },
+        "agents": {},
+        "notebook": {
+          "state": "planned",
+          "notebook_name": "PJAN 166 Config Authority"
+        },
+        "created_at": "2026-11-29T11:59:56.958Z",
+        "updated_at": "2026-11-29T11:59:56.958Z"
+      },
+      "manifest": {
+        "project_name": "PJAN 166 Config Authority",
+        "project_description": "",
+        "project_id": "pjan-166-config-authority",
+        "repo_path": "/tmp/pjan-166-bmb-contract-aOnCG9/fresh-project",
+        "status": "active",
+        "source_artifacts": [],
+        "template": {
+          "commonproject": {
+            "enabled": true,
+            "primary_language": "python"
+          }
+        },
+        "created_at": "2026-11-29T11:59:56.958Z",
+        "updated_at": "2026-11-29T11:59:56.958Z",
+        "ticket_provider": {
+          "type": "plane",
+          "workspace": "33god",
+          "identifier": "PJAN",
+          "identifier_source": "proposed",
+          "board_id": "",
+          "state": "planned"
+        },
+        "agents": {},
+        "notebook": {
+          "binding": {
+            "state": "planned",
+            "notebook_name": "PJAN 166 Config Authority"
+          }
+        }
+      },
+      "actions": [
+        {
+          "kind": "registry.upsert",
+          "registryPath": "/tmp/pjan-166-bmb-contract-aOnCG9/fresh-registry.yaml",
+          "slug": "pjan-166-config-authority",
+          "project": {
+            "name": "PJAN 166 Config Authority",
+            "project_id": "pjan-166-config-authority",
+            "slug": "pjan-166-config-authority",
+            "repo_path": "/tmp/pjan-166-bmb-contract-aOnCG9/fresh-project",
+            "description": "",
+            "status": "active",
+            "source_artifacts": [],
+            "template": {
+              "commonproject": {
+                "enabled": true,
+                "primary_language": "python"
+              }
+            },
+            "ticket_provider": {
+              "type": "plane",
+              "workspace": "33god",
+              "identifier": "PJAN",
+              "identifier_source": "proposed",
+              "board_id": "",
+              "state": "planned"
+            },
+            "agents": {},
+            "notebook": {
+              "state": "planned",
+              "notebook_name": "PJAN 166 Config Authority"
+            },
+            "created_at": "2026-11-29T11:59:56.958Z",
+            "updated_at": "2026-11-29T11:59:56.958Z"
+          }
+        },
+        {
+          "kind": "copier.copy.commonproject",
+          "cwd": "<REPO>",
+          "command": [
+            "copier",
+            "copy",
+            "--trust",
+            "--vcs-ref=HEAD",
+            "<REPO>/templates/commonproject",
+            "/tmp/pjan-166-bmb-contract-aOnCG9/fresh-project",
+            "--defaults",
+            "--data",
+            "project_name=PJAN 166 Config Authority",
+            "--data",
+            "project_description=",
+            "--data",
+            "project_slug=pjan-166-config-authority",
+            "--data",
+            "ticket_provider=plane",
+            "--data",
+            "plane_workspace=33god",
+            "--data",
+            "plane_project_id=",
+            "--data",
+            "ticket_workspace=33god",
+            "--data",
+            "board_id=",
+            "--data",
+            "project_identifier=PJAN",
+            "--data",
+            "primary_language=python",
+            "--data",
+            "project_type=base",
+            "--data",
+            "agent_hooks_layer=true"
+          ],
+          "targetDir": "/tmp/pjan-166-bmb-contract-aOnCG9/fresh-project",
+          "data": {
+            "project_name": "PJAN 166 Config Authority",
+            "project_description": "",
+            "project_slug": "pjan-166-config-authority",
+            "ticket_provider": "plane",
+            "plane_workspace": "33god",
+            "plane_project_id": "",
+            "ticket_workspace": "33god",
+            "board_id": "",
+            "project_identifier": "PJAN",
+            "primary_language": "python",
+            "project_type": "base",
+            "agent_hooks_layer": "true"
+          },
+          "overwrite": false
+        },
+        {
+          "kind": "project.write-manifest",
+          "path": "/tmp/pjan-166-bmb-contract-aOnCG9/fresh-project/.project.json",
+          "manifest": {
+            "project_name": "PJAN 166 Config Authority",
+            "project_description": "",
+            "project_id": "pjan-166-config-authority",
+            "repo_path": "/tmp/pjan-166-bmb-contract-aOnCG9/fresh-project",
+            "status": "active",
+            "source_artifacts": [],
+            "template": {
+              "commonproject": {
+                "enabled": true,
+                "primary_language": "python"
+              }
+            },
+            "created_at": "2026-11-29T11:59:56.958Z",
+            "updated_at": "2026-11-29T11:59:56.958Z",
+            "ticket_provider": {
+              "type": "plane",
+              "workspace": "33god",
+              "identifier": "PJAN",
+              "identifier_source": "proposed",
+              "board_id": "",
+              "state": "planned"
+            },
+            "agents": {},
+            "notebook": {
+              "binding": {
+                "state": "planned",
+                "notebook_name": "PJAN 166 Config Authority"
+              }
+            }
+          }
+        }
+      ]
+    },
+    "mode": "create",
+    "selectedOperations": [
+      "registry.upsert",
+      "copier.copy.commonproject",
+      "project.write-manifest"
+    ],
+    "selectedParityRules": [],
+    "warnings": [],
+    "board": {
+      "intended": false,
+      "confirmed": false,
+      "provider": "plane",
+      "workspace": "33god",
+      "identifier": "PJAN",
+      "boardId": "",
+      "state": "planned",
+      "reason": "ticket-provider action disabled by skipPlane=true (--skip-board)",
+      "reached": false
+    }
+  }
+  
+  1 !== 0
+  
+      at file://<REPO>/tests/pjan-166-bmb-setup-contract.mjs:252:10
+      at ModuleJob.run (node:internal/modules/esm/module_job:447:25)
+      at async node:internal/modules/esm/loader:646:26
+      at async asyncRunEntryPointWithESMLoader (node:internal/modules/run_main:101:5) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: 1,
+    expected: 0,
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+}
+
+Node.js v26.4.0

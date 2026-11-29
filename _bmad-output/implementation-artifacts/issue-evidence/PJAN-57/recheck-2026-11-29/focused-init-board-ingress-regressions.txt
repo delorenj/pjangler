@@ -1,0 +1,20 @@
+pj init board ingress
+  ok   init refuses unsupported and cross-provider inherited boards before writes or adapters
+  ok   an unbound existing manifest may select a supported provider explicitly
+  ok   a plain `pj init` creates the board — no --live required
+  ok   a workspace-scoped credential in ~/.hermes/fleet.env is accepted
+  ok   no board and no --skip-board is a LOUD failure, not a silent success
+  ok   --skip-board is the one quiet exit, and it is still loud in the output
+  ok   the JSON wire carries the same verdict as the exit code
+  ok   project remove refuses an unknown slug
+  ok   project remove is a dry run by default and says what it would drop
+  ok   project remove --apply drops the record and leaves the repo alone
+  ok   project link refuses an unknown slug before any provider call
+  ok   project link refuses a board the provider does not have
+  ok   project link is a dry run by default
+  ok   project link --apply stamps provider provenance in both stores
+  ok   link rejects unsupported, absent, conflicting and malformed canonical bindings before fetch or write
+  ok   registry-only link still uses its supported provider
+  ok   a Trello link rests on board_confirmed_at, and its key stays a proposal
+  ok   a Trello link refuses an archived board
+pj init board ingress regressions passed

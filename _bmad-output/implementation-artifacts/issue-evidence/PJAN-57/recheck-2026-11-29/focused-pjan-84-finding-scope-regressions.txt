@@ -1,0 +1,9 @@
+pjan-84 finding scope
+  ok   a broken HOST does not stop a project being created
+  ok   every rule declares a scope, and it reaches the JSON wire
+  ok   ok answers about the PROJECT; hostOk answers about the machine
+  ok   a host-scoped failure is reported, and does not make ok false
+  ok   a warn does not make ok false
+  ok   migration selection still picks up fail AND warn
+  ok   the human renderer surfaces a host problem separately from the verdict
+pjan-84 finding scope regressions passed

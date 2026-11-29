@@ -1,0 +1,52 @@
+  ok   no BMAD pack is pinned implicitly on either side
+  ok   bmad-method is only ever invoked with the seven supported --tools
+  ok   an init on a cold cache installs BMAD and emits only supported CLI roots
+  ok   bmad.scaffold absolute outside-parent preserves the provenance boundary
+  ok   bmad.scaffold absolute prefix-sibling preserves the provenance boundary
+  ok   bmad.scaffold absolute configured-checkout preserves the provenance boundary
+  ok   bmad.scaffold absolute legacy-checkout preserves the provenance boundary
+  ok   bmad.scaffold absolute cache-parent-escape preserves the provenance boundary
+  ok   bmad.scaffold absolute cancelled-alias preserves the provenance boundary
+  ok   bmad.scaffold absolute direct-source-alias preserves the provenance boundary
+  ok   bmad.scaffold absolute current-noncolliding preserves the provenance boundary
+  ok   bmad.scaffold absolute retired-live preserves the provenance boundary
+  ok   bmad.scaffold absolute retired-dangling preserves the provenance boundary
+  ok   bmad.scaffold absolute physical-dotdot preserves the provenance boundary
+  ok   bmad.scaffold absolute cache-checkout preserves the provenance boundary
+  ok   bmad.scaffold relative outside-parent preserves the provenance boundary
+  ok   bmad.scaffold relative prefix-sibling preserves the provenance boundary
+  ok   bmad.scaffold relative configured-checkout preserves the provenance boundary
+  ok   bmad.scaffold relative legacy-checkout preserves the provenance boundary
+  ok   bmad.scaffold relative cache-parent-escape preserves the provenance boundary
+  ok   bmad.scaffold relative cancelled-alias preserves the provenance boundary
+  ok   bmad.scaffold relative direct-source-alias preserves the provenance boundary
+  ok   bmad.scaffold relative current-noncolliding preserves the provenance boundary
+  ok   bmad.scaffold relative retired-live preserves the provenance boundary
+  ok   bmad.scaffold relative retired-dangling preserves the provenance boundary
+  ok   bmad.scaffold relative physical-dotdot preserves the provenance boundary
+  ok   bmad.scaffold relative cache-checkout preserves the provenance boundary
+  ok   bmad.version absolute outside-parent preserves the provenance boundary
+  ok   bmad.version absolute prefix-sibling preserves the provenance boundary
+  ok   bmad.version absolute configured-checkout preserves the provenance boundary
+  ok   bmad.version absolute legacy-checkout preserves the provenance boundary
+  ok   bmad.version absolute cache-parent-escape preserves the provenance boundary
+  ok   bmad.version absolute cancelled-alias preserves the provenance boundary
+  ok   bmad.version absolute direct-source-alias preserves the provenance boundary
+  ok   bmad.version absolute current-noncolliding preserves the provenance boundary
+  ok   bmad.version absolute retired-live preserves the provenance boundary
+  ok   bmad.version absolute retired-dangling preserves the provenance boundary
+  ok   bmad.version absolute physical-dotdot preserves the provenance boundary
+  ok   bmad.version absolute cache-checkout preserves the provenance boundary
+  ok   bmad.version relative outside-parent preserves the provenance boundary
+  ok   bmad.version relative prefix-sibling preserves the provenance boundary
+  ok   bmad.version relative configured-checkout preserves the provenance boundary
+  ok   bmad.version relative legacy-checkout preserves the provenance boundary
+  ok   bmad.version relative cache-parent-escape preserves the provenance boundary
+  ok   bmad.version relative cancelled-alias preserves the provenance boundary
+  ok   bmad.version relative direct-source-alias preserves the provenance boundary
+  ok   bmad.version relative current-noncolliding preserves the provenance boundary
+  ok   bmad.version relative retired-live preserves the provenance boundary
+  ok   bmad.version relative retired-dangling preserves the provenance boundary
+  ok   bmad.version relative physical-dotdot preserves the provenance boundary
+  ok   bmad.version relative cache-checkout preserves the provenance boundary
+pjan-76 regressions passed

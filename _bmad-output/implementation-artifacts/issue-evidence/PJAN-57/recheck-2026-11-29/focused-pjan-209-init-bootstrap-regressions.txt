@@ -1,0 +1,10 @@
+pjan-209 init bootstrap
+  ok   a new project is created on a machine whose global selection uses a link-source skill
+  ok   the project skills audit is clean on that machine afterwards
+  ok   a hyphenated project name reaches Plane as a name Plane accepts, and the board links
+  ok   a failing skills check prints its findings, not just their count
+  ok   the JSON error list carries the same findings
+  ok   a fresh target that fails the transaction is rolled back
+  ok   a transaction that died before the board step does not blame the provider credential
+  ok   the JSON board block says the step was not reached
+pjan-209: init bootstrap regressions passed

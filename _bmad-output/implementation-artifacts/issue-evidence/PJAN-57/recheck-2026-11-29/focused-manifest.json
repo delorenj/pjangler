@@ -1,0 +1,667 @@
+{
+  "target": "ed80fff3953c0fa81dc1788a697f030be8fc22f7",
+  "started_at": "2026-11-29T11:58:32.528391+00:00",
+  "purpose": "Focused repair of the evidence sandbox, never a test/product patch.\n\nThe first capture mounted host /, whose root-owned inode becomes UID 65534\ninside bubblewrap's namespace. Skillex correctly refuses that ancestry. Use a\nprivate, user-owned root tmpfs, reattach host children read-only, then bind only\nthe ticket worktree and scratch writable. Rerun failed suites only, not npm test.\n",
+  "receipts": [
+    {
+      "name": "focused-pg-init",
+      "command": [
+        "/usr/lib/postgresql/17/bin/initdb",
+        "-D",
+        "<SCRATCH>/pgdata",
+        "--auth=trust",
+        "--no-locale",
+        "--encoding=UTF8"
+      ],
+      "exit": 0,
+      "timeout_seconds": 30,
+      "duration_seconds": 1.17,
+      "raw_bytes": 970,
+      "raw_sha256": "9f883ab9570523772378161f3e82f0723791b4622a4c66178327f147ac8b3318",
+      "receipt_sha256": "7adc2ef2cd1f599f6612ae8e61aba1819c617b0359b2267171535b2bb607dda7",
+      "bounded": false
+    },
+    {
+      "name": "focused-pg-start",
+      "command": [
+        "/usr/lib/postgresql/17/bin/pg_ctl",
+        "-D",
+        "<SCRATCH>/pgdata",
+        "-l",
+        "<SCRATCH>/pg-output",
+        "-o",
+        "-h 127.0.0.1 -p 45519 -k <SCRATCH>/pgsocket",
+        "-w",
+        "start"
+      ],
+      "exit": 0,
+      "timeout_seconds": 30,
+      "duration_seconds": 0.31,
+      "raw_bytes": 52,
+      "raw_sha256": "66afd0411ccc09366e99fdd99b85f21899c8d2d064f5835126859618802153ad",
+      "receipt_sha256": "66afd0411ccc09366e99fdd99b85f21899c8d2d064f5835126859618802153ad",
+      "bounded": false
+    },
+    {
+      "name": "sandbox-identity",
+      "command": [
+        "sh",
+        "-c",
+        "id; stat -c '%u %g %n' / /tmp; node --version; copier --version; node -p 'JSON.stringify(require(\"./node_modules/@delorenj/skillex/package.json\").version)'"
+      ],
+      "exit": 0,
+      "timeout_seconds": 30,
+      "duration_seconds": 0.87,
+      "raw_bytes": 358,
+      "raw_sha256": "a676a0c489a0dd8f05e21eb71411c8b63f6a62cc64d9e259bcc907c5bcb7ba4d",
+      "receipt_sha256": "a676a0c489a0dd8f05e21eb71411c8b63f6a62cc64d9e259bcc907c5bcb7ba4d",
+      "bounded": false
+    },
+    {
+      "name": "generated-focused",
+      "command": [
+        "node",
+        "tests/generated-project-lifecycle-regressions.mjs"
+      ],
+      "exit": 0,
+      "timeout_seconds": 300,
+      "duration_seconds": 6.53,
+      "raw_bytes": 106,
+      "raw_sha256": "6937d59a92365ed2e14d7107b394f65a20f9bc130319277d19fd34f9e2775607",
+      "receipt_sha256": "6937d59a92365ed2e14d7107b394f65a20f9bc130319277d19fd34f9e2775607",
+      "bounded": false
+    },
+    {
+      "name": "probe-build-focused",
+      "command": [
+        "python3",
+        "_bmad-output/implementation-artifacts/issue-evidence/PJAN-57/build-tree-probe.py"
+      ],
+      "exit": 0,
+      "timeout_seconds": 30,
+      "duration_seconds": 0.21,
+      "raw_bytes": 108,
+      "raw_sha256": "0332826d2fe2e3c339311617849711ca6cb0c5987cd121ac62267806f5dc5038",
+      "receipt_sha256": "7f196ca5d52bc70b3d4257a1fe0272117e284157caf5d4115f08962ca9b62ee8",
+      "bounded": false
+    },
+    {
+      "name": "tree-probe-focused",
+      "command": [
+        "node",
+        "<SCRATCH>/tmp/pjan57-tree-probe.mjs"
+      ],
+      "exit": 0,
+      "timeout_seconds": 300,
+      "duration_seconds": 6.58,
+      "raw_bytes": 563,
+      "raw_sha256": "273554b006b7c8fd3e90f99b4461880c7e9bf51af030094e665912011a486d9d",
+      "receipt_sha256": "273554b006b7c8fd3e90f99b4461880c7e9bf51af030094e665912011a486d9d",
+      "bounded": false
+    },
+    {
+      "name": "comment-only-focused",
+      "command": [
+        "python3",
+        "-c",
+        "from pathlib import Path; import subprocess,hashlib,os; p=Path(os.environ['TMPDIR'])/'comment-only'; p.mkdir(); (p/'.env').write_text('KEEP=original\\n'); (p/'.env.op').write_text('# no project secrets\\n'); before=hashlib.sha256((p/'.env').read_bytes()).hexdigest(); r=subprocess.run([str(Path.cwd()/'templates/commonproject/template/.mise/scripts/materialize-env.sh')],cwd=p); after=hashlib.sha256((p/'.env').read_bytes()).hexdigest(); print('script_exit',r.returncode,'before',before,'after',after,'unchanged',before==after); assert r.returncode==0 and before==after"
+      ],
+      "exit": 0,
+      "timeout_seconds": 30,
+      "duration_seconds": 0.11,
+      "raw_bytes": 172,
+      "raw_sha256": "10be063d13d64f58208088fda9a9fce7d7d9bc08f8dcf66d4d3d2a9a2a10efce",
+      "receipt_sha256": "10be063d13d64f58208088fda9a9fce7d7d9bc08f8dcf66d4d3d2a9a2a10efce",
+      "bounded": false
+    },
+    {
+      "name": "focused-pjan-165-import-regressions",
+      "command": [
+        "node",
+        "tests/pjan-165-import-regressions.mjs"
+      ],
+      "exit": 0,
+      "timeout_seconds": 180,
+      "duration_seconds": 15.51,
+      "raw_bytes": 1950,
+      "raw_sha256": "9e3484aeef96a52c246c15abadfb2cd060810a8f6d6e7ced49094b998b3acc2f",
+      "receipt_sha256": "9e3484aeef96a52c246c15abadfb2cd060810a8f6d6e7ced49094b998b3acc2f",
+      "bounded": false
+    },
+    {
+      "name": "focused-pjan-165-import-receipt-recovery",
+      "command": [
+        "node",
+        "tests/pjan-165-import-receipt-recovery.mjs"
+      ],
+      "exit": 0,
+      "timeout_seconds": 180,
+      "duration_seconds": 47.89,
+      "raw_bytes": 1574,
+      "raw_sha256": "260d5cfe9b731dcc2e25de423c804a13bcf0d58d82344006e9ec7339aad9323e",
+      "receipt_sha256": "260d5cfe9b731dcc2e25de423c804a13bcf0d58d82344006e9ec7339aad9323e",
+      "bounded": false
+    },
+    {
+      "name": "focused-pjan-208-bmad-pin-currency-regressions",
+      "command": [
+        "node",
+        "tests/pjan-208-bmad-pin-currency-regressions.mjs"
+      ],
+      "exit": 0,
+      "timeout_seconds": 180,
+      "duration_seconds": 8.52,
+      "raw_bytes": 705,
+      "raw_sha256": "ff1e2a4aaa2e6680712566808b630ea9e1387fb07ae9e18fd6e1723939158619",
+      "receipt_sha256": "ff1e2a4aaa2e6680712566808b630ea9e1387fb07ae9e18fd6e1723939158619",
+      "bounded": false
+    },
+    {
+      "name": "focused-pjan-127-skills-core-regressions",
+      "command": [
+        "node",
+        "tests/pjan-127-skills-core-regressions.mjs"
+      ],
+      "exit": 0,
+      "timeout_seconds": 180,
+      "duration_seconds": 28.81,
+      "raw_bytes": 1225,
+      "raw_sha256": "cf3a192b7e507ae8e2e4d87c94234324ffd17f218366c8f9b3d34b2a595b7940",
+      "receipt_sha256": "cf3a192b7e507ae8e2e4d87c94234324ffd17f218366c8f9b3d34b2a595b7940",
+      "bounded": false
+    },
+    {
+      "name": "focused-pjan-128-skills-wiring-regressions",
+      "command": [
+        "node",
+        "tests/pjan-128-skills-wiring-regressions.mjs"
+      ],
+      "exit": 0,
+      "timeout_seconds": 180,
+      "duration_seconds": 2.3,
+      "raw_bytes": 622,
+      "raw_sha256": "512694afcd45096526329aa086db76d1bbfc666d7fd6a3c43641ec438ccfa6ee",
+      "receipt_sha256": "512694afcd45096526329aa086db76d1bbfc666d7fd6a3c43641ec438ccfa6ee",
+      "bounded": false
+    },
+    {
+      "name": "focused-pjan-135-skill-roots-regressions",
+      "command": [
+        "node",
+        "tests/pjan-135-skill-roots-regressions.mjs"
+      ],
+      "exit": 0,
+      "timeout_seconds": 180,
+      "duration_seconds": 17.54,
+      "raw_bytes": 1366,
+      "raw_sha256": "90c24c1dee00419a460bec5ec1db038992c0f66be04c80bb09dad231e5a67ad8",
+      "receipt_sha256": "90c24c1dee00419a460bec5ec1db038992c0f66be04c80bb09dad231e5a67ad8",
+      "bounded": false
+    },
+    {
+      "name": "focused-pjan-135-skill-roots-safety-regressions",
+      "command": [
+        "node",
+        "tests/pjan-135-skill-roots-safety-regressions.mjs"
+      ],
+      "exit": 0,
+      "timeout_seconds": 180,
+      "duration_seconds": 41.64,
+      "raw_bytes": 3221,
+      "raw_sha256": "c00cd4c091b39b392b0bd7b60bd18581f2ceedca5a7b8eeb59c7f3c966df73d0",
+      "receipt_sha256": "c00cd4c091b39b392b0bd7b60bd18581f2ceedca5a7b8eeb59c7f3c966df73d0",
+      "bounded": false
+    },
+    {
+      "name": "focused-pjan-135-guidance-commands-regressions",
+      "command": [
+        "node",
+        "tests/pjan-135-guidance-commands-regressions.mjs"
+      ],
+      "exit": 0,
+      "timeout_seconds": 180,
+      "duration_seconds": 51.03,
+      "raw_bytes": 989,
+      "raw_sha256": "a944b33d05ee26fb505d6b0ae727d0df9623fc60a6a260795fdf35f0b3683a41",
+      "receipt_sha256": "a944b33d05ee26fb505d6b0ae727d0df9623fc60a6a260795fdf35f0b3683a41",
+      "bounded": false
+    },
+    {
+      "name": "focused-pjan-141-142-skills-parity-regressions",
+      "command": [
+        "node",
+        "tests/pjan-141-142-skills-parity-regressions.mjs"
+      ],
+      "exit": 0,
+      "timeout_seconds": 180,
+      "duration_seconds": 1.97,
+      "raw_bytes": 631,
+      "raw_sha256": "ed15af756c800fd4bbe2e0cfb7ecd77ddc10f2a97b7af36afadf1bc2c64ff39b",
+      "receipt_sha256": "ed15af756c800fd4bbe2e0cfb7ecd77ddc10f2a97b7af36afadf1bc2c64ff39b",
+      "bounded": false
+    },
+    {
+      "name": "focused-pjan-176-bmad-installer-skills-regressions",
+      "command": [
+        "node",
+        "tests/pjan-176-bmad-installer-skills-regressions.mjs"
+      ],
+      "exit": 0,
+      "timeout_seconds": 180,
+      "duration_seconds": 6.6,
+      "raw_bytes": 1163,
+      "raw_sha256": "55dcb918fbb09f6f3d3da186d89d6d953f909a79f7d7a4f2dd3cb64b2e62527a",
+      "receipt_sha256": "55dcb918fbb09f6f3d3da186d89d6d953f909a79f7d7a4f2dd3cb64b2e62527a",
+      "bounded": false
+    },
+    {
+      "name": "focused-pjan-inherited-bmad-activation-regressions",
+      "command": [
+        "node",
+        "tests/pjan-inherited-bmad-activation-regressions.mjs"
+      ],
+      "exit": 0,
+      "timeout_seconds": 180,
+      "duration_seconds": 1.88,
+      "raw_bytes": 415,
+      "raw_sha256": "c164578ae3b70c5b0ebc0aa36132a530bd2d751337178688d288651d49dc3388",
+      "receipt_sha256": "c164578ae3b70c5b0ebc0aa36132a530bd2d751337178688d288651d49dc3388",
+      "bounded": false
+    },
+    {
+      "name": "focused-pjan-166-config-authority-regressions",
+      "command": [
+        "node",
+        "tests/pjan-166-config-authority-regressions.mjs"
+      ],
+      "exit": 0,
+      "timeout_seconds": 180,
+      "duration_seconds": 33.34,
+      "raw_bytes": 2853,
+      "raw_sha256": "e4d7b2b899b93c0fbbe996a338d0aeb5d196819d134b0a79b9ebcc9f4ed83bf1",
+      "receipt_sha256": "e4d7b2b899b93c0fbbe996a338d0aeb5d196819d134b0a79b9ebcc9f4ed83bf1",
+      "bounded": false
+    },
+    {
+      "name": "focused-pjan-144-registry-field-regressions",
+      "command": [
+        "node",
+        "tests/pjan-144-registry-field-regressions.mjs"
+      ],
+      "exit": 0,
+      "timeout_seconds": 180,
+      "duration_seconds": 0.56,
+      "raw_bytes": 347,
+      "raw_sha256": "cfda6aed01e2b44bef016266898f230c29754fc83cd2b9183de4f8326227a275",
+      "receipt_sha256": "cfda6aed01e2b44bef016266898f230c29754fc83cd2b9183de4f8326227a275",
+      "bounded": false
+    },
+    {
+      "name": "focused-pjan-188-hermetic-canary-regressions",
+      "command": [
+        "node",
+        "tests/pjan-188-hermetic-canary-regressions.mjs"
+      ],
+      "exit": 0,
+      "timeout_seconds": 180,
+      "duration_seconds": 0.31,
+      "raw_bytes": 270,
+      "raw_sha256": "0e6ae2e0cb0f9c22df1dd6a791e8d93c7d89ce752bc8d925311c1268c2e74985",
+      "receipt_sha256": "0e6ae2e0cb0f9c22df1dd6a791e8d93c7d89ce752bc8d925311c1268c2e74985",
+      "bounded": false
+    },
+    {
+      "name": "focused-pjan-g33-retire-regressions",
+      "command": [
+        "node",
+        "tests/pjan-g33-retire-regressions.mjs"
+      ],
+      "exit": 0,
+      "timeout_seconds": 180,
+      "duration_seconds": 1.22,
+      "raw_bytes": 902,
+      "raw_sha256": "9b81d2438af37eb17d55cf90f6231eb793056dde35c0ed3931aa00f7feddd010",
+      "receipt_sha256": "9b81d2438af37eb17d55cf90f6231eb793056dde35c0ed3931aa00f7feddd010",
+      "bounded": false
+    },
+    {
+      "name": "focused-pjan-181-reserved-manifest-modules",
+      "command": [
+        "node",
+        "tests/pjan-181-reserved-manifest-modules.mjs"
+      ],
+      "exit": 0,
+      "timeout_seconds": 180,
+      "duration_seconds": 7.53,
+      "raw_bytes": 543,
+      "raw_sha256": "2acacfaa1b83070ce5d4d4e9922bf3b188754504a891b23ee72d72ce661b92cb",
+      "receipt_sha256": "2acacfaa1b83070ce5d4d4e9922bf3b188754504a891b23ee72d72ce661b92cb",
+      "bounded": false
+    },
+    {
+      "name": "focused-pjan-31a-regressions",
+      "command": [
+        "node",
+        "tests/pjan-31a-regressions.mjs"
+      ],
+      "exit": 0,
+      "timeout_seconds": 180,
+      "duration_seconds": 1.12,
+      "raw_bytes": 25,
+      "raw_sha256": "fbbede966a4aef46354e5e1e4d6f6cf559dd6eb8e4fea00c778408ccc6e890b9",
+      "receipt_sha256": "fbbede966a4aef46354e5e1e4d6f6cf559dd6eb8e4fea00c778408ccc6e890b9",
+      "bounded": false
+    },
+    {
+      "name": "focused-pjan-169-obsidian-plugin-regressions",
+      "command": [
+        "node",
+        "tests/pjan-169-obsidian-plugin-regressions.mjs"
+      ],
+      "exit": 0,
+      "timeout_seconds": 180,
+      "duration_seconds": 8.28,
+      "raw_bytes": 41,
+      "raw_sha256": "49ae7c824a1d2bbdfb1494d9fb44d15e045016529dff2da5bec1dd307e22feac",
+      "receipt_sha256": "49ae7c824a1d2bbdfb1494d9fb44d15e045016529dff2da5bec1dd307e22feac",
+      "bounded": false
+    },
+    {
+      "name": "focused-pjan-43-regressions",
+      "command": [
+        "node",
+        "tests/pjan-43-regressions.mjs"
+      ],
+      "exit": 0,
+      "timeout_seconds": 180,
+      "duration_seconds": 14.69,
+      "raw_bytes": 28,
+      "raw_sha256": "9bd5dae245395b0dacc235270b9838016e625822ad2ec6e70afa650563f1d17f",
+      "receipt_sha256": "9bd5dae245395b0dacc235270b9838016e625822ad2ec6e70afa650563f1d17f",
+      "bounded": false
+    },
+    {
+      "name": "focused-pjan-67-trusted-lifecycle-regressions",
+      "command": [
+        "node",
+        "tests/pjan-67-trusted-lifecycle-regressions.mjs"
+      ],
+      "exit": 0,
+      "timeout_seconds": 180,
+      "duration_seconds": 3.72,
+      "raw_bytes": 71,
+      "raw_sha256": "d58625fa6abac06483ec972a716b853ea4973d83d22302db554a53c314dc2c2a",
+      "receipt_sha256": "d58625fa6abac06483ec972a716b853ea4973d83d22302db554a53c314dc2c2a",
+      "bounded": false
+    },
+    {
+      "name": "focused-pjan-76-regressions",
+      "command": [
+        "node",
+        "tests/pjan-76-regressions.mjs"
+      ],
+      "exit": 0,
+      "timeout_seconds": 180,
+      "duration_seconds": 21.36,
+      "raw_bytes": 4100,
+      "raw_sha256": "8ab7643bfd2243cec41522bf012049acd71b9dfc8db94baa8994b81b350f13b7",
+      "receipt_sha256": "8ab7643bfd2243cec41522bf012049acd71b9dfc8db94baa8994b81b350f13b7",
+      "bounded": false
+    },
+    {
+      "name": "focused-pjan-krebs-scope-regressions",
+      "command": [
+        "node",
+        "tests/pjan-krebs-scope-regressions.mjs"
+      ],
+      "exit": 0,
+      "timeout_seconds": 180,
+      "duration_seconds": 14.24,
+      "raw_bytes": 1386,
+      "raw_sha256": "c20afcb5e13a5b2223a21bdfd13f781777e7322c25eeaa842a222ad3a1fd89e6",
+      "receipt_sha256": "c20afcb5e13a5b2223a21bdfd13f781777e7322c25eeaa842a222ad3a1fd89e6",
+      "bounded": false
+    },
+    {
+      "name": "focused-skillex-init-regressions",
+      "command": [
+        "node",
+        "tests/skillex-init-regressions.mjs"
+      ],
+      "exit": 0,
+      "timeout_seconds": 180,
+      "duration_seconds": 9.28,
+      "raw_bytes": 97,
+      "raw_sha256": "1b4fd0241b2163d0db3dd140b540d7d1a8765849a88f4fe85dfe9eb0c47c5b63",
+      "receipt_sha256": "1b4fd0241b2163d0db3dd140b540d7d1a8765849a88f4fe85dfe9eb0c47c5b63",
+      "bounded": false
+    },
+    {
+      "name": "focused-pjan-84-registry-flag-regressions",
+      "command": [
+        "node",
+        "tests/pjan-84-registry-flag-regressions.mjs"
+      ],
+      "exit": 0,
+      "timeout_seconds": 180,
+      "duration_seconds": 8.02,
+      "raw_bytes": 472,
+      "raw_sha256": "49b3ac33529348cc3f92244ce83da01c5328b8fcb7c27d15dddfe180f2910060",
+      "receipt_sha256": "49b3ac33529348cc3f92244ce83da01c5328b8fcb7c27d15dddfe180f2910060",
+      "bounded": false
+    },
+    {
+      "name": "focused-pjan-84-finding-scope-regressions",
+      "command": [
+        "node",
+        "tests/pjan-84-finding-scope-regressions.mjs"
+      ],
+      "exit": 0,
+      "timeout_seconds": 180,
+      "duration_seconds": 6.41,
+      "raw_bytes": 497,
+      "raw_sha256": "d705080033b191d344c96f557741f208da0714a776f33de914b4b85dc79d266a",
+      "receipt_sha256": "d705080033b191d344c96f557741f208da0714a776f33de914b4b85dc79d266a",
+      "bounded": false
+    },
+    {
+      "name": "focused-pjan-84-orphan-adoption-regressions",
+      "command": [
+        "node",
+        "tests/pjan-84-orphan-adoption-regressions.mjs"
+      ],
+      "exit": 0,
+      "timeout_seconds": 180,
+      "duration_seconds": 7.77,
+      "raw_bytes": 360,
+      "raw_sha256": "024203c6ec39679b9452368bfcd4141e36915e017a2d1960e4c4f75ed72a6d5a",
+      "receipt_sha256": "024203c6ec39679b9452368bfcd4141e36915e017a2d1960e4c4f75ed72a6d5a",
+      "bounded": false
+    },
+    {
+      "name": "focused-pjan-115-init-registry-audits-regressions",
+      "command": [
+        "node",
+        "tests/pjan-115-init-registry-audits-regressions.mjs"
+      ],
+      "exit": 0,
+      "timeout_seconds": 180,
+      "duration_seconds": 2.68,
+      "raw_bytes": 539,
+      "raw_sha256": "c990f586d749e6f1277a78b1f984e9318ff343d2d191aac1a94a22c5caac12b8",
+      "receipt_sha256": "c990f586d749e6f1277a78b1f984e9318ff343d2d191aac1a94a22c5caac12b8",
+      "bounded": false
+    },
+    {
+      "name": "focused-pjan-130-init-target-regressions",
+      "command": [
+        "node",
+        "tests/pjan-130-init-target-regressions.mjs"
+      ],
+      "exit": 0,
+      "timeout_seconds": 180,
+      "duration_seconds": 5.48,
+      "raw_bytes": 1072,
+      "raw_sha256": "a92eb3e4abeb01662b3068fb1d11a46ef4e9372174a425fe675aab103ddb3642",
+      "receipt_sha256": "a92eb3e4abeb01662b3068fb1d11a46ef4e9372174a425fe675aab103ddb3642",
+      "bounded": false
+    },
+    {
+      "name": "focused-pjan-209-init-bootstrap-regressions",
+      "command": [
+        "node",
+        "tests/pjan-209-init-bootstrap-regressions.mjs"
+      ],
+      "exit": 0,
+      "timeout_seconds": 180,
+      "duration_seconds": 6.65,
+      "raw_bytes": 660,
+      "raw_sha256": "84b44cf1ab2386d6fb6b4b6769e1231a1efa76cdffd5e01a4378cd1a20a3cb19",
+      "receipt_sha256": "84b44cf1ab2386d6fb6b4b6769e1231a1efa76cdffd5e01a4378cd1a20a3cb19",
+      "bounded": false
+    },
+    {
+      "name": "focused-pjan-210-hub-versioning-regressions",
+      "command": [
+        "node",
+        "tests/pjan-210-hub-versioning-regressions.mjs"
+      ],
+      "exit": 0,
+      "timeout_seconds": 180,
+      "duration_seconds": 4.93,
+      "raw_bytes": 499,
+      "raw_sha256": "8ab6741be0b4417a4a523ff70103a9f283f5336053beca266393996d30525099",
+      "receipt_sha256": "8ab6741be0b4417a4a523ff70103a9f283f5336053beca266393996d30525099",
+      "bounded": false
+    },
+    {
+      "name": "focused-pjan-211-init-preflight-regressions",
+      "command": [
+        "node",
+        "tests/pjan-211-init-preflight-regressions.mjs"
+      ],
+      "exit": 0,
+      "timeout_seconds": 180,
+      "duration_seconds": 10.34,
+      "raw_bytes": 1291,
+      "raw_sha256": "ee277bcaef99054d8c3ae99585f37f4a702be78c7357e45e2f2d65abc5ddd74d",
+      "receipt_sha256": "ee277bcaef99054d8c3ae99585f37f4a702be78c7357e45e2f2d65abc5ddd74d",
+      "bounded": false
+    },
+    {
+      "name": "focused-project-registry-regressions",
+      "command": [
+        "node",
+        "tests/project-registry-regressions.mjs"
+      ],
+      "exit": 0,
+      "timeout_seconds": 180,
+      "duration_seconds": 8.43,
+      "raw_bytes": 36,
+      "raw_sha256": "d740df93247b766119d9c19b559ce97616761acdeb07bcac6f9b13602c0415c3",
+      "receipt_sha256": "d740df93247b766119d9c19b559ce97616761acdeb07bcac6f9b13602c0415c3",
+      "bounded": false
+    },
+    {
+      "name": "focused-init-board-ingress-regressions",
+      "command": [
+        "node",
+        "tests/init-board-ingress-regressions.mjs"
+      ],
+      "exit": 0,
+      "timeout_seconds": 180,
+      "duration_seconds": 9.59,
+      "raw_bytes": 1324,
+      "raw_sha256": "180e8ffb8526558d925a05ca7135dec4a390200655c4c39eeba2a09f8638dded",
+      "receipt_sha256": "180e8ffb8526558d925a05ca7135dec4a390200655c4c39eeba2a09f8638dded",
+      "bounded": false
+    },
+    {
+      "name": "bmad-real-focused",
+      "command": [
+        "npm",
+        "run",
+        "test:bmad-installer-contract"
+      ],
+      "exit": 0,
+      "timeout_seconds": 300,
+      "duration_seconds": 7.63,
+      "raw_bytes": 378,
+      "raw_sha256": "c0719a7f2740597ed5f543a4acc88a5a45b550a0f5718531f4d66efada9f3374",
+      "receipt_sha256": "c0719a7f2740597ed5f543a4acc88a5a45b550a0f5718531f4d66efada9f3374",
+      "bounded": false
+    },
+    {
+      "name": "bmad-config-authority-focused",
+      "command": [
+        "npm",
+        "run",
+        "test:bmad-config-authority"
+      ],
+      "exit": 0,
+      "timeout_seconds": 420,
+      "duration_seconds": 26.31,
+      "raw_bytes": 549,
+      "raw_sha256": "8224097a7f3400190afa0aec250289f3857d3ede4c9d268166977eed4142c07b",
+      "receipt_sha256": "8224097a7f3400190afa0aec250289f3857d3ede4c9d268166977eed4142c07b",
+      "bounded": false
+    },
+    {
+      "name": "focused-pg-stop",
+      "command": [
+        "/usr/lib/postgresql/17/bin/pg_ctl",
+        "-D",
+        "<SCRATCH>/pgdata",
+        "-m",
+        "immediate",
+        "-w",
+        "stop"
+      ],
+      "exit": 0,
+      "timeout_seconds": 30,
+      "duration_seconds": 0.22,
+      "raw_bytes": 56,
+      "raw_sha256": "ca19178a35ab4153b75b494963b66ce8243e1b94c173107c87b44d09db23652d",
+      "receipt_sha256": "ca19178a35ab4153b75b494963b66ce8243e1b94c173107c87b44d09db23652d",
+      "bounded": false
+    }
+  ],
+  "failed_suites_selected": [
+    "pjan-165-import-regressions",
+    "pjan-165-import-receipt-recovery",
+    "pjan-208-bmad-pin-currency-regressions",
+    "pjan-127-skills-core-regressions",
+    "pjan-128-skills-wiring-regressions",
+    "pjan-135-skill-roots-regressions",
+    "pjan-135-skill-roots-safety-regressions",
+    "pjan-135-guidance-commands-regressions",
+    "pjan-141-142-skills-parity-regressions",
+    "pjan-176-bmad-installer-skills-regressions",
+    "pjan-inherited-bmad-activation-regressions",
+    "pjan-166-config-authority-regressions",
+    "pjan-144-registry-field-regressions",
+    "pjan-188-hermetic-canary-regressions",
+    "pjan-g33-retire-regressions",
+    "pjan-181-reserved-manifest-modules",
+    "generated-project-lifecycle-regressions",
+    "pjan-31a-regressions",
+    "pjan-169-obsidian-plugin-regressions",
+    "pjan-43-regressions",
+    "pjan-67-trusted-lifecycle-regressions",
+    "pjan-76-regressions",
+    "pjan-krebs-scope-regressions",
+    "skillex-init-regressions",
+    "pjan-84-registry-flag-regressions",
+    "pjan-84-finding-scope-regressions",
+    "pjan-84-orphan-adoption-regressions",
+    "pjan-115-init-registry-audits-regressions",
+    "pjan-130-init-target-regressions",
+    "pjan-209-init-bootstrap-regressions",
+    "pjan-210-hub-versioning-regressions",
+    "pjan-211-init-preflight-regressions",
+    "project-registry-regressions",
+    "init-board-ingress-regressions"
+  ],
+  "github_token_available": true,
+  "finished_at": "2026-11-29T12:07:08.198184+00:00"
+}

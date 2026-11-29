@@ -1,0 +1,11 @@
+pjan-208 BMAD pin currency
+  pin 6.12.1; seeded upstream stable 6.12.4 (newer), next 6.12.2-next.1 (stale)
+  ok   fresh `pj init <name>` succeeds with a newer stable published
+  ok   an unpinned audit of that project reports the newer stable as an advisory pass
+  ok   `pj init` over the existing project succeeds, keeps the pin, and runs no installer
+  ok   an explicit `pj migrate bmad.version` can still take the newer stable
+  ok   an install BEHIND the pin is still a fixable warn, not an advisory pass
+  ok   an install AHEAD of the pin but behind stable is not mistaken for the pin
+  ok   a fresh init whose installer lands a different version still fails
+
+PJAN-208 pin currency regressions passed

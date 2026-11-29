@@ -1,0 +1,18 @@
+✔ PJAN-176: an installer copy colliding with an inherited selection is excluded, the rest still syncs (986.532253ms)
+✔ PJAN-176: an installer that replaced a receipt-owned link (pj init order) is released and excluded (772.774863ms)
+✔ PJAN-176: a real directory the installer manifest does not list keeps blocking (170.193119ms)
+✔ PJAN-176: operator exclusions are kept (409.065572ms)
+✔ PJAN-176: an exclusion pjangler wrote is withdrawn once the installer stops providing the skill (1333.805222ms)
+✔ PJAN-176: an installer copy of an explicitly selected skill keeps blocking (the operator's call) (451.654969ms)
+✔ PJAN-176: nothing is excluded beside a set (skillex refuses exclusions there) (91.143418ms)
+✔ PJAN-176: an interrupted skillex operation's journal is left for skillex to recover (1255.317039ms)
+✔ PJAN-176: an invalid project manifest is skillex's finding, never a handoff crash (gruvato) (95.750769ms)
+✔ PJAN-144: the legacy registry field is fixable drift; migrate drops only that key, in place (583.763756ms)
+ℹ tests 10
+ℹ suites 0
+ℹ pass 10
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 6160.60771
