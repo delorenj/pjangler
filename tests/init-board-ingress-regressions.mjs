@@ -187,7 +187,7 @@ try {
       const marker = join(workspace, `${slug}-called`);
       const env = { PJ_TICKET_PROVIDER_ADAPTERS: adapters, PLANE_API_KEY: SECRET, PJAN17_ADAPTER_MARKER: marker };
       const args = ["init", name, "--target-dir", dir, "--registry", registry, "-y", "--no-tui", "--json"];
-      const preview = cli(args, env);
+      const preview = cli([...args, "--dry-run"], env);
       assert.equal(preview.status, 0, preview.stdout + preview.stderr);
       assert.equal(readFileSync(manifestPath, "utf8"), beforeManifest);
       assert.equal(readFileSync(registry, "utf8"), beforeRegistry);
@@ -197,8 +197,9 @@ try {
       assert.equal(planned.board.intended, false);
       const applied = cli([...args, "--apply"], env);
       assert.equal(applied.status, 0, applied.stdout + applied.stderr);
-      assert.deepEqual(record(registry, slug).ticket_provider, binding ?? { type: "none", state: "skipped" });
-      assert.deepEqual(JSON.parse(readFileSync(manifestPath, "utf8")).ticket_provider, binding ?? { type: "none", state: "skipped" });
+      const persisted = { workspace: "", identifier: "", board_id: "", ...(binding ?? { type: "none", state: "skipped" }) };
+      assert.deepEqual(record(registry, slug).ticket_provider, persisted);
+      assert.deepEqual(JSON.parse(readFileSync(manifestPath, "utf8")).ticket_provider, persisted);
       assert.equal(existsSync(marker), false);
     }
   });
