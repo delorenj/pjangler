@@ -585,23 +585,32 @@ export async function synchronizeProjectSkills(ctx: Context, extra: SkillSynchro
   // destructive to the skill roots the repo had before.
   const unlinked = new Map<string, string>();
   const failed = (): SkillSynchronization => {
+    const restored = new Set<string>();
     for (const [path, text] of unlinked) {
       const label = relative(resolve(ctx.repoRoot), path);
-      if (lstatSafe(path)) {
-        details.push(`could not restore legacy link ${label} -> ${text}: the failed sync left an entry there`);
-        continue;
-      }
+      const occupant = lstatSafe(path);
       try {
-        symlinkSync(text, path);
-        const index = changedFiles.indexOf(path);
-        if (index >= 0) changedFiles.splice(index, 1);
-        details.push(`restored legacy link ${label} -> ${text} (the sync failed after it was replaced)`);
+        if (!occupant) {
+          mkdirSync(dirname(path), { recursive: true });
+          symlinkSync(text, path);
+        } else if (occupant.isSymbolicLink()) {
+          // A partial activation (E_SYNC_PARTIAL: no rollback) linked the
+          // catalog skill here before failing. The activation never finished,
+          // so the legacy link goes back; the next sync classifies it again.
+          const staged = `${path}.pjan-restore-${process.pid}`;
+          symlinkSync(text, staged);
+          renameSync(staged, path);
+        } else {
+          details.push(`could not restore legacy link ${label} -> ${text}: the failed sync left a real ${occupant.isDirectory() ? "directory" : "file"} there, which pjangler never removes`);
+          continue;
+        }
+        restored.add(path);
+        details.push(`restored legacy link ${label} -> ${text}: the sync failed after it was replaced`);
       } catch (error) {
         details.push(`could not restore legacy link ${label} -> ${text}: ${error instanceof Error ? error.message : String(error)}`);
       }
     }
-    unlinked.clear();
-    return { ok: false, changedFiles: [...new Set(changedFiles)], details };
+    return { ok: false, changedFiles: [...new Set(changedFiles)].filter((path) => !restored.has(path)), details };
   };
   try {
     const declaration = await readSelectionManifest(options.project);

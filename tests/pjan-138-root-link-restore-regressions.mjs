@@ -6,10 +6,11 @@ import "./helpers/hermetic-suite.mjs";
 // the replacement.
 //
 // Real temp repositories, the real bundled @delorenj/skillex core against a real
-// temp catalog, and the real rule from src/. The failure is real too: the
-// Skillex state directory is made read-only, so the planning round (which only
-// reads) refuses at the root collision as usual and the round after the links
-// are replaced fails when it writes its activation receipt.
+// temp catalog, and the real rule from src/. The failures are real too, at two
+// points after the links are replaced: Skillex cannot take its activation lock
+// (the state directory is read-only), or it cannot write its activation receipt
+// (the receipt directory is read-only). The planning round only refuses at the
+// root collision, so it is unaffected either way.
 import assert from "node:assert/strict";
 import { buildSync } from "esbuild";
 import { chmodSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readlinkSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
@@ -58,7 +59,7 @@ async function fixture() {
     base, R, state, outside, ctx,
     migrate: async () => skills.migrate(ctx, await skills.audit(ctx)),
     close() {
-      chmodSync(state, 0o755);
+      for (const dir of [state, join(state, "skillex", "activations", "v2")]) { try { chmodSync(dir, 0o755); } catch {} }
       for (const [key, value] of [["PJ_SKILLS_REGISTRY_ROOT", saved.registry], ["XDG_STATE_HOME", saved.state]]) {
         if (value === undefined) delete process.env[key]; else process.env[key] = value;
       }
@@ -67,22 +68,43 @@ async function fixture() {
   };
 }
 
-test("a sync that fails after legacy links were replaced restores every one of them", async () => {
-  const f = await fixture(); try {
-    const finding = await skills.audit(f.ctx);
-    assert.equal(finding.fixable, true, JSON.stringify(finding.details));
-    chmodSync(f.state, 0o555);
-    const result = await skills.migrate(f.ctx, finding);
-    assert.notEqual(result.status, "applied", `the sync must fail for this test to mean anything: ${JSON.stringify(result, null, 2)}`);
-    assert.equal(readlinkSync(join(f.R, "alpha")), f.outside, "the outside legacy link is back, same text");
-    assert.equal(readlinkSync(join(f.R, "beta")), "../../../removed/beta", "the dangling legacy link is back, same text");
-    assert.equal(readFileSync(join(f.outside, "SKILL.md"), "utf8"), skill("alpha", "older copy\n"), "the link target is never touched");
-    const text = result.details.join("\n");
-    assert.match(text, /restored legacy link \.agents\/skills\/alpha -> /, text);
-    assert.match(text, /restored legacy link \.agents\/skills\/beta -> /, text);
-    assert.ok(!result.changedFiles.includes(join(f.R, "alpha")), "a restored link is not reported as changed");
-  } finally { f.close(); }
-});
+const FAILURES = [
+  { name: "the activation lock", expect: /lock/i, arm: (f) => chmodSync(f.state, 0o555) },
+  {
+    name: "the activation receipt",
+    expect: /receipt/i,
+    arm: (f) => {
+      for (const dir of ["locks", join("activations", "v2")]) mkdirSync(join(f.state, "skillex", dir), { recursive: true });
+      chmodSync(join(f.state, "skillex", "activations", "v2"), 0o555);
+    },
+  },
+];
+
+for (const failure of FAILURES) {
+  test(`a sync that fails at ${failure.name} after legacy links were replaced restores every one of them`, { skip: process.getuid?.() === 0 && "root ignores the read-only directory this failure needs" }, async () => {
+    const f = await fixture(); try {
+      const finding = await skills.audit(f.ctx);
+      assert.equal(finding.fixable, true, JSON.stringify(finding.details));
+      failure.arm(f);
+      const result = await skills.migrate(f.ctx, finding);
+      const text = result.details.join("\n");
+      assert.notEqual(result.status, "applied", `the sync must fail for this test to mean anything: ${JSON.stringify(result, null, 2)}`);
+      assert.match(text, failure.expect, `the sync failed somewhere other than ${failure.name}: ${text}`);
+      assert.match(text, /replaced legacy link \.agents\/skills\/alpha -> /, "the link really was replaced first");
+      assert.equal(readlinkSync(join(f.R, "alpha")), f.outside, "the outside legacy link is back, same text");
+      assert.equal(readlinkSync(join(f.R, "beta")), "../../../removed/beta", "the dangling legacy link is back, same text");
+      assert.equal(readFileSync(join(f.outside, "SKILL.md"), "utf8"), skill("alpha", "older copy\n"), "the link target is never touched");
+      assert.match(text, /restored legacy link \.agents\/skills\/alpha -> .*: the sync failed after it was replaced/, text);
+      assert.match(text, /restored legacy link \.agents\/skills\/beta -> /, text);
+      for (const name of ["alpha", "beta"]) assert.ok(!result.changedFiles.includes(join(f.R, name)), `restored ${name} is not reported as changed`);
+      // With the failure gone, the next run converges on the catalog skills.
+      for (const dir of [f.state, join(f.state, "skillex", "activations", "v2")]) { try { chmodSync(dir, 0o755); } catch {} }
+      const retry = await f.migrate();
+      assert.equal(retry.status, "applied", JSON.stringify(retry, null, 2));
+      assert.equal(realpathSync(join(f.R, "alpha")), realpathSync(join(f.base, "registry", "all-skills", "alpha")));
+    } finally { f.close(); }
+  });
+}
 
 test("a sync that succeeds still replaces the legacy links", async () => {
   const f = await fixture(); try {
