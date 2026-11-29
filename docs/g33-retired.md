@@ -11,13 +11,17 @@ no g33 gate. Two rules finish the job in every project:
   and never fails init.
 - `bmad.integrity` compares every installed BMAD skill file under the CLI skill
   roots with the hashes in `_bmad/_config/files-manifest.csv`, so skills the
-  retired companion's capture/restore left stale are reported and repaired.
+  retired companion's capture/restore left stale are reported and repaired. The
+  repair re-runs the installer at the version that wrote those hashes when it is a
+  verified installer (a repo on 6.12.4 is repaired with 6.12.4, not downgraded to
+  the 6.12.1 pin). An unverified install newer than the pin is reported and not
+  fixable, because the pin would downgrade it; one behind the pin is upgraded to it.
 
 ```sh
 pj audit                                   # lists both rules for the repo
 pj migrate bmad.g33-retire --dry-run       # the plan: every file it would touch
 pj migrate bmad.g33-retire                 # retire g33 in this repo
-pj migrate bmad.integrity                  # re-run the pinned BMAD installer over drifted skills
+pj migrate bmad.integrity                  # re-run the installed (verified) BMAD version over drifted skills
 pj migrate --all                           # retire first, then scaffold, version, integrity
 ```
 

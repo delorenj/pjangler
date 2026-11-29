@@ -188,14 +188,15 @@ function planTomlTable(repoRoot: string, path: string, edits: Edit[], conflicts:
   }
   let end = start + 1;
   while (end < lines.length && !TABLE_HEADER.test(lines[end]!)) end++;
+  // The installer writes no comments in its body, so a comment block right above the next table header
+  // (or at the end of the file) is the operator's, or that table's: it stays.
+  let cut = end;
+  while (cut > start + 1 && /^\s*#/.test(lines[cut - 1]!)) cut--;
   // The installer's own comment line sits directly above the header.
   let first = start;
   if (first > 0 && /^#\s*g33 managed table/.test(lines[first - 1]!.trim())) first--;
-  // Trailing blank lines after the body belong to the gap before the next table.
-  let bodyEnd = end;
-  while (bodyEnd > start + 1 && lines[bodyEnd - 1]!.trim() === "") bodyEnd--;
   const before = lines.slice(0, first);
-  const after = lines.slice(end);
+  const after = lines.slice(cut);
   let nextText: string;
   if (after.length === 0) {
     while (before.length && before.at(-1)!.trim() === "") before.pop();

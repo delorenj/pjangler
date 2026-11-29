@@ -9,7 +9,8 @@ import { SUPPORTED_CLIS } from "../recipes/supported-clis";
  * `bmad.integrity`: every installed BMAD skill file under the CLI skill roots must hold the bytes
  * `_bmad/_config/files-manifest.csv` recorded when the installer wrote it. A mismatch means something
  * (the retired g33 companion's capture/restore, a stale restore, a hand edit) left the skill off the installed
- * version. The repair is the pinned installer, through bmad.scaffold's own migrate.
+ * version. The repair is bmad.scaffold's own migrate, run at the installed version when that version is
+ * verified (see repairTarget), so it restores the install instead of changing its version.
  */
 
 export const BMAD_INTEGRITY_ID = "bmad.integrity";
@@ -100,11 +101,36 @@ export interface BmadIntegrityOptions {
   pin: string;
   /** The version `_bmad/_config/manifest.yaml` records, if any. */
   installedVersion: (repoRoot: string) => string | undefined;
+  /** bmad-method versions pjangler has verified (VERIFIED_BMAD_INSTALLERS). */
+  verifiedVersions: readonly string[];
+  /** Version order: negative, zero or positive, like a sort comparator. */
+  compareVersions: (a: string, b: string) => number;
+}
+
+type RepairTarget = { version: string; note?: string } | { refused: string };
+
+/**
+ * Which installer can put the manifest's bytes back. files-manifest.csv holds the hashes of the version
+ * that wrote it, so the repair runs that same version when pjangler has verified it. Running the pin
+ * over a different install is not a repair: over a newer one it is a silent downgrade (gruvato at 6.12.4,
+ * pin 6.12.1). The pin is used only for an install at the pin, or behind it (bmad.version's own direction).
+ */
+function repairTarget(installed: string | undefined, options: BmadIntegrityOptions): RepairTarget {
+  if (!installed || installed === options.pin) return { version: options.pin };
+  if (options.verifiedVersions.includes(installed)) {
+    return { version: installed, note: `repairs with the installed BMAD ${installed} (a verified installer), not the pin ${options.pin}` };
+  }
+  if (options.compareVersions(installed, options.pin) < 0) {
+    return { version: options.pin, note: `installed BMAD ${installed} is behind the pinned installer ${options.pin} and unverified; the repair upgrades it to the pin` };
+  }
+  return {
+    refused: `installed BMAD ${installed} is newer than the pinned installer ${options.pin} and is not a verified installer, so the pin would downgrade it; verify it (mise run bmad:verify-surface ${installed}) or re-run bmad-method@${installed} by hand`,
+  };
 }
 
 /**
  * Wire `bmad.integrity` over the (already wrapped) bmad.scaffold check, so the repair is exactly the
- * pinned, non-interactive installer invocation scaffold uses, not a second one.
+ * non-interactive installer invocation scaffold uses, not a second one, at the version repairTarget picks.
  */
 export function createBmadIntegrityCheck(scaffold: RecipeOwnedCheck, options: BmadIntegrityOptions): RecipeOwnedCheck {
   const audit = (ctx: Context): AuditFinding => {
@@ -114,14 +140,17 @@ export function createBmadIntegrityCheck(scaffold: RecipeOwnedCheck, options: Bm
     if (!count) {
       return { id: BMAD_INTEGRITY_ID, title: TITLE, status: "pass", summary: `${report.checked} installed BMAD skill file(s) match files-manifest.csv`, details: [], fixable: true };
     }
-    const installed = options.installedVersion(ctx.repoRoot);
+    const target = repairTarget(options.installedVersion(ctx.repoRoot), options);
+    const refused = "refused" in target;
     return {
-      id: BMAD_INTEGRITY_ID, title: TITLE, status: "warn", fixable: true,
+      id: BMAD_INTEGRITY_ID, title: TITLE, status: "warn", fixable: !refused,
       summary: `${count} installed BMAD skill file(s) differ from files-manifest.csv (${report.mismatched.length} changed, ${report.missing.length} missing) in ${report.skills} skill(s)`,
       details: [
         ...driftDetails(report),
-        ...(installed && installed !== options.pin ? [`installed BMAD ${installed} differs from the pinned installer ${options.pin}; the repair runs the pinned installer`] : []),
-        `Run pj migrate ${BMAD_INTEGRITY_ID} to re-run the pinned BMAD installer.`,
+        ...(refused ? [target.refused] : [
+          ...(target.note ? [target.note] : []),
+          `Run pj migrate ${BMAD_INTEGRITY_ID} to re-run the bmad-method@${target.version} installer.`,
+        ]),
       ],
     };
   };
@@ -133,15 +162,18 @@ export function createBmadIntegrityCheck(scaffold: RecipeOwnedCheck, options: Bm
       return { ...base, status: "noop", summary: before.skipped ?? "No changes required", changedFiles: [], details: [] };
     }
     const drift = driftPaths(before);
-    const installed = options.installedVersion(ctx.repoRoot);
-    const note = installed && installed !== options.pin ? [`installed BMAD ${installed} differs from the pinned installer ${options.pin}`] : [];
-    // Same installer path scaffold repairs through (script restore, installer, skill handoff).
-    const result = await scaffold.migrate(ctx, { ...finding, id: scaffold.id, title: scaffold.title });
+    const target = repairTarget(options.installedVersion(ctx.repoRoot), options);
+    if ("refused" in target) {
+      return { ...base, status: "blocked", summary: target.refused, changedFiles: [], details: driftDetails(before), wroteNothing: true };
+    }
+    const note = target.note ? [target.note] : [];
+    // Same installer path scaffold repairs through (script restore, installer, skill handoff), at the target version.
+    const result = await scaffold.migrate({ ...ctx, bmadInstallerVersion: target.version }, { ...finding, id: scaffold.id, title: scaffold.title });
     const relabeled = { ...result, ...base, details: [...note, ...result.details] };
     if (result.status === "blocked" || result.status === "skipped") return relabeled;
     if (ctx.dryRun) {
       return {
-        ...relabeled, status: "applied", summary: `Would re-run the pinned BMAD installer to restore ${drift.length} skill file(s)`,
+        ...relabeled, status: "applied", summary: `Would re-run the bmad-method@${target.version} installer to restore ${drift.length} skill file(s)`,
         changedFiles: [...new Set([...result.changedFiles, ...drift.map((path) => join(resolve(ctx.repoRoot), path))])].sort(),
         details: [...driftDetails(before), ...relabeled.details],
       };
@@ -157,7 +189,7 @@ export function createBmadIntegrityCheck(scaffold: RecipeOwnedCheck, options: Bm
       };
     }
     return {
-      ...relabeled, status: "applied", summary: `Restored ${drift.length} BMAD skill file(s) through the pinned installer`,
+      ...relabeled, status: "applied", summary: `Restored ${drift.length} BMAD skill file(s) through the bmad-method@${target.version} installer`,
       changedFiles: [...new Set([...result.changedFiles, ...repaired])].sort(),
     };
   };

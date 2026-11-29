@@ -245,6 +245,20 @@ persistent_facts = [
   console.log("PASS foreign or sub g33 tables are conflicts");
 }
 
+// ---- config.toml: the operator's comments after the g33 table stay ------------------------------------------------
+{
+  const repo = g33Repo("toml-comments");
+  const path = join(repo, "_bmad", "custom", "config.toml");
+  put(path, `${CORE_TOML}${G33_TOML}\n# my note about the next table\n[modules.extra]\nkeep = 1\n`);
+  const edit = planG33Retirement(repo).edits.find((item) => item.path === path);
+  assert.equal(edit?.text, `${CORE_TOML}\n# my note about the next table\n[modules.extra]\nkeep = 1\n`);
+  const tail = g33Repo("toml-tail-comment");
+  const tailPath = join(tail, "_bmad", "custom", "config.toml");
+  put(tailPath, `${CORE_TOML}${G33_TOML}# operator trailer\n`);
+  assert.equal(planG33Retirement(tail).edits.find((item) => item.path === tailPath)?.text, `${CORE_TOML}\n# operator trailer\n`);
+  console.log("PASS config.toml comments around the g33 table are kept");
+}
+
 // ---- idempotent ---------------------------------------------------------------------------------------------------
 {
   const repo = g33Repo("idem");
@@ -340,16 +354,22 @@ function installedRepo(name: string): { repo: string; files: Record<string, stri
   symlinkSync("../.agents/skills", join(repo, ".claude", "skills"), "dir");
   return { repo, files };
 }
-const stubScaffold = (calls: Array<{ dryRun: boolean; id: string }>, effect: (ctx: Context) => void, status: MigrationRuleResult["status"] = "noop"): RecipeOwnedCheck => ({
+const stubScaffold = (calls: Array<{ dryRun: boolean; id: string; version?: string }>, effect: (ctx: Context) => void, status: MigrationRuleResult["status"] = "noop"): RecipeOwnedCheck => ({
   id: "bmad.scaffold", title: "BMAD modules/docs scaffold",
   audit: () => ({ id: "bmad.scaffold", title: "BMAD modules/docs scaffold", status: "pass", summary: "ok", details: [], fixable: true }),
   migrate: (ctx: Context, finding: AuditFinding) => {
-    calls.push({ dryRun: ctx.dryRun, id: finding.id });
+    calls.push({ dryRun: ctx.dryRun, id: finding.id, version: ctx.bmadInstallerVersion });
     if (!ctx.dryRun) effect(ctx);
     return { id: finding.id, title: finding.title, status, summary: "ran the pinned installer", changedFiles: [], details: ["Would run: npx bmad-method@6.12.1 install"] };
   },
 });
-const integrityOf = (scaffold: RecipeOwnedCheck) => createBmadIntegrityCheck(scaffold, { pin: "6.12.1", installedVersion: () => "6.12.1" });
+const semver = (a: string, b: string): number => {
+  const [x, y] = [a, b].map((v) => v.split(".").map(Number));
+  for (let index = 0; index < 3; index++) if (x![index] !== y![index]) return x![index]! - y![index]!;
+  return 0;
+};
+const integrityOf = (scaffold: RecipeOwnedCheck, installed = "6.12.1") =>
+  createBmadIntegrityCheck(scaffold, { pin: "6.12.1", installedVersion: () => installed, verifiedVersions: ["6.12.1", "6.12.4"], compareVersions: semver });
 
 {
   const { repo } = installedRepo("integrity-clean");
@@ -391,18 +411,18 @@ const integrityOf = (scaffold: RecipeOwnedCheck) => createBmadIntegrityCheck(sca
   // The repair is bmad.scaffold's own migrate (one pinned installer invocation), relabeled.
   const { repo, files } = installedRepo("integrity-fix");
   writeFileSync(join(repo, ".agents", "skills", "bmad-alpha", "SKILL.md"), "stale\n");
-  const calls: Array<{ dryRun: boolean; id: string }> = [];
+  const calls: Array<{ dryRun: boolean; id: string; version?: string }> = [];
   const fixes = integrityOf(stubScaffold(calls, (ctx) => writeFileSync(join(ctx.repoRoot, ".agents", "skills", "bmad-alpha", "SKILL.md"), files["skills/bmad-alpha/SKILL.md"]!)));
 
   const dry = await migrateOf(fixes, repo, true);
-  assert.deepEqual(calls, [{ dryRun: true, id: "bmad.scaffold" }], "the dry run asks the scaffold repair for its plan");
+  assert.deepEqual(calls, [{ dryRun: true, id: "bmad.scaffold", version: "6.12.1" }], "the dry run asks the scaffold repair for its plan, at the pin");
   assert.equal(dry.id, "bmad.integrity");
   assert.equal(dry.status, "applied");
   assert.ok(dry.changedFiles.some((path) => path.endsWith(".agents/skills/bmad-alpha/SKILL.md")));
   assert.equal(text(repo, ".agents/skills/bmad-alpha/SKILL.md"), "stale\n", "a dry run restores nothing");
 
   const real = await migrateOf(fixes, repo);
-  assert.deepEqual(calls.at(-1), { dryRun: false, id: "bmad.scaffold" });
+  assert.deepEqual(calls.at(-1), { dryRun: false, id: "bmad.scaffold", version: "6.12.1" });
   assert.equal(real.status, "applied", JSON.stringify(real));
   assert.equal(real.id, "bmad.integrity");
   assert.equal((await auditOf(fixes, repo)).status, "pass");
@@ -418,6 +438,55 @@ const integrityOf = (scaffold: RecipeOwnedCheck) => createBmadIntegrityCheck(sca
   assert.match(partial.summary, /still differ after the installer ran/);
   console.log("PASS integrity migrate: reuses scaffold's pinned installer path, dry run restores nothing, a no-op repair is partial");
 }
+{
+  // The repair runs the version that wrote files-manifest.csv, never a silent downgrade to the pin.
+  const stale = (name: string) => {
+    const made = installedRepo(name);
+    writeFileSync(join(made.repo, ".agents", "skills", "bmad-alpha", "SKILL.md"), "stale\n");
+    return made;
+  };
+
+  // Newer than the pin but verified (gruvato: 6.12.4 over pin 6.12.1): repaired at 6.12.4.
+  const verified = stale("integrity-verified-newer");
+  const calls: Array<{ dryRun: boolean; id: string; version?: string }> = [];
+  const atInstalled = integrityOf(stubScaffold(calls, (ctx) => writeFileSync(join(ctx.repoRoot, ".agents", "skills", "bmad-alpha", "SKILL.md"), verified.files["skills/bmad-alpha/SKILL.md"]!)), "6.12.4");
+  const finding = await auditOf(atInstalled, verified.repo);
+  assert.equal(finding.fixable, true);
+  assert.ok(finding.details.some((line) => /repairs with the installed BMAD 6\.12\.4/.test(line)), finding.details.join("\n"));
+  assert.ok(finding.details.some((line) => /bmad-method@6\.12\.4 installer/.test(line)), finding.details.join("\n"));
+  const dry = await migrateOf(atInstalled, verified.repo, true);
+  assert.equal(dry.status, "applied");
+  assert.match(dry.summary, /bmad-method@6\.12\.4/);
+  const fixed = await migrateOf(atInstalled, verified.repo);
+  assert.equal(fixed.status, "applied", JSON.stringify(fixed));
+  assert.deepEqual(calls.map((call) => call.version), ["6.12.4", "6.12.4"], "the installer runs at the installed version, dry and real");
+
+  // Newer than the pin and unverified: refused before any write, and not fixable, so --all leaves it.
+  const unverified = stale("integrity-unverified-newer");
+  const none: Array<{ dryRun: boolean; id: string; version?: string }> = [];
+  const refuses = integrityOf(stubScaffold(none, () => assert.fail("the installer must not run")), "6.13.0");
+  const warn = await auditOf(refuses, unverified.repo);
+  assert.equal(warn.status, "warn");
+  assert.equal(warn.fixable, false);
+  assert.ok(warn.details.some((line) => /newer than the pinned installer 6\.12\.1 .* would downgrade it/.test(line)), warn.details.join("\n"));
+  const before = snapshot(unverified.repo);
+  const blocked = await migrateOf(refuses, unverified.repo);
+  assert.equal(blocked.status, "blocked");
+  assert.equal(blocked.wroteNothing, true);
+  assert.deepEqual(none, [], "no installer call");
+  assert.deepEqual(snapshot(unverified.repo), before);
+
+  // Behind the pin and unverified: the pin (an upgrade, bmad.version's own direction), said out loud.
+  const older = stale("integrity-unverified-older");
+  const upCalls: Array<{ dryRun: boolean; id: string; version?: string }> = [];
+  const upgrades = integrityOf(stubScaffold(upCalls, () => {}), "6.11.0");
+  const up = await auditOf(upgrades, older.repo);
+  assert.equal(up.fixable, true);
+  assert.ok(up.details.some((line) => /behind the pinned installer 6\.12\.1 .* upgrades it to the pin/.test(line)), up.details.join("\n"));
+  await migrateOf(upgrades, older.repo, true);
+  assert.deepEqual(upCalls.map((call) => call.version), ["6.12.1"]);
+  console.log("PASS integrity repair version: the installed verified version, never a downgrade to the pin");
+}
 
 // ---- wiring: retire runs before scaffold/version, integrity after version --------------------------------------
 {
@@ -428,4 +497,22 @@ const integrityOf = (scaffold: RecipeOwnedCheck) => createBmadIntegrityCheck(sca
   assert.ok(at("bmad.integrity") > at("bmad.version") && at("bmad.integrity") > at("bmad.scaffold"), ids.join(","));
   assert.equal(new Set(ids).size, ids.length, "every rule id is unique");
   console.log("PASS wiring order");
+}
+{
+  // The real bmad.scaffold plans its installer at ctx.bmadInstallerVersion, and at the pin without it.
+  const scaffold = createBmadChecks().find((check) => check.id === "bmad.scaffold")!;
+  const repo = join(scratch, `scaffold-version-${counter++}`);
+  mkdirSync(repo, { recursive: true });
+  const saved = process.env.PJ_BMAD_INSTALLER;
+  delete process.env.PJ_BMAD_INSTALLER;
+  try {
+    const finding = await scaffold.audit(ctxFor(repo, true));
+    const planned = async (version?: string) =>
+      (await scaffold.migrate({ ...ctxFor(repo, true), ...(version ? { bmadInstallerVersion: version } : {}) }, finding)).details.find((line) => line.startsWith("Would run: "));
+    assert.match((await planned("6.12.4")) ?? "", /bmad-method@6\.12\.4 install/);
+    assert.match((await planned()) ?? "", /bmad-method@6\.12\.1 install/);
+  } finally {
+    if (saved === undefined) delete process.env.PJ_BMAD_INSTALLER; else process.env.PJ_BMAD_INSTALLER = saved;
+  }
+  console.log("PASS bmad.scaffold installs at ctx.bmadInstallerVersion, the pin by default");
 }
