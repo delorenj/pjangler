@@ -228,7 +228,7 @@ test("failed initial manifest publication reports no applied manifest write", ()
 // run it or call Skillex pinned.
 test("CommonProject docs never advertise the retired skills:sync task or a pinned Skillex", () => {
   const commonProject = join(root, "templates", "commonproject");
-  const listed = spawnSync("git", ["-C", commonProject, "ls-files", "--", "template"], { encoding: "utf8" });
+  const listed = spawnSync("git", ["-C", commonProject, "ls-files", "--", "template"], { encoding: "utf8", env: hermeticEnv() });
   assert.equal(listed.status, 0, listed.stderr);
   const payload = listed.stdout.split("\n").filter(Boolean);
   assert.ok(payload.length > 20, `CommonProject template listing looks empty (${payload.length} files)`);
