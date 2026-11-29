@@ -69,7 +69,17 @@ async function fixture() {
 }
 
 const FAILURES = [
-  { name: "the activation lock", expect: /lock/i, arm: (f) => chmodSync(f.state, 0o555) },
+  {
+    name: "the activation lock",
+    expect: /lock/i,
+    arm: (f) => {
+      // PJAN-238: pjangler's own restore journal lives under the same state dir and a link is
+      // never replaced without it, so keep that one subdirectory writable. The state dir itself
+      // stays read-only, which is what Skillex's lock needs.
+      mkdirSync(join(f.state, "pjangler", "skill-root-restore"), { recursive: true });
+      chmodSync(f.state, 0o555);
+    },
+  },
   {
     name: "the activation receipt",
     expect: /receipt/i,

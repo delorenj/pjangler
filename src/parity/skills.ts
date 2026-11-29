@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
-import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readlinkSync, realpathSync, renameSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
+import { closeSync, existsSync, fsyncSync, lstatSync, mkdirSync, mkdtempSync, openSync, readFileSync, readlinkSync, realpathSync, renameSync, rmSync, statSync, symlinkSync, unlinkSync, writeFileSync, writeSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
-import { basename, dirname, join, relative, resolve } from "node:path";
+import { basename, dirname, isAbsolute, join, normalize, relative, resolve } from "node:path";
 import {
   initScope,
   inspectStatus,
@@ -208,26 +208,60 @@ function repoStatePath(ctx: Context, dir: string): string {
  * written before each unlink, so the next non-dry-run sync replays it.
  */
 interface RootLinkEntry { path: string; text: string }
+interface RootRestoreJournal {
+  /** Entries as absolute paths under this run's repo root, whichever alias the last run used. */
+  links: RootLinkEntry[];
+  /** Entries refused because they do not name a link directly under `.agents/skills`. */
+  dropped: number;
+  /** The pid of the run that last wrote the journal. */
+  owner?: number;
+  ageMs: number;
+}
 const rootRestoreJournalPath = (ctx: Context): string => repoStatePath(ctx, "skill-root-restore");
+const SKILL_ROOT = join(".agents", "skills");
+/** A journal this recent, written by a process that is still running, belongs to a sync in flight. */
+const LIVE_JOURNAL_WINDOW_MS = 10 * 60 * 1000;
 
-function readRootRestoreJournal(ctx: Context): RootLinkEntry[] {
-  const root = resolve(ctx.repoRoot);
-  try {
-    const value = JSON.parse(readFileSync(rootRestoreJournalPath(ctx), "utf8")) as { links?: unknown };
-    if (!Array.isArray(value.links)) return [];
-    // Only a link inside this repo is ever recreated, whatever the file says.
-    return value.links.filter((entry): entry is RootLinkEntry => Boolean(entry) && typeof entry.path === "string" && typeof entry.text === "string"
-      && !relative(root, resolve(entry.path)).startsWith("..") && resolve(entry.path) !== root);
-  } catch { return []; }
+function processAlive(pid: number): boolean {
+  try { process.kill(pid, 0); return true; } catch (error) { return (error as NodeJS.ErrnoException).code === "EPERM"; }
 }
 
-/** Atomically (temp + rename) replaces the journal with `links`; an empty list removes it. */
+/**
+ * Entries are stored relative to the repo root, so a repo reached through a
+ * different path alias on the next run (symlinked checkout) still matches. Only
+ * a link directly under `.agents/skills` is ever recreated, whatever the file says.
+ */
+function readRootRestoreJournal(ctx: Context): RootRestoreJournal {
+  const root = resolve(ctx.repoRoot);
+  const journal: RootRestoreJournal = { links: [], dropped: 0, ageMs: 0 };
+  try {
+    const file = rootRestoreJournalPath(ctx);
+    const value = JSON.parse(readFileSync(file, "utf8")) as { links?: unknown; owner?: unknown };
+    journal.ageMs = Date.now() - statSync(file).mtimeMs;
+    if (typeof value.owner === "number") journal.owner = value.owner;
+    if (!Array.isArray(value.links)) return journal;
+    for (const entry of value.links as Partial<RootLinkEntry>[]) {
+      const relativePath = entry && typeof entry.path === "string" && typeof entry.text === "string" ? normalize(entry.path) : undefined;
+      if (relativePath === undefined || isAbsolute(relativePath) || dirname(relativePath) !== SKILL_ROOT) { journal.dropped++; continue; }
+      journal.links.push({ path: join(root, relativePath), text: entry.text! });
+    }
+  } catch { /* no journal, or an unreadable one: nothing to replay */ }
+  return journal;
+}
+
+/** Atomically (temp + rename, fsynced) replaces the journal with `links`; an empty list removes it. */
 function writeRootRestoreJournal(ctx: Context, links: readonly RootLinkEntry[]): void {
   const path = rootRestoreJournalPath(ctx);
-  if (!links.length) { rmSync(path, { force: true }); return; }
+  const temporary = `${path}.tmp`;
+  if (!links.length) { rmSync(path, { force: true }); rmSync(temporary, { force: true }); return; }
   mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
-  const temporary = `${path}.${process.pid}.tmp`;
-  writeFileSync(temporary, `${JSON.stringify({ project: realpathOf(ctx.repoRoot) ?? resolve(ctx.repoRoot), links }, null, 2)}\n`);
+  const root = resolve(ctx.repoRoot);
+  const body = `${JSON.stringify({
+    project: realpathOf(ctx.repoRoot) ?? root, owner: process.pid,
+    links: links.map((entry) => ({ path: relative(root, entry.path), text: entry.text })),
+  }, null, 2)}\n`;
+  const descriptor = openSync(temporary, "w", 0o600);
+  try { writeSync(descriptor, body); fsyncSync(descriptor); } finally { closeSync(descriptor); }
   renameSync(temporary, path);
 }
 
@@ -638,46 +672,65 @@ export async function synchronizeProjectSkills(ctx: Context, extra: SkillSynchro
   // destructive to the skill roots the repo had before.
   const unlinked = new Map<string, string>();
   const journalFailure = (action: string, error: unknown) => details.push(`could not ${action} the skill-root restore journal: ${error instanceof Error ? error.message : String(error)}`);
+  // Journal entries whose replay threw (a transient EACCES/EIO): they stay in the
+  // journal, in every later write, until a run restores them.
+  const carried: RootLinkEntry[] = [];
+  const journalLinks = (...groups: Iterable<readonly [string, string]>[]): RootLinkEntry[] =>
+    [...new Map([...carried.map((entry) => [entry.path, entry] as const),
+      ...groups.flatMap((group) => [...group].map(([path, text]) => [path, { path, text }] as const))]).values()];
   const failed = (): SkillSynchronization => {
     const restored = new Set<string>();
+    const spent = new Set<string>();
     for (const [path, text] of unlinked) {
       const label = relative(resolve(ctx.repoRoot), path);
       try {
         const outcome = restoreRootLink(path, text);
         if (outcome !== "restored") {
           // The activation never finished, so the legacy link goes back; the next sync classifies it again.
+          // A real file or directory there is final: the entry is spent, not retried forever.
+          spent.add(path);
           details.push(`could not restore legacy link ${label} -> ${text}: the failed sync left a real ${outcome.blocked} there, which pjangler never removes`);
           continue;
         }
         restored.add(path);
+        spent.add(path);
         details.push(`restored legacy link ${label} -> ${text}: the sync failed after it was replaced`);
       } catch (error) {
         details.push(`could not restore legacy link ${label} -> ${text}: ${error instanceof Error ? error.message : String(error)}`);
       }
     }
-    // What is back is out of the journal; what could not be restored stays for the next run.
-    if (!ctx.dryRun) try { writeRootRestoreJournal(ctx, [...unlinked].filter(([path]) => !restored.has(path)).map(([path, text]) => ({ path, text }))); } catch (error) { journalFailure("update", error); }
+    // What is back is out of the journal; what threw stays for the next run.
+    if (!ctx.dryRun) try { writeRootRestoreJournal(ctx, journalLinks([...unlinked].filter(([path]) => !spent.has(path)))); } catch (error) { journalFailure("update", error); }
     return { ok: false, changedFiles: [...new Set(changedFiles)].filter((path) => !restored.has(path)), details };
   };
   // PJAN-238: an earlier run killed after it replaced legacy links (and before
   // its sync finished) left a journal. Put those links back before anything
   // plans against the roots; a preview only reports them.
   const pending = readRootRestoreJournal(ctx);
-  if (pending.length) {
-    for (const { path, text } of pending) {
-      const label = relative(resolve(ctx.repoRoot), path);
-      const why = "an earlier pjangler run was interrupted after it was replaced";
-      if (ctx.dryRun) { details.push(`would restore legacy link ${label} -> ${text}: ${why}`); continue; }
-      try {
-        const outcome = restoreRootLink(path, text);
-        details.push(outcome === "restored" ? `restored legacy link ${label} -> ${text}: ${why}`
-          : `could not restore legacy link ${label} -> ${text}: a real ${outcome.blocked} is there now, which pjangler never removes`);
-      } catch (error) {
-        details.push(`could not restore legacy link ${label} -> ${text}: ${error instanceof Error ? error.message : String(error)}`);
+  if (pending.dropped) details.push(`ignored ${pending.dropped} skill-root restore journal entr${pending.dropped === 1 ? "y" : "ies"} that did not name a link directly under .agents/skills`);
+  if (pending.links.length) {
+    if (pending.owner !== undefined && pending.owner !== process.pid && processAlive(pending.owner) && pending.ageMs < LIVE_JOURNAL_WINDOW_MS) {
+      // A sync in flight owns the journal; replaying or clearing it would pull links out from under that run.
+      details.push(`another pjangler run (pid ${pending.owner}) is replacing skill-root links in this repo; its restore journal is left alone. Wait for it to finish, then run again.`);
+      if (!ctx.dryRun) return { ok: false, changedFiles, details };
+    } else {
+      for (const { path, text } of pending.links) {
+        const label = relative(resolve(ctx.repoRoot), path);
+        const why = "an earlier pjangler run was interrupted after it was replaced";
+        if (ctx.dryRun) { details.push(`would restore legacy link ${label} -> ${text}: ${why}`); continue; }
+        try {
+          const occupant = lstatSafe(path)?.isSymbolicLink() ? readlinkSync(path) : undefined;
+          const outcome = restoreRootLink(path, text);
+          details.push(outcome === "restored" ? `restored legacy link ${label} -> ${text}: ${why}${occupant !== undefined && occupant !== text ? ` (replaced the symlink that was there, -> ${occupant})` : ""}`
+            : `could not restore legacy link ${label} -> ${text}: a real ${outcome.blocked} is there now, which pjangler never removes`);
+        } catch (error) {
+          carried.push({ path, text });
+          details.push(`could not restore legacy link ${label} -> ${text}: ${error instanceof Error ? error.message : String(error)}; kept in the restore journal for the next run`);
+        }
       }
+      // Replayed, or refused for good (a real file or directory): spent. Only a replay that threw stays.
+      if (!ctx.dryRun) { try { writeRootRestoreJournal(ctx, carried); } catch (error) { journalFailure("update", error); } }
     }
-    // Replayed, or refused for good: either way the entry is spent.
-    if (!ctx.dryRun) { try { writeRootRestoreJournal(ctx, []); } catch (error) { journalFailure("clear", error); } }
   }
   try {
     const declaration = await readSelectionManifest(options.project);
@@ -739,7 +792,12 @@ export async function synchronizeProjectSkills(ctx: Context, extra: SkillSynchro
         if (fresh.length && round < MAX_ROOT_COLLISION_ROUNDS) {
           const texts = fresh.map(({ path }) => [path, readlinkSync(path)] as const);
           // PJAN-238: journal first, then unlink. A kill from here on is replayed by the next run.
-          try { writeRootRestoreJournal(ctx, [...unlinked, ...texts].map(([path, text]) => ({ path, text }))); } catch (error) { journalFailure("write", error); }
+          // If it cannot be written, nothing is unlinked: no journal, no replacement.
+          try { writeRootRestoreJournal(ctx, journalLinks(unlinked, texts)); } catch (error) {
+            journalFailure("write", error);
+            details.push("no legacy link was replaced, because a kill mid-sync could not be recovered without the journal");
+            return failed();
+          }
           for (const { path, decision } of fresh) {
             const text = texts.find(([candidate]) => candidate === path)![1];
             unlinkSync(path);
@@ -780,7 +838,7 @@ export async function synchronizeProjectSkills(ctx: Context, extra: SkillSynchro
         details.push(migrationGuidance(ctx));
         return failed();
       }
-      if (!ctx.dryRun) { try { writeRootRestoreJournal(ctx, []); } catch (error) { journalFailure("clear", error); } }
+      if (!ctx.dryRun) { try { writeRootRestoreJournal(ctx, carried); } catch (error) { journalFailure("clear", error); } }
       return { ok: true, changedFiles: [...new Set(changedFiles)], details };
     }
   } catch (error) {
