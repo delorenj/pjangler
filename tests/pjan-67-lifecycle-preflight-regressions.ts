@@ -115,7 +115,7 @@ try {
     assert.ok(actual.identity);
     assert.equal(actual.identity.executable, realpathSync(actual.identity.resolvedFrom));
     assert.equal(verifyTrustedCopierIdentity(actual.identity).ok, true);
-    const skippedNote = actual.skipped?.length ? `; skipped ${actual.skipped.map((entry) => entry.path).join(", ")}` : "";
+    const skippedNote = actual.skipped ? `; skipped ${actual.skipped.path}` : "";
     console.log(`PJAN-67 live UV Copier attested: ${actual.identity.executable} (${actual.identity.version})${skippedNote}`);
   } else {
     console.log(`PJAN-67 live UV Copier attestation skipped: ${actual.error}`);
@@ -178,20 +178,25 @@ try {
   assert.equal(temporaryLocal.ok, false);
   assert.match(temporaryLocal.error ?? "", /temporary-local/);
 
-  // PJAN-150: an inactive mise shim in the OS account's own shims directory is
-  // not an executable candidate. mise creates `<home>/.local/share/mise/shims/
-  // copier -> <...>/mise` when Copier is pip-installed into a mise Python; with
-  // that Python inactive, executing it would fall back to the next PATH match.
-  // Preflight passes over it WITHOUT executing it and attests the next match
-  // with the unchanged UV contract. The fake `mise` writes an effect file if it
-  // is ever run, so "skipped" can never quietly mean "executed".
+  // PJAN-150: a mise shim in the OS account's own shims directory is not an
+  // executable candidate. mise creates `<home>/.local/share/mise/shims/copier
+  // -> <...>/mise` when Copier is pip-installed into a mise-managed Python.
+  // The skip is activation-independent (PJAN-151): preflight never executes or
+  // probes the shim, so it cannot know whether mise would dispatch it, and it
+  // passes over the shim whether that shim is active or inactive. With an
+  // active shim, MCP still selects the attested UV Copier while a bare
+  // `copier` in that cwd may resolve to another version -- selection drift,
+  // not execution of an unattested shadow. Preflight passes over the shim
+  // WITHOUT executing it and attests the next match with the unchanged UV
+  // contract. The fake `mise` writes an effect file if it is ever run, so
+  // "skipped" can never quietly mean "executed".
   const separateTemp = join(workspace, "separate-os-temp");
   const miseEffect = join(workspace, "mise-shim-effect.log");
   const fakeMise = join(workspace, "mise-install", "bin", "mise");
   executable(fakeMise, `#!/bin/sh\nprintf mise-ran >> "${miseEffect}"\n`);
   const shimsDirOf = (home: string) => join(home, ".local", "share", "mise", "shims");
 
-  const shimmed = syntheticUvCopier("inactive-mise-shim");
+  const shimmed = syntheticUvCopier("mise-shim");
   const canonicalShim = join(shimsDirOf(shimmed.home), "copier");
   mkdirSync(dirname(canonicalShim), { recursive: true });
   symlinkSync(fakeMise, canonicalShim);
@@ -202,12 +207,15 @@ try {
     homeDir: shimmed.home,
     temporaryDir: separateTemp,
   });
-  assert.equal(viaShim.ok, true, `an inactive mise shim ahead of the UV entry must be skipped: ${viaShim.error}`);
+  assert.equal(viaShim.ok, true, `an account mise shim ahead of the UV entry must be skipped: ${viaShim.error}`);
   assert.equal(viaShim.layout, "uv-tool");
   assert.ok(viaShim.identity);
   assert.equal(viaShim.identity.resolvedFrom, shimmed.entryPoint, "the attested candidate is the PATH match after the shim");
   assert.equal(viaShim.identity.executable, realpathSync(shimmed.entryPoint));
-  assert.deepEqual(viaShim.skipped, [{ path: canonicalShim, realPath: realpathSync(fakeMise), reason: "inactive-mise-shim" }]);
+  // At most one distinct skipped entry is possible (one directory, one
+  // basename), so the report is a single entry; the doubly listed shims dir
+  // must not produce a duplicate.
+  assert.deepEqual(viaShim.skipped, { path: canonicalShim, realPath: realpathSync(fakeMise), reason: "mise-shim" });
   assert.equal(verifyTrustedCopierIdentity(viaShim.identity).ok, true);
   assert.equal(existsSync(miseEffect), false, "resolution must never execute a skipped mise shim");
 
@@ -231,7 +239,7 @@ try {
     });
     assert.equal(result.ok, false, `${label} must fail closed instead of being skipped`);
     assert.match(result.error ?? "", /PATH-shadowed/, label);
-    assert.deepEqual(result.skipped, [], `${label} is not an inactive mise shim`);
+    assert.equal(result.skipped, undefined, `${label} is not an account mise shim`);
     return result;
   };
 
@@ -277,7 +285,7 @@ try {
   assert.match(loneShim.error ?? "", /not found on PATH/);
   assert.match(loneShim.error ?? "", /mise shim/);
   assert.ok(loneShim.error?.includes(canonicalShim), `the not-found error must name the skipped shim: ${loneShim.error}`);
-  assert.deepEqual(loneShim.skipped?.map((entry) => entry.path), [canonicalShim]);
+  assert.equal(loneShim.skipped?.path, canonicalShim);
 
   // A shim followed only by an untrusted copier: the next match fails closed
   // and the error still says what was skipped.
@@ -313,19 +321,85 @@ try {
   // ...and so is a canonical shim whose mise binary lives in the temporary dir.
   const tempMise = join(workspace, "temp-mise-os-temp", "bin", "mise");
   executable(tempMise, `#!/bin/sh\nprintf temp-mise-ran >> "${miseEffect}"\n`);
-  const tempMiseHome = syntheticUvCopier("temp-mise-shim");
-  const tempMiseShim = join(shimsDirOf(tempMiseHome.home), "copier");
+  const tempMiseUv = syntheticUvCopier("temp-mise-shim");
+  const tempMiseShim = join(shimsDirOf(tempMiseUv.home), "copier");
   mkdirSync(dirname(tempMiseShim), { recursive: true });
   symlinkSync(tempMise, tempMiseShim);
   const tempMiseResult = preflightTrustedCopier({
     targetDir: join(workspace, "target"),
-    env: { PATH: `${dirname(tempMiseShim)}${delimiter}${dirname(tempMiseHome.entryPoint)}` },
-    homeDir: tempMiseHome.home,
+    env: { PATH: `${dirname(tempMiseShim)}${delimiter}${dirname(tempMiseUv.entryPoint)}` },
+    homeDir: tempMiseUv.home,
     temporaryDir: join(workspace, "temp-mise-os-temp"),
   });
   assert.equal(tempMiseResult.ok, false);
   assert.match(tempMiseResult.error ?? "", /temporary-local/);
   assert.equal(existsSync(miseEffect), false, "no mise shim fixture may ever be executed");
+
+  // PJAN-151 finding 5: the account shims directory itself may be a symlink
+  // whose target is PHYSICALLY inside the refused root. The lexical anchor
+  // still recognizes the shim and the shim's mise binary resolves outside the
+  // root, so neither the shim's lexical path nor the mise binary's realpath
+  // catches it -- only the directory's own realpath does.
+  for (const label of ["target", "temporary"] as const) {
+    const containerRoot = join(workspace, `physical-shims-in-${label}`, label);
+    const physicalShims = join(containerRoot, "physical-shims");
+    mkdirSync(physicalShims, { recursive: true });
+    const physicalHome = join(workspace, `physical-shims-in-${label}`, "home");
+    const linkedShimsDir = shimsDirOf(physicalHome);
+    mkdirSync(dirname(linkedShimsDir), { recursive: true });
+    symlinkSync(physicalShims, linkedShimsDir);
+    const linkedShim = join(linkedShimsDir, "copier");
+    symlinkSync(fakeMise, linkedShim);
+    const physical = preflightTrustedCopier({
+      targetDir: label === "target" ? containerRoot : join(workspace, "target"),
+      env: { PATH: `${linkedShimsDir}${delimiter}${dirname(uv.entryPoint)}` },
+      homeDir: physicalHome,
+      temporaryDir: label === "temporary" ? containerRoot : separateTemp,
+    });
+    assert.equal(physical.ok, false, `a shims dir physically (via symlink) inside the ${label} tree must be refused`);
+    assert.match(physical.error ?? "", new RegExp(`${label}-local`), `${label}: ${physical.error}`);
+    assert.ok(physical.error?.includes(linkedShim), `${label}: the refusal names the shim: ${physical.error}`);
+    assert.equal(physical.skipped?.path, linkedShim, `${label}: the refused shim is still reported as skipped`);
+    // The shim's mise binary is OUTSIDE the refused root, proving the
+    // physical-directory check and not the realpath check made the refusal.
+    assert.equal(realpathSync(linkedShim), realpathSync(fakeMise));
+    // The shim path itself is outside the root; the refusal must say where it
+    // really resolves instead of calling an outside path "local" unexplained.
+    assert.ok(physical.error?.includes(`resolves to ${realpathSync(physicalShims)}`), `${label}: the refusal names the physical location: ${physical.error}`);
+  }
+  assert.equal(existsSync(miseEffect), false, "physical-containment refusals must never execute a shim");
+
+  // Review follow-ups on the physical check. (a) A refused root reached through
+  // a SYMLINK (a symlinked parent of the target, macOS tmpdir() /var ->
+  // /private/var) never lexically contains a realpath, so the root's own
+  // physical location must be compared too. (b) A child directory whose name
+  // merely starts with `..` is inside the root, not an escape.
+  for (const label of ["target", "temporary"] as const) {
+    for (const variant of ["symlinked-root", "dotdot-name"] as const) {
+      const caseDir = join(workspace, `physical-${variant}-${label}`);
+      const realContainer = join(caseDir, "real");
+      const rootDir = join(realContainer, label);
+      const physicalShims = variant === "dotdot-name" ? join(rootDir, "..hidden", "physical-shims") : join(rootDir, "physical-shims");
+      mkdirSync(physicalShims, { recursive: true });
+      // The root is spelled through a symlink for the first variant.
+      const spelledRoot = variant === "symlinked-root" ? join(caseDir, "link", label) : rootDir;
+      if (variant === "symlinked-root") symlinkSync(realContainer, join(caseDir, "link"));
+      const physicalHome = join(caseDir, "home");
+      const linkedShimsDir = shimsDirOf(physicalHome);
+      mkdirSync(dirname(linkedShimsDir), { recursive: true });
+      symlinkSync(physicalShims, linkedShimsDir);
+      symlinkSync(fakeMise, join(linkedShimsDir, "copier"));
+      const refused = preflightTrustedCopier({
+        targetDir: label === "target" ? spelledRoot : join(workspace, "target"),
+        env: { PATH: `${linkedShimsDir}${delimiter}${dirname(uv.entryPoint)}` },
+        homeDir: physicalHome,
+        temporaryDir: label === "temporary" ? spelledRoot : separateTemp,
+      });
+      assert.equal(refused.ok, false, `${variant}/${label}: a physically contained shims dir must be refused`);
+      assert.match(refused.error ?? "", new RegExp(`${label}-local`), `${variant}/${label}: ${refused.error}`);
+    }
+  }
+  assert.equal(existsSync(miseEffect), false, "symlinked-root and dotdot-name refusals must never execute a shim");
 
   // Check/use gap regression for the CommonProject executor. The attested
   // launcher is replaced after preflight with an effect-writing program.
