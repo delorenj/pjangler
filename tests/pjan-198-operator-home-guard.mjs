@@ -4,7 +4,7 @@ import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { spawnSync } from "node:child_process";
 import { pathToFileURL } from "node:url";
-import { bundleSrc } from "./helpers/bundle-src.mjs";
+import { bundleDir, bundleSrc } from "./helpers/bundle-src.mjs";
 import { OPERATOR_HOME_READERS, hermeticEnv, hermeticScratch } from "./helpers/hermetic-env.mjs";
 import { GUARD_SUITE_ENV, operatorHomeGuard } from "./helpers/operator-home-guard.mjs";
 
@@ -28,13 +28,13 @@ import { GUARD_SUITE_ENV, operatorHomeGuard } from "./helpers/operator-home-guar
 //     judged as its launcher: unlisted fails, listed reads the real home.
 
 const root = resolve(import.meta.dirname, "..");
-const cache = join(root, "node_modules", ".cache");
+// A bundleDir, not node_modules/.cache: Node keeps no source map under node_modules, so c8 could not credit the src bundle
+// there (PJAN-241). The link beside it lets the bundle's external imports resolve.
+const cache = bundleDir("pjan-198-guard-bundle-");
 const tag = `pjan-198-guard-${process.pid}`;
 const preamble = pathToFileURL(join(root, "tests", "helpers", "hermetic-suite.mjs")).href;
 const bundle = join(cache, `${tag}-src.mjs`);
-const written = [bundle];
-process.on("exit", () => { for (const path of written) rmSync(path, { force: true }); });
-mkdirSync(cache, { recursive: true });
+process.on("exit", () => rmSync(cache, { recursive: true, force: true }));
 bundleSrc({
   stdin: { contents: 'export { preflightTrustedCopier } from "./src/lifecycle/preflight";', resolveDir: root },
   outfile: bundle,
@@ -43,11 +43,10 @@ bundleSrc({
 const scratch = hermeticScratch("pjan-198-guard-");
 process.on("exit", () => rmSync(scratch, { recursive: true, force: true }));
 
-/** Write a script under node_modules/.cache (an UNLISTED suite path) and run it. */
+/** Write a script into the bundle dir (judged as an UNLISTED suite) and run it. */
 let seq = 0;
 function runScript(body, { preambleFirst = true, execArgv = [], env = {} } = {}) {
   const path = join(cache, `${tag}-${++seq}.mjs`);
-  written.push(path);
   writeFileSync(path, `${preambleFirst ? `import ${JSON.stringify(preamble)};\n` : ""}${body}\n`);
   return spawnSync(process.execPath, [...execArgv, path], { cwd: root, encoding: "utf8", timeout: 120_000, env: hermeticEnv(env) });
 }

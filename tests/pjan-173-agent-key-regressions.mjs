@@ -17,7 +17,7 @@ import { SUITE_GRANTS } from "./helpers/hermetic-suite.mjs";
 // Keys are agent ids everywhere now; only the legacy ROLE-keyed form
 // (key === normalized role) is renamed, to `<slug>-<role>`.
 import assert from "node:assert/strict";
-import { bundleSrc } from "./helpers/bundle-src.mjs";
+import { bundleDir, bundleSrc } from "./helpers/bundle-src.mjs";
 import { spawn, spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
@@ -29,7 +29,8 @@ import { createBmadInstallerFixture, createSkillPackFixture, createSkillexMiseFi
 
 const root = resolve(import.meta.dirname, "..");
 const cli = join(root, "dist", "index.js");
-const bundle = join(root, "node_modules", ".cache", `pjan-173-${process.pid}.mjs`);
+const bundleScratch = bundleDir("pjan-173-");
+const bundle = join(bundleScratch, "bundle.mjs");
 bundleSrc({
   stdin: {
     contents: [
@@ -42,7 +43,7 @@ bundleSrc({
   outfile: bundle,
 });
 let imported;
-try { imported = await import(pathToFileURL(bundle).href); } finally { rmSync(bundle, { force: true }); }
+try { imported = await import(pathToFileURL(bundle).href); } finally { rmSync(bundleScratch, { recursive: true, force: true }); }
 const { refreshPlanFromCanonicalManifest, projectManifestFromRegistryProject, dropShadowedRoleKeys, recordFromManifest, mergeChanges, applyRecord } = imported;
 
 function put(path, content) { mkdirSync(dirname(path), { recursive: true }); writeFileSync(path, content); }

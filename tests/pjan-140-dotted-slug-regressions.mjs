@@ -7,7 +7,7 @@ import "./helpers/hermetic-suite.mjs";
 // path (parity, init/adopt, the manifest index, pj info, the dashboard URL),
 // while an explicit project_id is still authoritative and never rewritten.
 import assert from "node:assert/strict";
-import { bundleSrc } from "./helpers/bundle-src.mjs";
+import { bundleDir, bundleSrc } from "./helpers/bundle-src.mjs";
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
@@ -17,7 +17,8 @@ import { hermeticEnv } from "./helpers/hermetic-env.mjs";
 
 const root = resolve(import.meta.dirname, "..");
 const cli = join(root, "dist", "index.js");
-const bundle = join(root, "node_modules", ".cache", `pjan-140-${process.pid}.mjs`);
+const bundleScratch = bundleDir("pjan-140-");
+const bundle = join(bundleScratch, "bundle.mjs");
 bundleSrc({
   stdin: {
     contents: [
@@ -29,7 +30,7 @@ bundleSrc({
   outfile: bundle,
 });
 const { manifestProjectId, manifestDisplayId, legacySlugProjectId, slugifyProjectId, readManifest, recordFromManifest } = await import(pathToFileURL(bundle).href);
-rmSync(bundle);
+rmSync(bundleScratch, { recursive: true, force: true });
 
 function put(path, content) { mkdirSync(dirname(path), { recursive: true }); writeFileSync(path, content); }
 function fixture(repoName, manifest) {

@@ -4,7 +4,7 @@
 // real `git init` directories under /tmp with a hermetic git environment, and
 // the skillex core is the bundled @delorenj/skillex. Nothing is mocked.
 import assert from "node:assert/strict";
-import { bundleSrc } from "./bundle-src.mjs";
+import { bundleDir, bundleSrc } from "./bundle-src.mjs";
 import { spawnSync } from "node:child_process";
 import { hermeticEnv } from "./hermetic-env.mjs";
 import { createHash } from "node:crypto";
@@ -19,12 +19,13 @@ export const skillexCli = join(repoRoot, "node_modules", "@delorenj", "skillex",
 process.env.GIT_CEILING_DIRECTORIES = "/tmp";
 
 /**
- * Bundle the SOURCES into node_modules/.cache so bare imports resolve against the
- * repo's node_modules exactly as the CLI's do. The file stays until this process
+ * Bundle the SOURCES into a bundleDir (outside node_modules, which c8 cannot credit, with a
+ * node_modules link so bare imports resolve against the repo's as the CLI's do). The dir stays until this process
  * exits so child processes (crash tests) can import the same code.
  */
 export async function loadSources() {
-  const bundle = join(repoRoot, "node_modules", ".cache", `pjan-135-harness-${process.pid}.mjs`);
+  const bundleScratch = bundleDir("pjan-135-harness-");
+  const bundle = join(bundleScratch, "bundle.mjs");
   bundleSrc({
     stdin: {
       contents: [
@@ -36,7 +37,7 @@ export async function loadSources() {
     },
     outfile: bundle,
   });
-  process.on("exit", () => rmSync(bundle, { force: true }));
+  process.on("exit", () => rmSync(bundleScratch, { recursive: true, force: true }));
   const module = await import(pathToFileURL(bundle).href);
   return { ...module, bundle };
 }

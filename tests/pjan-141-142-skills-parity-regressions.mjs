@@ -15,7 +15,7 @@ import "./helpers/hermetic-suite.mjs";
 // Everything is real: temp git repositories, a real git catalog, the REAL bundled
 // @delorenj/skillex core, and the real rule objects bundled from src/.
 import assert from "node:assert/strict";
-import { bundleSrc } from "./helpers/bundle-src.mjs";
+import { bundleDir, bundleSrc } from "./helpers/bundle-src.mjs";
 import { spawnSync } from "node:child_process";
 import { hermeticEnv } from "./helpers/hermetic-env.mjs";
 import { mkdirSync, mkdtempSync, readFileSync, readlinkSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
@@ -25,7 +25,8 @@ import { test } from "node:test";
 import { inspectStatus } from "@delorenj/skillex";
 
 const root = resolve(import.meta.dirname, "..");
-const bundle = join(root, "node_modules", ".cache", `pjan-141-142-${process.pid}.mjs`);
+const bundleScratch = bundleDir("pjan-141-142-");
+const bundle = join(bundleScratch, "bundle.mjs");
 bundleSrc({
   stdin: {
     contents: [
@@ -38,7 +39,7 @@ bundleSrc({
   outfile: bundle,
 });
 const { RecipeRegistry, createMiseChecks, createAgentHooksChecks, treesIdentical, skillContentIdentical } = await import(pathToFileURL(bundle).href);
-rmSync(bundle);
+rmSync(bundleScratch, { recursive: true, force: true });
 
 const mise = createMiseChecks().find((check) => check.id === "mise.config-root");
 const skills = createAgentHooksChecks().find((check) => check.id === "skills.project-manifest");

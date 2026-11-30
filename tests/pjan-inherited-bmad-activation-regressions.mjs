@@ -12,7 +12,7 @@ import "./helpers/hermetic-suite.mjs";
 // and skillex relinks every name the installer does not provide. A failed
 // install relinks what it moved. Explicit selections keep refusing (F14).
 import assert from "node:assert/strict";
-import { bundleSrc } from "./helpers/bundle-src.mjs";
+import { bundleDir, bundleSrc } from "./helpers/bundle-src.mjs";
 import { spawnSync } from "node:child_process";
 import { hermeticEnv } from "./helpers/hermetic-env.mjs";
 import { createBmadInstallerFixture } from "./helpers/pack-fixture.mjs";
@@ -22,7 +22,8 @@ import { pathToFileURL } from "node:url";
 import { test } from "node:test";
 
 const root = resolve(import.meta.dirname, "..");
-const bundle = join(root, "node_modules", ".cache", `pjan-inherited-bmad-${process.pid}.mjs`);
+const bundleScratch = bundleDir("pjan-inherited-bmad-");
+const bundle = join(bundleScratch, "bundle.mjs");
 bundleSrc({
   stdin: {
     contents: 'export { createMiseChecks, createAgentHooksChecks, createBmadChecks } from "./src/parity/rules";',
@@ -31,7 +32,7 @@ bundleSrc({
   outfile: bundle,
 });
 const { createMiseChecks, createAgentHooksChecks, createBmadChecks } = await import(pathToFileURL(bundle).href);
-rmSync(bundle);
+rmSync(bundleScratch, { recursive: true, force: true });
 
 const mise = createMiseChecks().find((check) => check.id === "mise.config-root");
 const skills = createAgentHooksChecks().find((check) => check.id === "skills.project-manifest");

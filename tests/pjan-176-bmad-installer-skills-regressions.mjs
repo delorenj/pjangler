@@ -13,7 +13,7 @@ import "./helpers/hermetic-suite.mjs";
 // @delorenj/skillex core, and the real rule objects bundled from src/. The live
 // proof is a real `pj init` against the real bmad-method installer (PJAN-176).
 import assert from "node:assert/strict";
-import { bundleSrc } from "./helpers/bundle-src.mjs";
+import { bundleDir, bundleSrc } from "./helpers/bundle-src.mjs";
 import { spawnSync } from "node:child_process";
 import { hermeticEnv } from "./helpers/hermetic-env.mjs";
 import { lstatSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
@@ -23,7 +23,8 @@ import { test } from "node:test";
 import { readActivationReceipt, sync } from "@delorenj/skillex";
 
 const root = resolve(import.meta.dirname, "..");
-const bundle = join(root, "node_modules", ".cache", `pjan-176-${process.pid}.mjs`);
+const bundleScratch = bundleDir("pjan-176-");
+const bundle = join(bundleScratch, "bundle.mjs");
 bundleSrc({
   stdin: {
     contents: [
@@ -35,7 +36,7 @@ bundleSrc({
   outfile: bundle,
 });
 const { createMiseChecks, createAgentHooksChecks, reconcileInstallerSkills, handOffInstallerSkills } = await import(pathToFileURL(bundle).href);
-rmSync(bundle);
+rmSync(bundleScratch, { recursive: true, force: true });
 
 const mise = createMiseChecks().find((check) => check.id === "mise.config-root");
 const skills = createAgentHooksChecks().find((check) => check.id === "skills.project-manifest");

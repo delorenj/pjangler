@@ -4,7 +4,7 @@ import { rmSync } from "node:fs";
 import { homedir, tmpdir, userInfo } from "node:os";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
-import { bundleSrc } from "./helpers/bundle-src.mjs";
+import { bundleDir, bundleSrc } from "./helpers/bundle-src.mjs";
 import { HERMETIC_TMP_BASE, PASSTHROUGH, SUITE_PASSTHROUGH } from "./helpers/hermetic-env.mjs";
 
 // PJAN-196 probe: what pjangler code running IN THIS SUITE PROCESS sees.
@@ -30,8 +30,9 @@ import { HERMETIC_TMP_BASE, PASSTHROUGH, SUITE_PASSTHROUGH } from "./helpers/her
 
 const root = resolve(import.meta.dirname, "..");
 const shield = globalThis[Symbol.for("pjangler.hermeticSuite")];
-const bundle = join(root, "node_modules", ".cache", `pjan-196-probe-${process.pid}.mjs`);
-process.on("exit", () => rmSync(bundle, { force: true }));
+const bundleScratch = bundleDir("pjan-196-probe-");
+const bundle = join(bundleScratch, "bundle.mjs");
+process.on("exit", () => rmSync(bundleScratch, { recursive: true, force: true }));
 bundleSrc({
   stdin: {
     contents: [
