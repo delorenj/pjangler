@@ -24,7 +24,7 @@ description = "Symlink pjangler bins into ~/.local/bin so they survive a node ve
 run = "{{config_root}}/.mise/scripts/link-bins.sh"
 # Backfill: discover every git repo under a root dir and register each as a
 # formal pjangler project (writes the canonical .project.json). Dry-run by
-# default; pass --apply to write, --plane to also register in Plane.
+# default; pass --apply to write, --plane to also report each Plane board binding.
 #   mise run projects:backfill -- /home/delorenj/code
 #   mise run projects:backfill -- /home/delorenj/code --apply
 [tasks."projects:backfill"]

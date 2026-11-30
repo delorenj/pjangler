@@ -610,7 +610,10 @@ export function readSessionBaseline(root: string, projectSlug: string, sessionKe
   return readBaseline(join(paths.baselines, `${sessionKey}.json`), baselineReceiptByteCeiling(limits));
 }
 
-function acquireLock(paths: NotebookStatePaths, maxWaitMs: number): () => void {
+/** Releases the admission lock; `token` names this holder's record in locks/admission.lock. */
+type LockRelease = (() => void) & { readonly token: string };
+
+function acquireLock(paths: NotebookStatePaths, maxWaitMs: number): LockRelease {
   const lock = join(paths.locks, "admission.lock");
   const deadline = Date.now() + Math.max(1, maxWaitMs);
   const token = randomUUID();
@@ -623,13 +626,14 @@ function acquireLock(paths: NotebookStatePaths, maxWaitMs: number): () => void {
   });
   while (true) {
     if (exclusiveWrite(lock, jsonLine(record()), paths.root)) {
-      return () => {
+      const release = () => {
         const current = safeReadJson(lock, 8_192);
         if (current.value && typeof current.value === "object" && !Array.isArray(current.value)
           && (current.value as Record<string, unknown>).token === token) {
           try { unlinkStateFile(lock, paths.root); } catch { /* a recovered lease is no longer ours */ }
         }
       };
+      return Object.assign(release, { token });
     }
 
     const read = safeReadJson(lock, 8_192);
@@ -670,6 +674,22 @@ function acquireLock(paths: NotebookStatePaths, maxWaitMs: number): () => void {
     if (Date.now() >= deadline) throw new NotebookError("TIMEOUT", "Notebook capture admission lock is busy", true);
     Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 5);
   }
+}
+
+/**
+ * PJAN-197: the own-lock exemption in scanAuxiliaryState means a holder starved
+ * past its 5 s lease no longer sees its own lock as expired. Nothing renews the
+ * lease, so before a write that the lock is meant to serialize, the holder
+ * re-proves it still owns locks/admission.lock; a recovered (replaced or removed)
+ * lock means another holder may be in the critical section, and the caller
+ * must not write. Retryable, like a busy lock.
+ */
+function assertStillHoldsLock(paths: NotebookStatePaths, token: string): void {
+  const current = safeReadJson(join(paths.locks, "admission.lock"), 8_192);
+  const held = current.value && typeof current.value === "object" && !Array.isArray(current.value)
+    ? (current.value as Record<string, unknown>).token
+    : null;
+  if (held !== token) throw new NotebookError("TIMEOUT", "Notebook capture admission lock was recovered by another holder before the receipt was written; nothing was written", true);
 }
 
 export function withNotebookStateLock<T>(root: string, projectSlug: string, maxWaitMs: number, operation: (paths: NotebookStatePaths) => T): T {
@@ -736,7 +756,16 @@ function journalReference(value: unknown): { sessionKey?: string; unresolved: bo
   };
 }
 
-function scanAuxiliaryState(paths: NotebookStatePaths, limits: NotebookLimitsV1): AuxiliaryScan {
+/**
+ * `heldLockToken` is the caller's own admission lock. PJAN-197: that record
+ * carries a 5 s wall-clock expiry (acquireLock), so a caller starved for longer
+ * than that between taking the lock and scanning would find its OWN live lock
+ * "expired" and report it as an integrity finding (state-integrity, an
+ * unmeasurable entry). The holder's own lock is still schema-checked but is
+ * never expired against itself; a foreign or recovery lock past its expiry
+ * still counts.
+ */
+function scanAuxiliaryState(paths: NotebookStatePaths, limits: NotebookLimitsV1, heldLockToken?: string): AuxiliaryScan {
   const scan: AuxiliaryScan = { integrity: [], integrityCount: 0, knownBytes: 0, referencedSessions: new Set(), unresolvedJournals: [] };
   const specifications = [
     { kind: "baselines", dir: paths.baselines, suffix: ".json", maxBytes: baselineReceiptByteCeiling(limits), parse: parseBaseline, key: (value: SessionBaselineV1) => value.session_key },
@@ -811,9 +840,10 @@ function scanAuxiliaryState(paths: NotebookStatePaths, limits: NotebookLimitsV1)
       const item = read.value && typeof read.value === "object" && !Array.isArray(read.value) ? read.value as Record<string, unknown> : null;
       const token = entry.name === "admission.lock" ? item?.token : item?.recovery_token;
       const expiry = Date.parse(String(item?.expires_at ?? ""));
+      const ownLiveLock = entry.name === "admission.lock" && heldLockToken !== undefined && token === heldLockToken;
       const expectedRecovery = entry.name.startsWith("recovery-") && entry.name.endsWith(".lock") && item?.stale_token === entry.name.slice(9, -5);
       if (!item || item.schema_version !== 1 || typeof token !== "string" || !Number.isFinite(expiry)
-        || (entry.name !== "admission.lock" && !expectedRecovery) || Date.now() >= expiry) {
+        || (entry.name !== "admission.lock" && !expectedRecovery) || (!ownLiveLock && Date.now() >= expiry)) {
         addBoundedIntegrity(scan, limits, { entry_id: entryId, reason: "invalid-schema" }, read.bytes);
       }
     }
@@ -910,10 +940,10 @@ function scanRefusals(paths: NotebookStatePaths, nowMs: number, limits: Notebook
   return result.sort((a, b) => a.refused_at.localeCompare(b.refused_at) || a.session_key.localeCompare(b.session_key));
 }
 
-export function captureAdmissionSummary(root: string, projectSlug: string, limits: NotebookLimitsV1, now = new Date()): CaptureAdmissionInspectionV1 {
+export function captureAdmissionSummary(root: string, projectSlug: string, limits: NotebookLimitsV1, now = new Date(), heldLockToken?: string): CaptureAdmissionInspectionV1 {
   const paths = notebookStatePaths(root, projectSlug);
   const scan = scanReceipts(paths, limits);
-  const auxiliary = scanAuxiliaryState(paths, limits);
+  const auxiliary = scanAuxiliaryState(paths, limits, heldLockToken);
   const referenced = new Set([...scan.referencedSessions, ...auxiliary.referencedSessions]);
   const baselines = scanBaselines(paths, now.getTime(), limits, referenced);
   const exact = scan.integrityCount === 0 && auxiliary.integrityCount === 0;
@@ -1042,7 +1072,7 @@ export function admitCaptureReceipt(input: {
     }
 
     const scanBefore = scanReceipts(paths, input.limits);
-    const auxiliaryBefore = scanAuxiliaryState(paths, input.limits);
+    const auxiliaryBefore = scanAuxiliaryState(paths, input.limits, release.token);
     const referencedBefore = new Set([...scanBefore.referencedSessions, ...auxiliaryBefore.referencedSessions]);
     const baselinePath = join(paths.baselines, `${input.sessionKey}.json`);
     let baseline = readBaseline(baselinePath, baselineReceiptByteCeiling(input.limits));
@@ -1070,7 +1100,7 @@ export function admitCaptureReceipt(input: {
     });
     if (candidate.bytes > input.limits.receipt_max_bytes) throw new NotebookError("INTERNAL_ERROR", "Capture receipt candidate exceeds its per-receipt ceiling");
 
-    const summary = captureAdmissionSummary(input.root, input.projectSlug, input.limits, now);
+    const summary = captureAdmissionSummary(input.root, input.projectSlug, input.limits, now, release.token);
     if (summary.unmeasurable_entry_count > 0 || summary.unresolved_count === null || summary.unresolved_bytes === null) {
       const ids = summary.integrity_entries.map((entry) => entry.entry_id).join(",");
       return {
@@ -1082,6 +1112,7 @@ export function admitCaptureReceipt(input: {
 
     const countBlocked = summary.unresolved_count + 1 > input.limits.unresolved_receipt_max_count;
     const byteBlocked = summary.unresolved_bytes + candidate.bytes > input.limits.unresolved_receipt_max_bytes;
+    assertStillHoldsLock(paths, release.token);
     if (countBlocked || byteBlocked) {
       const actions = recoveryActions(receiptId, input.repoPath);
       const refusalPath = join(paths.refusals, `${input.sessionKey}.json`);

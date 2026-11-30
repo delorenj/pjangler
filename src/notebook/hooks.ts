@@ -689,6 +689,23 @@ export function inspectProjectNotebookIntegration(env: NodeJS.ProcessEnv = proce
   }
 }
 
+/** Hard deadline of one projector child (check or install). PJAN-197 names it; the value is unchanged. */
+const PROJECTOR_TIMEOUT_MS = 5_000;
+
+/**
+ * Any spawnSync `error` (ETIMEDOUT, ENOBUFS, EPERM) makes the child's outcome
+ * unverified, whatever its status: a child that exited 0 before the parent's
+ * kill timer ran reports status 0 with its stdout dropped.
+ */
+function projectorUnverified(result: { error?: Error }): boolean {
+  return result.error !== undefined;
+}
+
+function projectorUnverifiedMessage(action: string, result: { error?: Error }): string {
+  const code = (result.error as NodeJS.ErrnoException | undefined)?.code;
+  return code === "ETIMEDOUT" ? `${action} timed out after ${PROJECTOR_TIMEOUT_MS} ms` : `${action} did not complete (${code ?? result.error?.message ?? "unknown error"})`;
+}
+
 function projectorArguments(source: string, command: "check" | "install", input: { target: string; stateHome?: string }): string[] {
   const script = join(source, "scripts", "project-hooks.py");
   const args = [script, command, "--master", join(source, "hooks", "hooks.master.json"), "--fragment", join(source, "hooks", "claude.settings.json"), "--target", input.target];
@@ -716,7 +733,11 @@ export function checkProjectNotebookHooks(input: { source?: string; env?: NodeJS
   const home = env.HOME;
   if (!home) throw new NotebookError("NOT_CONFIGURED", "HOME is required to check Project Notebook hooks");
   const target = resolve(input.target ?? env.PJ_PROJECT_NOTEBOOK_CLAUDE_SETTINGS ?? join(home, ".claude", "settings.json"));
-  const result = spawnSync("/usr/bin/python3", ["-I", ...projectorArguments(source, "check", { target })], { encoding: "utf8", env: projectorEnvironment(env), timeout: 5_000, maxBuffer: 1_048_576 });
+  const result = spawnSync("/usr/bin/python3", ["-I", ...projectorArguments(source, "check", { target })], { encoding: "utf8", env: projectorEnvironment(env), timeout: PROJECTOR_TIMEOUT_MS, maxBuffer: 1_048_576 });
+  // PJAN-197: a timed-out check is unverified, not "failed" and not "ok"; a
+  // child that exited before the kill timer ran still reports status 0 with its
+  // stdout dropped, so the timeout is read from `error`, never from status.
+  if (projectorUnverified(result)) throw new NotebookError("TIMEOUT", `${projectorUnverifiedMessage("Project Notebook projector check", result)}; the hook projection could not be verified`, true);
   if (result.status !== 0 && result.status !== 1) throw new NotebookError("CONFLICT", (result.stderr || "Project Notebook projector check failed").trim().slice(0, 512));
   try {
     const parsed = JSON.parse(result.stdout) as ProjectNotebookHookCheckV1;
@@ -740,14 +761,19 @@ export function installProjectNotebookIntegration(input: { source?: string; env?
   if (!home) throw new NotebookError("NOT_CONFIGURED", "HOME is required to install Project Notebook hooks");
   const target = resolve(input.target ?? env.PJ_PROJECT_NOTEBOOK_CLAUDE_SETTINGS ?? join(home, ".claude", "settings.json"));
   const stateHome = resolve(env.XDG_STATE_HOME || join(home, ".local", "state"));
-  const result = spawnSync("/usr/bin/python3", ["-I", ...projectorArguments(source, "install", { target, stateHome })], { encoding: "utf8", env: projectorEnvironment(env), timeout: 5_000, maxBuffer: 1_048_576 });
-  if (result.status !== 0) {
+  const result = spawnSync("/usr/bin/python3", ["-I", ...projectorArguments(source, "install", { target, stateHome })], { encoding: "utf8", env: projectorEnvironment(env), timeout: PROJECTOR_TIMEOUT_MS, maxBuffer: 1_048_576 });
+  const unverified = projectorUnverified(result);
+  if (unverified || result.status !== 0) {
     if (skill.installed) {
       try {
         const stat = lstatSync(skill.path);
         if (stat.isSymbolicLink() && realpathSync(skill.path) === source) unlinkSync(skill.path);
       } catch { /* preserve the projector error and never remove an unproved path */ }
     }
+    // PJAN-197: a lost projector is "outcome unknown", not a rejected install.
+    // The deadline itself is unchanged. The skill link is rolled back (hooks in
+    // settings.json may already be projected; install is idempotent), so rerun.
+    if (unverified) throw new NotebookError("TIMEOUT", `${projectorUnverifiedMessage("Project Notebook hook installation", result)}; the hook projection was not verified and the skill link was rolled back, rerun the install`, true);
     throw new NotebookError("CONFLICT", (result.stderr || "Project Notebook hook installation failed").trim().slice(0, 512));
   }
   return { skill, hooksChanged: /\bchanged\b/u.test(result.stdout) };
@@ -889,7 +915,7 @@ export async function runSessionStartHook(module: NotebookModule, payload: Claud
     } else if (runtime.now().getTime() >= Date.parse(baseline.created_at) + ctx.config.limits.receiptless_session_retention_seconds * 1_000) {
       return { exitCode: 0, stdout: "", stderr: "project-notebook: SessionStart resume is older than the receiptless baseline grace; skipped without inventing a new boundary", outcome: "failed-open" };
     }
-    if (performance.now() >= deadline) return { exitCode: 0, stdout: "", stderr: "project-notebook: SessionStart budget exhausted after recording an incomplete baseline; failed open", outcome: "failed-open" };
+    if (performance.now() >= deadline) return { exitCode: 0, stdout: "", stderr: `project-notebook: SessionStart budget exhausted${baseline.complete ? "" : " with an incomplete baseline"}; failed open`, outcome: "failed-open" };
     if (!ctx.config.policy.session_start_enabled || ctx.config.binding.state !== "linked") return { exitCode: 0, stdout: "", stderr: "", outcome: "primed" };
     if (readOverviewClaim(module.stateRoot, ctx.config.project_slug, sessionKey)) return { exitCode: 0, stdout: "", stderr: "", outcome: "primed" };
     try {

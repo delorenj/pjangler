@@ -1,16 +1,33 @@
+// PJAN-197: functional capture assertions and real deadline checks are separate.
+// Functional calls hold the monotonic deadline steady and give actual fixture
+// Git/projector children finite test-only scheduling headroom; production limits
+// are unchanged. Date.now stays real so lock contention/recovery remains bounded.
+// This is not an arbitrary-starvation guarantee: child waits and storage can
+// still exceed that headroom. Product timeout/lock semantics are independently
+// covered by tests/pjan-197-starvation-regressions.ts; the slow-call block below
+// uses real clocks and production children to check abort, teardown and return.
+//
+// Canary sampling is outside the functional boundary. Parent schedstat removes
+// only the parent's runnable delay, not a Git child's wait for a CPU, so blocked
+// residual and fastest-wall checks can still move under contention. The existing
+// 3-of-19 allowance trades sparse-tail sensitivity for shared-host tolerance.
+// Missing schedstat fails on Linux and is a reported node:test skip elsewhere;
+// CPU and fastest-wall checks run before that decision on every platform.
 import assert from "node:assert/strict";
 import childProcess, { spawnSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import fs from "node:fs";
 import { syncBuiltinESMExports } from "node:module";
+import { test } from "node:test";
 import { hermeticEnv } from "./helpers/hermetic-env.mjs";
+import { blockedTimePolicy } from "./helpers/blocked-time-policy.mjs";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { emptyProjectRegistry, saveProjectRegistry, type ProjectRecord } from "../src/project/index";
 import { reconcileManagedNote } from "../src/notebook/reconcile";
 import { runCaptureWorker } from "../src/notebook/capture";
-import { readHookPayload, runSessionCloseHook, runSessionStartHook, installProjectNotebookIntegration } from "../src/notebook/hooks";
+import { readHookPayload, runSessionCloseHook, runSessionStartHook } from "../src/notebook/hooks";
 import { NotebookModule } from "../src/notebook/module";
 import { migrateNotebook } from "../src/notebook/migration";
 import { NotebookRecipe } from "../src/recipes/NotebookRecipe";
@@ -18,39 +35,31 @@ import { RecipeRegistry } from "../src/recipes/registry";
 import type { LifecycleContext } from "../src/recipes/types";
 import { listRemoteMutationJournals, mutationInputDigest, prepareRemoteMutation, transitionRemoteMutation } from "../src/notebook/remote-mutation-journal";
 import { summarizeCapture } from "../src/notebook/summarizer";
-import { captureAdmissionSummary, ensureNotebookState, listCaptureReceipts, withNotebookStateLock } from "../src/notebook/state";
+import { ensureNotebookState, listCaptureReceipts, withNotebookStateLock } from "../src/notebook/state";
 import { parseNoteEnvelope, sha256Hex, withNoteEnvelope } from "../src/notebook/notes";
 import { DEFAULT_NOTEBOOK_LIMITS, NOTEBOOK_POLICY_VERSION, NotebookError, type EffectiveNotebookConfigV1, type OpenNotebookNoteV1, type PjanglerNoteEnvelopeV1 } from "../src/notebook/types";
 
-// Functional deadlines are held steady, but lock acquisition/recovery must
-// continue to observe real wall time. A fixture-owned admission lock gets a
-// longer *test-only* lease so a stalled operation cannot expire its own lock;
-// a genuinely busy lock still times out on the real Date.now clock.
+// Hold only functional deadlines steady. The product exempts its held lock
+// token from expiry scans and revalidates ownership before writing; do not
+// rewrite lock records or freeze Date.now in this boundary.
 function functionalFixture<T>(run: () => T): T {
   const monotonicNow = performance.now.bind(performance);
   const child = childProcess.spawnSync;
-  const write = fs.writeFileSync;
   const frozenMonotonic = monotonicNow();
   const ownNow = Object.getOwnPropertyDescriptor(performance, "now");
   Object.defineProperty(performance, "now", { configurable: true, value: () => frozenMonotonic });
-  fs.writeFileSync = ((path: Parameters<typeof write>[0], data: Parameters<typeof write>[1], options?: Parameters<typeof write>[2]) => {
-    if (typeof path === "number" && typeof data === "string" && data.includes('"acquired_at"') && data.includes('"expires_at"')) {
-      const record = JSON.parse(data) as { expires_at: string };
-      record.expires_at = new Date(Date.now() + 30_000).toISOString();
-      return write(path, `${JSON.stringify(record)}\n`, options as never);
-    }
-    return write(path, data, options as never);
-  }) as typeof fs.writeFileSync;
-  syncBuiltinESMExports();
-  (childProcess as { spawnSync: unknown }).spawnSync = ((command: string, args: readonly string[] = [], options: Record<string, unknown> = {}) =>
-    child(command, args as string[], { ...options,
-      timeout: command === "git" || (command === "/usr/bin/python3" && args.includes("-I")) ? 30_000 : options.timeout as number | undefined,
+  (childProcess as { spawnSync: unknown }).spawnSync = ((command: string, args: readonly string[] = [], options: Record<string, unknown> = {}) => {
+    const boundedChild = command === "git" || (command === "/usr/bin/python3" && args.includes("-I"));
+    if (boundedChild) assert.ok(typeof options.timeout === "number" && Number.isFinite(options.timeout) && options.timeout > 0 && options.timeout <= 5_000,
+      `${command}: functional headroom requires a finite positive production child timeout <= 5000ms; got ${String(options.timeout)}`);
+    return child(command, args as string[], { ...options,
+      timeout: boundedChild ? 30_000 : options.timeout as number | undefined,
       env: command === "git" ? hermeticEnv() : hermeticEnv((options.env as NodeJS.ProcessEnv | undefined) ?? {}),
-    })) as typeof childProcess.spawnSync;
+    });
+  }) as unknown as typeof childProcess.spawnSync;
   syncBuiltinESMExports();
   const restore = () => {
     (childProcess as { spawnSync: unknown }).spawnSync = child;
-    fs.writeFileSync = write;
     syncBuiltinESMExports();
     if (ownNow) Object.defineProperty(performance, "now", ownNow);
     else Reflect.deleteProperty(performance, "now");
@@ -323,164 +332,50 @@ try {
   }
   assert.ok(factualClaims > 0);
   assert.ok(traceableClaims / factualClaims >= 0.95, `expected >=95% traceable fallback claims, got ${traceableClaims}/${factualClaims}`);
-  // The functional wrapper is restored before measured canaries and deadline tests.
+  // Canary sampling brackets each restored functional call; deadline tests use real clocks.
   const percentile95 = (values: number[]): number => [...values].sort((a, b) => a - b)[Math.ceil(values.length * 0.95) - 1] ?? Infinity;
   const fastest = (values: number[]): number => Math.min(...values);
   // The budgets are the product's promises, not regression-sensitivity gauges:
   // 2000ms and 250ms (hook_session_end_timeout_ms) are what the hook may take,
   // so a change that stays inside them is not a violation, and none is made here.
-  // Existing allowance deliberately accepts 3/19 sparse blocked outliers
-  // (15.8%) and rejects 4/19; this trades sparse-tail sensitivity for noise.
+  // Parent schedstat removes only parent runnable delay. I/O, lock waits and
+  // a synchronous child's scheduling delay remain in the blocked residual.
+  // Keep the existing 3-of-19 allowance (15.8%): four rejects; regressions that
+  // affect at most three calls can pass this check, unlike CPU p95 or an
+  // all-calls fastest-wall regression. Log the real distribution, not a cause.
   const SLOW_CALL_ALLOWANCE = 3;
   const budgetResult = (count: number, missing: boolean, cpu = 1): Span[] => Array.from({ length: 19 }, (_, index) => ({ wallMs: index < count ? 2_001 : 1, cpuMs: cpu, blockedMs: missing ? null : index < count ? 2_001 : 1 }));
-  const blockedPolicy = (name: string, spans: Span[], budgetMs: number, synthetic = false): void => {
+  // Synthetic and measured spans use this evaluator, including the landed
+  // Linux-fail/non-Linux-skip policy. Only the live caller reports a host skip.
+  const blockedPolicy = (name: string, spans: Span[], budgetMs: number, platform = process.platform, synthetic = false) => {
     const cpu95 = percentile95(spans.map((span) => span.cpuMs));
     assert.ok(cpu95 < budgetMs, `${name} CPU p95 ${cpu95}ms exceeded ${budgetMs}ms`);
     const fastestWall = fastest(spans.map((span) => span.wallMs));
     assert.ok(fastestWall < budgetMs, `${name} fastest of ${spans.length} calls took ${fastestWall}ms, over the ${budgetMs}ms budget: every call is slow, not just a loaded one`);
-    if (spans.some((span) => span.blockedMs === null)) {
-      if (!synthetic) console.log(`pjan-77 notebook hooks/capture: ${name} blocked-time check skipped (no /proc/self/schedstat); CPU and fastest-wall checks retained, coverage reduced`);
-      return;
-    }
+    const policy = blockedTimePolicy({ platform, available: spans.every((span) => span.blockedMs !== null) });
+    if (policy.action === "fail") assert.fail(`${name}: ${policy.reason}`);
+    if (policy.action === "skip") return policy;
     const overBudget = spans.map((span) => span.blockedMs!).filter((value) => value > budgetMs);
+    if (!synthetic) console.log(`pjan-77 notebook hooks/capture: ${name} blocked over ${budgetMs}ms: ${overBudget.length} of ${spans.length} (allowed ${SLOW_CALL_ALLOWANCE})`);
     assert.ok(overBudget.length <= SLOW_CALL_ALLOWANCE, `${name}: ${overBudget.length} of ${spans.length} calls spent more than ${budgetMs}ms in parent blocked residual (fsync, lock, child wait including child scheduling: ${overBudget.map((value) => Math.round(value)).join(",")}ms), allowed ${SLOW_CALL_ALLOWANCE}`);
+    return policy;
   };
-  for (const count of [0, 3]) blockedPolicy("synthetic SessionStart", budgetResult(count, false), 2_000, true);
-  assert.throws(() => blockedPolicy("synthetic SessionStart", budgetResult(4, false), 2_000, true), /4 of 19 calls/u);
-  blockedPolicy("synthetic missing-schedstat", budgetResult(0, true), 2_000, true);
-  assert.throws(() => blockedPolicy("synthetic missing-schedstat", budgetResult(0, true, 2_001), 2_000, true), /CPU p95/u);
-  assert.throws(() => blockedPolicy("synthetic missing-schedstat", Array.from({ length: 19 }, () => ({ wallMs: 2_001, cpuMs: 1, blockedMs: null })), 2_000, true), /fastest/u);
-  // Parent schedstat subtracts only parent runnable delay; child scheduling
-  // remains in the residual and cannot be diagnosed as a storage-only delay.
+  for (const count of [0, 3]) blockedPolicy("synthetic SessionStart", budgetResult(count, false), 2_000, "linux", true);
+  assert.throws(() => blockedPolicy("synthetic SessionStart", budgetResult(4, false), 2_000, "linux", true), /4 of 19 calls/u);
+  assert.throws(() => blockedPolicy("synthetic missing-schedstat", budgetResult(0, true), 2_000, "linux", true), /unreadable on Linux/u);
+  assert.equal(blockedPolicy("synthetic missing-schedstat", budgetResult(0, true), 2_000, "darwin", true).action, "skip");
+  for (const platform of ["linux", "darwin"] as const) {
+    assert.throws(() => blockedPolicy("synthetic missing-schedstat", budgetResult(0, true, 2_001), 2_000, platform, true), /CPU p95/u);
+    assert.throws(() => blockedPolicy("synthetic missing-schedstat", Array.from({ length: 19 }, () => ({ wallMs: 2_001, cpuMs: 1, blockedMs: null })), 2_000, platform, true), /fastest/u);
+  }
   for (const [name, spans, budgetMs] of [["SessionStart", startSpans, 2_000], ["SessionEnd", endSpans, 250]] as const) {
-    blockedPolicy(name, spans, budgetMs);
+    const policy = blockedPolicy(name, spans, budgetMs);
+    if (policy.action === "skip") await test(`${name} blocked-time budget`, { skip: policy.reason }, () => {});
   }
 
-  // Controlled failure paths use the production deadlines, never the functional
-  // fixture. Restore every intercepted global before the live abort/teardown test.
-  const deadlinePayload = { ...sessionPayload, session_id: "forced-deadline" };
-  const originalContext = module.context.bind(module);
-  const realNow = performance.now.bind(performance);
-  const previousNow = Object.getOwnPropertyDescriptor(performance, "now");
-  Object.defineProperty(performance, "now", { configurable: true, value: realNow, writable: true });
-  const incomingNow = Object.getOwnPropertyDescriptor(performance, "now");
-  const restoreNow = () => {
-    if (incomingNow) Object.defineProperty(performance, "now", incomingNow);
-    else Reflect.deleteProperty(performance, "now");
-  };
-  const restorePreviousNow = () => {
-    if (previousNow) Object.defineProperty(performance, "now", previousNow);
-    else Reflect.deleteProperty(performance, "now");
-  };
-  let advance = 0;
-  Object.defineProperty(performance, "now", { configurable: true, value: () => realNow() + advance });
-  (module as { context: unknown }).context = (...args: Parameters<typeof originalContext>) => {
-    const context = originalContext(...args);
-    advance = 4_100;
-    return context;
-  };
-  let expired;
-  try { expired = await runSessionStartHook(module, deadlinePayload, { now: () => new Date("2026-08-19T15:00:00.000Z"), spawnWorker() {} }); }
-  finally { (module as { context: unknown }).context = originalContext; restoreNow(); }
-  assert.deepEqual(Object.getOwnPropertyDescriptor(performance, "now"), incomingNow, "forced deadline probe restores its incoming clock");
-  assert.throws(() => {
-    Object.defineProperty(performance, "now", { configurable: true, value: () => realNow() + 4_100 });
-    try { throw new Error("controlled clock-probe failure"); }
-    finally { restoreNow(); }
-  }, /controlled clock-probe failure/u);
-  assert.deepEqual(Object.getOwnPropertyDescriptor(performance, "now"), incomingNow, "clock is restored on probe exception");
-  restorePreviousNow();
-  assert.deepEqual(Object.getOwnPropertyDescriptor(performance, "now"), previousNow, "incoming own clock is removed only after restoration was proved");
-  assert.equal(expired.outcome, "failed-open");
-  assert.match(expired.stderr, /SessionStart budget exhausted/u);
-  const baselineFiles = fs.readdirSync(ensureNotebookState(stateRoot, "alpha").baselines);
-  assert.ok(baselineFiles.some((file) => {
-    const baseline = JSON.parse(readFileSync(join(ensureNotebookState(stateRoot, "alpha").baselines, file), "utf8")) as { complete: boolean; incomplete_reasons: string[] };
-    return !baseline.complete && baseline.incomplete_reasons.includes("hook-deadline-exhausted");
-  }), "deadline leaves an actual durable incomplete baseline");
-
-  const lockPayload = { ...sessionPayload, session_id: "forced-lock-expiry" };
-  assert.equal((await functionalFixture(() => runSessionStartHook(module, lockPayload, { now: () => new Date("2026-08-19T15:01:00.000Z"), spawnWorker() {} }))).outcome, "primed");
-  const wallNow = Date.now;
-  const write = fs.writeFileSync;
-  let lockAdvanced = false;
-  fs.writeFileSync = ((path: Parameters<typeof write>[0], data: Parameters<typeof write>[1], options?: Parameters<typeof write>[2]) => {
-    const result = write(path, data, options as never);
-    if (typeof data === "string" && data.includes('"acquired_at"') && data.includes('"expires_at"')) {
-      lockAdvanced = true;
-      Date.now = () => wallNow() + 6_000;
-    }
-    return result;
-  }) as typeof fs.writeFileSync;
-  syncBuiltinESMExports();
-  let lockResult;
-  try { lockResult = runSessionCloseHook(module, { ...lockPayload, hook_event_name: "SessionEnd" }, { now: () => new Date("2026-08-19T15:01:01.000Z"), spawnWorker() {} }); }
-  finally { Date.now = wallNow; fs.writeFileSync = write; syncBuiltinESMExports(); }
-  assert.ok(lockAdvanced, "the real admission lock write was intercepted");
-  assert.equal(lockResult.outcome, "state-integrity");
-  assert.match(lockResult.stderr, /locks\/admission\.lock/u);
-  assert.deepEqual(captureAdmissionSummary(stateRoot, "alpha", module.context(repo, false).config.limits).integrity_entries, [], "expired own lock released in finally");
-
-  const timeoutPayload = { ...sessionPayload, session_id: "forced-git-child-timeout" };
-  assert.equal((await functionalFixture(() => runSessionStartHook(module, timeoutPayload, { now: () => new Date("2026-08-19T15:02:00.000Z"), spawnWorker() {} }))).outcome, "primed");
-  const timeoutClose = functionalFixture(() => runSessionCloseHook(module, { ...timeoutPayload, hook_event_name: "SessionEnd" }, { now: () => new Date("2026-08-19T15:02:01.000Z"), spawnWorker() {} }));
-  assert.equal(timeoutClose.outcome, "captured");
-  assert.ok(timeoutClose.receiptId);
-  const originalSpawn = childProcess.spawnSync;
-  const requireProductionChildDeadline = (options: { timeout?: number }, command: string, maxMs: number): void => {
-    assert.ok(Number.isFinite(options.timeout) && options.timeout! > 0 && options.timeout! <= maxMs,
-      `${command}: production child timeout must be finite, positive and <= ${maxMs}ms before fault injection; got ${String(options.timeout)}`);
-  };
-  assert.throws(() => requireProductionChildDeadline({}, "git diff", 5_000), /production child timeout/u,
-    "a missing source timeout cannot be hidden by the injected 1ms timeout");
-  assert.throws(() => requireProductionChildDeadline({ timeout: 0 }, "python install", 5_000), /production child timeout/u);
-  assert.throws(() => requireProductionChildDeadline({ timeout: 5_001 }, "git diff", 5_000), /production child timeout/u);
-  let childTimeout: string | undefined;
-  let observedGitTimeout: number | undefined;
-  let gitDeadlineViolation: unknown;
-  (childProcess as { spawnSync: unknown }).spawnSync = ((command: string, args: string[], options: { timeout?: number }) => {
-    if (command === "git" && args[0] === "diff") {
-      observedGitTimeout = options.timeout;
-      try { requireProductionChildDeadline(options, "git diff", module.context(repo, false).config.limits.overall_timeout_ms); }
-      catch (error) { gitDeadlineViolation = error; throw error; }
-      const result = originalSpawn("/bin/sleep", ["0.05"], { ...options, timeout: 1, env: hermeticEnv() } as never);
-      childTimeout = (result.error as NodeJS.ErrnoException | undefined)?.code;
-      return result;
-    }
-    return originalSpawn(command, args, { ...options, env: hermeticEnv() } as never);
-  }) as typeof childProcess.spawnSync;
-  syncBuiltinESMExports();
-  let childRetry;
-  try { childRetry = await runCaptureWorker(module, "alpha", timeoutClose.receiptId); }
-  finally { (childProcess as { spawnSync: unknown }).spawnSync = originalSpawn; syncBuiltinESMExports(); }
-  assert.equal(gitDeadlineViolation, undefined, `real Git diff deadline invalid: ${String(gitDeadlineViolation)}`);
-  assert.equal(childTimeout, "ETIMEDOUT");
-  assert.ok(Number.isFinite(observedGitTimeout), "real Git diff supplied a finite production timeout");
-  assert.equal(childRetry.receipt.state, "retry-exhausted");
-  assert.equal(childRetry.receipt.error_category, "INTERNAL_ERROR");
-  assert.equal(childRetry.receipt.diagnostic, "Git evidence selection failed");
-
-  const projectorSpawn = childProcess.spawnSync;
-  let projectorTimeout: string | undefined;
-  let observedProjectorTimeout: number | undefined;
-  (childProcess as { spawnSync: unknown }).spawnSync = ((command: string, args: string[], options: { timeout?: number }) => {
-    if (command === "/usr/bin/python3" && args.includes("install")) {
-      observedProjectorTimeout = options.timeout;
-      requireProductionChildDeadline(options, "python install", 5_000);
-      const result = projectorSpawn(command, args, { ...options, timeout: 1, env: hermeticEnv() } as never);
-      projectorTimeout = (result.error as NodeJS.ErrnoException | undefined)?.code;
-      return result;
-    }
-    return projectorSpawn(command, args, { ...options, env: hermeticEnv() } as never);
-  }) as typeof childProcess.spawnSync;
-  syncBuiltinESMExports();
-  try {
-    assert.throws(() => installProjectNotebookIntegration({ env: { HOME: join(workspace, "projector-home") } }), (error: unknown) =>
-      error instanceof NotebookError && error.code === "CONFLICT" && /Project Notebook hook installation failed/u.test(error.message));
-  } finally { (childProcess as { spawnSync: unknown }).spawnSync = projectorSpawn; syncBuiltinESMExports(); }
-  assert.equal(projectorTimeout, "ETIMEDOUT", "projector child timed out independently of the hook deadline");
-  assert.ok(Number.isFinite(observedProjectorTimeout), "real projector install supplied a finite production timeout");
-
+  // Product deadline, child-error and expired-own-lock diagnostics are covered
+  // by pjan-197-starvation-regressions.ts. Keep the independent non-timeout
+  // storage failure here, outside the functional boundary.
   const fsync = fs.fsyncSync;
   fs.fsyncSync = (() => { throw new Error("controlled non-timeout fsync fault"); }) as typeof fs.fsyncSync;
   syncBuiltinESMExports();
@@ -525,7 +420,17 @@ try {
   //     0.2ms idle, and is measured from the abort ITSELF, not from the start of
   //     the call, so lateness of the abort cannot count against it. Same three
   //     measures as the canary: CPU, fastest sample, blocked time.
-  const SLOW_BUDGET_MS = 500;
+  // PJAN-197: a FIXTURE value, not the product's 4000ms. 500ms left a
+  // three-git-children snapshot (each child capped by what remains of it) only
+  // about 0.5s, and with the suite at low scheduler priority a child timed out
+  // and every slow call failed open before its Overview request was due, which
+  // the guard at the end of this section reports as "inconclusive". 1000ms
+  // doubles that headroom and changes nothing about the properties asserted:
+  // every bound below is relative to this number (the safety margin is
+  // min(50, 5%) = 50ms here, which is the MAX_SAFETY_MARGIN_MS already assumed),
+  // and the `dispatched > 0` guard below still fails, not skips, a run that
+  // never reaches the request.
+  const SLOW_BUDGET_MS = 1_000;
   const MAX_SAFETY_MARGIN_MS = 50; // hooks.ts: Math.min(50, ...)
   const CONTROL_LEAD_MS = 10;
   const TIMER_ROUNDING_MS = 3; // libuv timers are whole milliseconds and may fire 1ms early
@@ -617,7 +522,7 @@ try {
       assert.ok(current.fetchAt === null || current.signal, `slow-${index}: the Overview request was dispatched without an AbortSignal, so nothing can stop it at the deadline`);
       assert.equal(slowResult.outcome, "failed-open");
       assert.match(slowResult.stderr, current.fetchAt === null
-        ? /SessionStart budget exhausted after recording an incomplete baseline/u
+        ? /SessionStart budget exhausted(?: with an incomplete baseline)?; failed open/u
         : /Overview unavailable: .*timed out/u,
       `slow-${index}: deadline exhaustion and aborted Overview have distinct diagnostics`);
       // Whatever the path (aborted request, or the budget already spent by the
@@ -645,10 +550,12 @@ try {
   // The hook fails open promptly after its abort (property 5 above).
   assert.ok(Math.max(...afterAbort.map((span) => span.cpuMs)) < RETURN_AFTER_ABORT_MS, `after the abort the hook burned ${Math.max(...afterAbort.map((span) => span.cpuMs))}ms of CPU before returning (limit ${RETURN_AFTER_ABORT_MS}ms): its failure path does real work`);
   assert.ok(fastest(afterAbort.map((span) => span.wallMs)) < RETURN_AFTER_ABORT_MS, `after the abort even the fastest of ${afterAbort.length} calls took ${fastest(afterAbort.map((span) => span.wallMs))}ms to return (limit ${RETURN_AFTER_ABORT_MS}ms): the hook does not fail open promptly`);
-  if (afterAbort.every((span) => span.blockedMs !== null)) {
+  const afterAbortPolicy = blockedTimePolicy({ platform: process.platform, available: afterAbort.every((span) => span.blockedMs !== null) });
+  if (afterAbortPolicy.action === "fail") assert.fail(`post-abort: ${afterAbortPolicy.reason}`);
+  if (afterAbortPolicy.action === "check") {
     const slowToReturn = afterAbort.filter((span) => span.blockedMs! > RETURN_AFTER_ABORT_MS);
     assert.ok(slowToReturn.length <= 1, `after the abort ${slowToReturn.length} of ${afterAbort.length} calls spent more than ${RETURN_AFTER_ABORT_MS}ms blocked before returning (${slowToReturn.map((span) => Math.round(span.blockedMs!)).join(",")}ms), allowed 1`);
-  } else console.log("pjan-77 notebook hooks/capture: post-abort blocked-time check skipped (no /proc/self/schedstat)");
+  } else await test("post-abort blocked-time budget", { skip: afterAbortPolicy.reason }, () => {});
   console.log("pjan-77 notebook hooks/capture: ok");
 } finally {
   rmSync(workspace, { recursive: true, force: true });

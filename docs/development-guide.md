@@ -17,7 +17,7 @@
 ```bash
 mise trust            # trust the repo's mise.toml (runs enter hooks: link-agentfiles, op inject)
 npm install           # install deps (esbuild, typescript, @types/node + runtime deps)
-mise run setup        # trust + setup-plane.py; "Project ready."
+mise run setup        # trust + setup-plane.py (reports the Plane board binding); "Project ready."
 ```
 
 `mise tasks` lists available tasks. The enter hook links agent files (`AGENTS.md` ← `CLAUDE.md`/`GEMINI.md`) and invokes `.mise/scripts/materialize-env.sh`. The script materializes `.env` from active `.env.op` assignments through a quoted `mktemp`, cleanup trap, successful `op inject`, and atomic move. A comment-only `.env.op` makes the managed script a no-op and leaves an existing `.env` untouched, but does **not** remove the hook. PJAN-147's explicit `"secrets": {"materialize_env": false}` opts out of hook and materializer ownership even with active `.env.op` references, preserving a hand-kept `.env`. Missing or blank input is normalized to the neutral template.
