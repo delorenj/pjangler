@@ -707,9 +707,15 @@ function isObsidianPluginRepo(ctx: Context, repoRoot: string): boolean {
  * swallows the engine's "unknown manifest type" death, so a conf naming a type
  * an older engine lacks reads as "all files in parity" and then half-bumps.
  */
-function unsupportedVersionTypes(conf: string, script: string): string[] {
+export function unsupportedVersionTypes(conf: string, script: string): string[] {
   const types = conf.split("\n").map((line) => line.trim().split(/\s+/)[0] ?? "").filter((type) => type && !type.startsWith("#"));
-  return [...new Set(types)].filter((type) => !new RegExp(`(^|[\\s|])${type.replace(/[^a-z0-9-]/gi, "")}(\\|[a-z-]+)*\\)`, "m").test(script));
+  return [...new Set(types)].filter((type) => {
+    // "readonly <reason>" is a manifest directive, not a file type (PJAN-171):
+    // an engine that knows it skips the line instead of dispatching on it, so
+    // it is supported exactly when the engine reads the directive.
+    if (type === "readonly") return !script.includes("readonly_reason()");
+    return !new RegExp(`(^|[\\s|])${type.replace(/[^a-z0-9-]/gi, "")}(\\|[a-z-]+)*\\)`, "m").test(script);
+  });
 }
 
 
