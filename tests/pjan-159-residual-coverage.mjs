@@ -45,7 +45,7 @@ bundleSrc({
       'export { NotebookModule } from "./src/notebook/module";',
       'export { NotebookRecipe, planNotebookForProjectInit } from "./src/recipes/NotebookRecipe";',
       'export { withNoteEnvelope, parseNoteEnvelope, canonicalJson } from "./src/notebook/notes";',
-      'export { admitCaptureReceipt, deriveSessionKey } from "./src/notebook/state";',
+      'export { admitCaptureReceipt, deriveSessionKey, claimCaptureReceipt, transitionCaptureReceipt, captureReceiptVersion, readCaptureReceipt } from "./src/notebook/state";',
       'export { listRemoteMutationJournals, findActiveRemoteMutation } from "./src/notebook/remote-mutation-journal";',
       'export { saveProjectRegistry, loadProjectRegistry } from "./src/project/index";',
       'export { DEFAULT_NOTEBOOK_LIMITS, NotebookError } from "./src/notebook/types";',
@@ -61,7 +61,7 @@ const {
   scanToml, TomlScanError, shortCommand, rewriteMiseHooks,
   NotebookModule, NotebookRecipe, planNotebookForProjectInit,
   withNoteEnvelope, parseNoteEnvelope, canonicalJson,
-  admitCaptureReceipt, deriveSessionKey,
+  admitCaptureReceipt, deriveSessionKey, claimCaptureReceipt, transitionCaptureReceipt, captureReceiptVersion, readCaptureReceipt,
   listRemoteMutationJournals, findActiveRemoteMutation,
   saveProjectRegistry, loadProjectRegistry,
   DEFAULT_NOTEBOOK_LIMITS, NotebookError,
@@ -290,12 +290,16 @@ test("skill-roots rollback/undoStep: a post-step mismatch reverses the journal a
     assert.equal(result.ok, false);
     assert.match(result.blocks.join("\n"), /^rolled back: /m, `the failure names the rollback: ${result.blocks.join("; ")}`);
     const after = snapshot(repo);
-    // The tampered file was moved back too; its bytes differ, everything else must be exact.
-    assert.deepEqual(
-      after.filter(([name]) => name !== ".claude"),
-      before.filter(([name]) => name !== ".claude"),
-      "every path outside the tampered entry is restored exactly",
-    );
+    // The injected byte edit cannot be undone, but every other path, mode,
+    // link and byte (including every other .claude entry) must survive.
+    const maskTamperedBytes = (entries, parents = []) => entries.map(([name, mode, content]) => {
+      const path = [...parents, name];
+      return [name, mode, Array.isArray(content) ? maskTamperedBytes(content, path)
+        : path.join("/") === ".claude/skills/notes.txt" ? "<tampered bytes>" : content];
+    });
+    assert.deepEqual(maskTamperedBytes(after), maskTamperedBytes(before),
+      "rollback restores the entire tree except the deliberately tampered file bytes");
+    assert.equal(readFileSync(join(repo, ".claude", "skills", "notes.txt"), "utf8"), "tampered after the move\n");
     const restoredClaude = after.find(([name]) => name === ".claude");
     assert.ok(Array.isArray(restoredClaude[2]), ".claude is a real directory again");
     assert.equal(readFileSync(join(repo, ".claude", "skills", "tool", "SKILL.md"), "utf8"), skill("tool"));
@@ -778,21 +782,31 @@ test("notebook module captureList/validateBaseline: receipts list locally; a ret
       endRevision: null, endStatusDigest: null, limits: DEFAULT_NOTEBOOK_LIMITS,
     });
     assert.equal(admitted.outcome, "admitted");
+    assert.equal(admitted.receipt.state, "queued", "admission never fabricates a blocked receipt");
     const listed = f.module.captureList(f.repo);
     assert.equal(listed.data.items.length, 1, "the admitted receipt lists");
     assert.equal(listed.data.items[0].receipt_id, admitted.receipt.receipt_id);
-    if (admitted.receipt.state === "blocked-missing-baseline") {
-      // validateBaseline runs inside authorizeCaptureRetry, before any worker starts.
-      await assert.rejects(() => f.module.captureRetry(f.repo, admitted.receipt.receipt_id, "f".repeat(40)),
-        (error) => error instanceof NotebookError && error.code === "INVALID_INPUT" && /--baseline must name a contained committed Git reference/.test(error.message),
-        "a ref that is not a contained commit in the repo is refused by validateCommittedGitRef");
-      await assert.rejects(() => f.module.captureRetry(f.repo, admitted.receipt.receipt_id),
-        (error) => error instanceof NotebookError && /blocked-missing-baseline requires --baseline GIT_REF/.test(error.message));
-    } else {
-      // A receipt with a baseline still proves the retry gate refuses wrong states.
-      await assert.rejects(() => f.module.captureRetry(f.repo, admitted.receipt.receipt_id, "f".repeat(40)),
-        (error) => error instanceof NotebookError);
-    }
+    const input = { root: f.stateRoot, projectSlug: "alpha", receiptId: admitted.receipt.receipt_id, limits: DEFAULT_NOTEBOOK_LIMITS };
+    const processing = claimCaptureReceipt(input);
+    assert.equal(processing.state, "processing");
+    const blocked = transitionCaptureReceipt({ ...input, expected: captureReceiptVersion(processing),
+      state: "blocked-missing-baseline", errorCategory: "CONFLICT", retryable: false,
+      diagnostic: "No committed baseline was captured for this session" });
+    assert.equal(blocked.state, "blocked-missing-baseline");
+    assert.equal(f.module.captureList(f.repo, "blocked-missing-baseline").data.items[0].receipt_id, blocked.receipt_id);
+    // A retry checks baseline validity before starting the worker. Both refused
+    // attempts must leave the durable receipt and manual retry counter intact.
+    const before = readCaptureReceipt(f.stateRoot, "alpha", blocked.receipt_id, DEFAULT_NOTEBOOK_LIMITS);
+    await assert.rejects(() => f.module.captureRetry(f.repo, blocked.receipt_id),
+      (error) => error instanceof NotebookError && error.code === "INVALID_INPUT"
+        && error.message === "blocked-missing-baseline requires --baseline GIT_REF");
+    assert.deepEqual(readCaptureReceipt(f.stateRoot, "alpha", blocked.receipt_id, DEFAULT_NOTEBOOK_LIMITS), before);
+    await assert.rejects(() => f.module.captureRetry(f.repo, blocked.receipt_id, "f".repeat(40)),
+      (error) => error instanceof NotebookError && error.code === "INVALID_INPUT"
+        && error.message === "--baseline must name a contained committed Git reference",
+      "a fabricated ref is rejected, not accepted as a committed baseline");
+    assert.deepEqual(readCaptureReceipt(f.stateRoot, "alpha", blocked.receipt_id, DEFAULT_NOTEBOOK_LIMITS), before,
+      "neither rejected retry mutated the receipt or queued a worker");
   } finally { f.close(); }
 });
 
@@ -840,9 +854,15 @@ test("NotebookRecipe applyExternal/setBinding/commitExternal: live reconcile bin
     assert.equal(manifestAction.manifest.notebook.binding.state, "linked", "the pending write-manifest action carries the new binding");
     assert.equal(upsertAction.project.notebook.state, "linked", "and the pending registry upsert");
     assert.ok(applied.data.journals.length >= 2, "notebook and overview mutations are journaled");
-    assert.ok(findActiveRemoteMutation(f.stateRoot, "alpha", "notebook.ensure", applied.data.notebook_id) !== null
-      || listRemoteMutationJournals(f.stateRoot, "alpha").some((journal) => journal.state === "reconciled"),
-      "the journals are durable before commit");
+    const durable = listRemoteMutationJournals(f.stateRoot, "alpha");
+    for (const journal of applied.data.journals) {
+      const persisted = durable.find((entry) => entry.operation_id === journal.operation_id);
+      assert.ok(persisted, `journal ${journal.kind} exists on disk before commit`);
+      assert.ok(["prepared", "reconciled"].includes(persisted.state),
+        `journal ${journal.kind} is still uncommitted: ${persisted.state}`);
+      assert.equal(persisted.kind, journal.kind);
+      assert.equal(persisted.project_slug, "alpha");
+    }
     recipe.commitExternal(applied.data.journals);
     for (const journal of applied.data.journals) {
       const after = listRemoteMutationJournals(f.stateRoot, "alpha").find((entry) => entry.operation_id === journal.operation_id);
