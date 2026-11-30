@@ -1,7 +1,40 @@
+// PJAN-197 policy: what this suite controls, and what it deliberately does not.
+//
+// A functional fixture here must not accidentally measure whether the machine
+// gave it a CPU. Three kinds of assertion live in this file and each is handled
+// differently:
+//
+//  1. FUNCTIONAL outcomes (first start and every canary are `primed`, SessionEnd
+//     is `captured`, a worker reaches `succeeded`, migration applies): these
+//     must hold however slow the machine is, so the fixture controls what it can
+//     and the product's deadlines stay what they ship (hook 4000ms/overall
+//     5000ms, SessionEnd 250ms advisory, projector 5000ms; none is widened for
+//     a test and no limits are overridden to hide a timeout). Where a deadline
+//     can still expire under extreme starvation (the 5000ms projector child, a
+//     git child at the SessionStart deadline) that is a REAL product outcome, an
+//     intentional fail-open, not a fixture bug: it is covered deterministically
+//     by tests/pjan-197-starvation-regressions.ts (a stubbed child that times
+//     out, with the diagnostic asserted) rather than by burning CPU here, and
+//     is reported apart from functional failures.
+//  2. DEADLINE behaviour (the slow-call section below): the hook is given a
+//     deliberately small budget and must abort, fail open and return. That is
+//     the intended timeout path and stays asserted with its outcome and
+//     diagnostic (no broad skips, no retries). Its fixture budget is not a
+//     product number; see SLOW_BUDGET_MS.
+//  3. LATENCY promises (CPU p95, fastest wall sample, blocked time): measured
+//     in quantities a busy machine cannot inflate. Where the kernel's
+//     accounting is missing, Linux fails and other platforms report a skip
+//     (tests/helpers/blocked-time-policy.mjs); the 3-of-19 allowance is
+//     justified at SLOW_CALL_ALLOWANCE. The wall-clock "fastest sample" check
+//     (PJAN-194) is unchanged and is expected to be the first assertion to
+//     move under extreme starvation; the documented contention case for this
+//     suite is equal-nice burners on the suite's own two CPUs.
 import assert from "node:assert/strict";
 import childProcess, { spawnSync } from "node:child_process";
 import { syncBuiltinESMExports } from "node:module";
+import { test } from "node:test";
 import { hermeticEnv } from "./helpers/hermetic-env.mjs";
+import { blockedTimePolicy } from "./helpers/blocked-time-policy.mjs";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -190,7 +223,7 @@ try {
     try {
       const [onCpuNs, queuedNs] = readFileSync("/proc/self/schedstat", "utf8").trim().split(/\s+/u).map(Number);
       return Number.isFinite(onCpuNs) && Number.isFinite(queuedNs) ? { onCpuMs: onCpuNs! / 1e6, queuedMs: queuedNs! / 1e6 } : null;
-    } catch { return null; } // not Linux, or no CONFIG_SCHED_INFO: the blocked-time checks are skipped, loudly
+    } catch { return null; } // not Linux, or no CONFIG_SCHED_INFO: blockedTimePolicy fails the check on Linux and skips it, reported, elsewhere
   };
   const mark = (): Mark => ({ at: performance.now(), cpu: process.cpuUsage(), sched: readSched() });
   const spanBetween = (from: Mark, to: Mark): Span => {
@@ -262,7 +295,23 @@ try {
   // The budgets are the product's promises, not regression-sensitivity gauges:
   // 2000ms and 250ms (hook_session_end_timeout_ms) are what the hook may take,
   // so a change that stays inside them is not a violation, and none is made here.
-  const SLOW_CALL_ALLOWANCE = 3; // of 19: a stalled disk may hit a few calls; a regression hits many
+  // Why 3 of 19 (PJAN-197; PJAN-194 introduced it without the reasoning). The
+  // old check was the p95 of 19 WALL samples, and p95 of 19 is the maximum
+  // (index ceil(19*0.95)-1 = 18): it tolerated no slow call at all, in the one
+  // quantity a neighbour can inflate, which is why it failed on busy machines.
+  // The quantity is now blocked time, which CPU contention cannot inflate but
+  // I/O contention can: an fsync behind another agent's gate on the same disk,
+  // a page fault, a wait on a libuv helper thread, and (SessionStart only) a
+  // git child's own time queued for a CPU, all count as "blocked" for this
+  // thread. Those hit a few calls at random, so the allowance is 3 (16%): four
+  // or more over budget (21%) is no longer a stalled disk but a hook that
+  // blocks as a habit. Trade-off, stated: a regression that pushes at most 3 of
+  // 19 calls past the budget is NOT caught by this check (CPU p95 and the
+  // fastest wall sample still bound the rest), in exchange for no longer
+  // failing on a shared disk. No run measured so far came near the allowance
+  // (the over-budget count is printed below so the distribution can be
+  // collected); tighten it when that data says a smaller number is safe.
+  const SLOW_CALL_ALLOWANCE = 3;
   // PJAN-194: the foreground budgets promise that the hook's WORK is small. A p95
   // of wall-clock readings cannot test that on a machine that is also doing other
   // things: the reading is work plus whatever the scheduler took away, and the
@@ -285,9 +334,12 @@ try {
   for (const [name, spans, budgetMs] of [["SessionStart", startSpans, 2_000], ["SessionEnd", endSpans, 250]] as const) {
     assert.ok(percentile95(spans.map((span) => span.cpuMs)) < budgetMs, `${name} CPU p95 ${percentile95(spans.map((span) => span.cpuMs))}ms exceeded ${budgetMs}ms`);
     assert.ok(fastest(spans.map((span) => span.wallMs)) < budgetMs, `${name} fastest of ${spans.length} calls took ${fastest(spans.map((span) => span.wallMs))}ms, over the ${budgetMs}ms budget: every call is slow, not just a loaded one`);
-    if (spans.some((span) => span.blockedMs === null)) { console.log(`pjan-77 notebook hooks/capture: ${name} blocked-time check skipped (no /proc/self/schedstat)`); continue; }
+    const policy = blockedTimePolicy({ platform: process.platform, available: spans.every((span) => span.blockedMs !== null) });
+    if (policy.action === "fail") assert.fail(`${name}: ${policy.reason}`);
+    if (policy.action === "skip") { await test(`${name} blocked-time budget`, { skip: policy.reason }, () => {}); continue; }
     const blocked = spans.map((span) => span.blockedMs!);
     const overBudget = blocked.filter((value) => value > budgetMs);
+    console.log(`pjan-77 notebook hooks/capture: ${name} blocked over ${budgetMs}ms: ${overBudget.length} of ${spans.length} (allowed ${SLOW_CALL_ALLOWANCE})`);
     assert.ok(overBudget.length <= SLOW_CALL_ALLOWANCE, `${name}: ${overBudget.length} of ${spans.length} calls spent more than ${budgetMs}ms blocked (sleeping, fsync, lock or child waits: ${overBudget.map((value) => Math.round(value)).join(",")}ms), allowed ${SLOW_CALL_ALLOWANCE}; the CPU was idle and a neighbour cannot cause this`);
   }
 
@@ -325,7 +377,17 @@ try {
   //     0.2ms idle, and is measured from the abort ITSELF, not from the start of
   //     the call, so lateness of the abort cannot count against it. Same three
   //     measures as the canary: CPU, fastest sample, blocked time.
-  const SLOW_BUDGET_MS = 500;
+  // PJAN-197: a FIXTURE value, not the product's 4000ms. 500ms left a
+  // three-git-children snapshot (each child capped by what remains of it) only
+  // about 0.5s, and with the suite at low scheduler priority a child timed out
+  // and every slow call failed open before its Overview request was due, which
+  // the guard at the end of this section reports as "inconclusive". 1000ms
+  // doubles that headroom and changes nothing about the properties asserted:
+  // every bound below is relative to this number (the safety margin is
+  // min(50, 5%) = 50ms here, which is the MAX_SAFETY_MARGIN_MS already assumed),
+  // and the `dispatched > 0` guard below still fails, not skips, a run that
+  // never reaches the request.
+  const SLOW_BUDGET_MS = 1_000;
   const MAX_SAFETY_MARGIN_MS = 50; // hooks.ts: Math.min(50, ...)
   const CONTROL_LEAD_MS = 10;
   const TIMER_ROUNDING_MS = 3; // libuv timers are whole milliseconds and may fire 1ms early
@@ -442,10 +504,12 @@ try {
   // The hook fails open promptly after its abort (property 5 above).
   assert.ok(Math.max(...afterAbort.map((span) => span.cpuMs)) < RETURN_AFTER_ABORT_MS, `after the abort the hook burned ${Math.max(...afterAbort.map((span) => span.cpuMs))}ms of CPU before returning (limit ${RETURN_AFTER_ABORT_MS}ms): its failure path does real work`);
   assert.ok(fastest(afterAbort.map((span) => span.wallMs)) < RETURN_AFTER_ABORT_MS, `after the abort even the fastest of ${afterAbort.length} calls took ${fastest(afterAbort.map((span) => span.wallMs))}ms to return (limit ${RETURN_AFTER_ABORT_MS}ms): the hook does not fail open promptly`);
-  if (afterAbort.every((span) => span.blockedMs !== null)) {
+  const afterAbortPolicy = blockedTimePolicy({ platform: process.platform, available: afterAbort.every((span) => span.blockedMs !== null) });
+  if (afterAbortPolicy.action === "fail") assert.fail(`post-abort: ${afterAbortPolicy.reason}`);
+  if (afterAbortPolicy.action === "check") {
     const slowToReturn = afterAbort.filter((span) => span.blockedMs! > RETURN_AFTER_ABORT_MS);
     assert.ok(slowToReturn.length <= 1, `after the abort ${slowToReturn.length} of ${afterAbort.length} calls spent more than ${RETURN_AFTER_ABORT_MS}ms blocked before returning (${slowToReturn.map((span) => Math.round(span.blockedMs!)).join(",")}ms), allowed 1`);
-  } else console.log("pjan-77 notebook hooks/capture: post-abort blocked-time check skipped (no /proc/self/schedstat)");
+  } else await test("post-abort blocked-time budget", { skip: afterAbortPolicy.reason }, () => {});
   console.log("pjan-77 notebook hooks/capture: ok");
 } finally {
   rmSync(workspace, { recursive: true, force: true });

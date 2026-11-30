@@ -29,9 +29,16 @@ export interface GitEvidenceSelectionV1 {
   end_status_digest: string | null;
 }
 
-function git(repo: string, args: string[], maxBuffer = 4 * 1024 * 1024, timeout = 5_000): { ok: boolean; stdout: string } {
+function git(repo: string, args: string[], maxBuffer = 4 * 1024 * 1024, timeout = 5_000): { ok: boolean; stdout: string; timedOut: boolean } {
   const result = spawnSync("git", args, { cwd: repo, encoding: "utf8", maxBuffer, timeout, shell: false });
-  return { ok: result.status === 0, stdout: result.stdout ?? "" };
+  // PJAN-197: a child that Node gave up on (ETIMEDOUT, ENOBUFS, a spawn error)
+  // can still report status 0, because it had already exited when the parent
+  // ran its kill timer and then dropped the unread stdout. Status alone would
+  // count that as success with an empty or partial result (an empty tracked
+  // list is a complete-looking baseline with no document digests), so any
+  // error is a failure with no output.
+  if (result.error) return { ok: false, stdout: "", timedOut: (result.error as NodeJS.ErrnoException).code === "ETIMEDOUT" };
+  return { ok: result.status === 0, stdout: result.stdout ?? "", timedOut: false };
 }
 
 function statusPaths(value: string): string[] {
@@ -95,9 +102,14 @@ export function captureGitSnapshot(repoPath: string, config?: EffectiveNotebookC
   };
 }
 
+const GIT_TIMEOUT_MESSAGE = "Git timed out before the capture evidence could be read";
+
 export function validateCommittedGitRef(repoPath: string, gitRef: string): boolean {
   if (!gitRef || gitRef.length > 256 || gitRef.startsWith("-")) return false;
-  return git(repoPath, ["rev-parse", "--verify", `${gitRef}^{commit}`], 64 * 1024).ok;
+  const result = git(repoPath, ["rev-parse", "--verify", `${gitRef}^{commit}`], 64 * 1024);
+  // PJAN-197: a lost child is "could not tell", not "not a committed reference".
+  if (result.timedOut) throw new NotebookError("TIMEOUT", GIT_TIMEOUT_MESSAGE, true);
+  return result.ok;
 }
 
 function safeRelative(repoPath: string, relativePath: string): { root: string; candidate: string } | null {
@@ -194,11 +206,13 @@ export function selectEligibleDocuments(config: EffectiveNotebookConfigV1, basel
   const committed = git(repo, ["diff", "--name-only", "-z", `${startRef}..${end.head}`], 4 * 1024 * 1024, config.limits.overall_timeout_ms);
   const working = git(repo, ["diff", "--name-only", "-z", "HEAD"], 4 * 1024 * 1024, config.limits.overall_timeout_ms);
   const staged = git(repo, ["diff", "--cached", "--name-only", "-z"], 4 * 1024 * 1024, config.limits.overall_timeout_ms);
+  if (committed.timedOut || working.timedOut || staged.timedOut) throw new NotebookError("TIMEOUT", GIT_TIMEOUT_MESSAGE, true);
   if (!committed.ok || !working.ok || !staged.ok) throw new NotebookError("INTERNAL_ERROR", "Git evidence selection failed");
   const uncommitted = new Set([...working.stdout.split("\0"), ...staged.stdout.split("\0")].filter(Boolean));
   const allChanged = [...new Set([...committed.stdout.split("\0"), ...uncommitted].filter(Boolean))].sort();
   const changed = allChanged.slice(0, config.limits.list_max_items);
   const trackedResult = git(repo, ["ls-files", "-z"], 4 * 1024 * 1024, config.limits.overall_timeout_ms);
+  if (trackedResult.timedOut) throw new NotebookError("TIMEOUT", GIT_TIMEOUT_MESSAGE, true);
   if (!trackedResult.ok) throw new NotebookError("INTERNAL_ERROR", "Git tracked-file enumeration failed");
   const tracked = new Set(trackedResult.stdout.split("\0").filter(Boolean));
   const preDirty = new Set(baseline.pre_dirty_paths);

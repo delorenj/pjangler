@@ -188,6 +188,7 @@ const SUITES = [
   "tests/pjan-77-notebook-lifecycle-regressions.mjs",
   "tests/pjan-77-notebook-cli-contract.mjs",
   "tests/pjan-77-notebook-hooks-capture.mjs",
+  "tests/pjan-197-starvation-regressions.mjs",
   "tests/pjan-77-notebook-security-isolation.mjs",
   "tests/pjan-77-notebook-release-gates.mjs",
   "tests/pjan-144-journal-notebook-service.mjs",
