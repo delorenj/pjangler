@@ -2117,43 +2117,101 @@ async function skillActivations(ctx: Context): Promise<SkillActivations> {
 // safe when each directory visited before a .. is physical. Missing suffixes
 // are allowed for dangling projections, but keep walking after them: a later ..
 // can return to an existing directory containing an alias.
-function hasPhysicalLinkTargetParents(target: string): boolean {
+function physicalLinkTargetParentsFault(target: string): string | undefined {
   let current = parse(target).root;
   const components = target.slice(current.length).split(sep).filter(Boolean);
   for (const component of components.slice(0, -1)) {
     current = join(current, component);
     const stat = lstatIfPresent(current);
-    if (stat && (!stat.isDirectory() || stat.isSymbolicLink())) return false;
+    if (stat && (!stat.isDirectory() || stat.isSymbolicLink())) return current;
   }
-  return true;
+  return undefined;
 }
 
-// Only the literal link text can attest a retired pack projection. realpathSync
-// loses that evidence (and fails for a dangling link), while a name alone says
-// nothing about ownership. Do not infer ownership from a selected catalog target.
-function retiredBmadPackLink(path: string, name: string, ctx: Context): boolean {
+/**
+ * PJAN-221: the ONE ownership proof the retired-pack eviction accepts. A
+ * `bmad-*` symlink is removed only when the proof below holds; otherwise the
+ * returned reason is why it was KEPT, and the planner reports it (path, link
+ * text, reason, manual step) instead of removing it. `undefined` means proven.
+ *
+ * Proof (all of it, none inferred from the name or from a selected catalog):
+ *  1. The link's own text (read, never followed) resolves lexically to
+ *     `<registry root>/[<checkout>/]packs/bmad/<version>/skills/<its own name>`
+ *     under a known registry root: PJ_SKILLS_REGISTRY_ROOT, the registries
+ *     cache (one checkout component allowed) or the skillex checkout.
+ *  2. Every EXISTING raw parent of that path is a physical directory, checked
+ *     before `..` is applied, so no alias redirects the pack path elsewhere.
+ *  3. The path's last component, when it exists, is the pack's own content: a
+ *     real entry, or a link that stays inside the same registry (a pack skill
+ *     may be a link to `all-skills/<name>`). A last component that is a link
+ *     OUT of the registry names the pack but resolves into someone's own tree,
+ *     so the pack does not own it. A dangling pack path proves the pack
+ *     projection was retired (the pack is gone), which is the case to evict.
+ *
+ * realpathSync alone loses the evidence of (1) and fails for a dangling link.
+ */
+function retiredBmadPackProof(path: string, name: string, ctx: Context): string | undefined {
   const text = readlinkSync(path);
   const rawTarget = isAbsolute(text) ? text : `${dirname(path)}${sep}${text}`;
-  if (!hasPhysicalLinkTargetParents(rawTarget)) return false;
+  const parentFault = physicalLinkTargetParentsFault(rawTarget);
+  if (parentFault) return `its target path passes through ${parentFault}, a symlinked or non-directory component`;
   const target = resolve(rawTarget);
   const registryRoots = [
     { root: process.env.PJ_SKILLS_REGISTRY_ROOT, checkoutParent: false },
     { root: join(ctx.homeDir, ".agents", ".cache", "registries"), checkoutParent: true },
     { root: join(ctx.homeDir, "code", "skillex"), checkoutParent: false },
   ];
-  return registryRoots.some(({ root, checkoutParent }) => {
-    if (!root) return false;
+  let escapes: string | undefined;
+  for (const { root, checkoutParent } of registryRoots) {
+    if (!root) continue;
     const rel = relative(resolve(root), target);
-    if (isAbsolute(rel) || rel === ".." || rel.startsWith(`..${sep}`)) return false;
+    if (isAbsolute(rel) || rel === ".." || rel.startsWith(`..${sep}`)) continue;
     const parts = rel.split(sep);
     // Only the cache's registries parent may contain an extra checkout name.
     // An arbitrary configured registry must match directly under its own root.
     const offset = checkoutParent && parts[0] !== "packs" ? 1 : 0;
-    return parts[offset] === "packs" && parts[offset + 1] === "bmad"
+    const named = parts[offset] === "packs" && parts[offset + 1] === "bmad"
       && Boolean(parts[offset + 2] && parts[offset + 2] !== ".")
       && parts[offset + 3] === "skills" && parts[offset + 4] === name
       && parts.length === offset + 5;
-  });
+    if (!named) continue;
+    const leafEscape = packLeafEscape(target, resolve(root));
+    if (leafEscape === undefined) return undefined;
+    escapes = leafEscape;
+  }
+  return escapes ?? `it points to ${target}, which is not a packs/bmad/<version>/skills/${name} path of a known skill registry`;
+}
+
+/**
+ * Why the pack path's last component leaves the registry (so the pack does not own it), or undefined when it
+ * stays. A live path is judged by realpath. A dangling one is followed hop by hop, each hop's raw text checked
+ * for physical parents (a lexical `alias/..` would otherwise hide an escape) and for staying inside the
+ * registry; a loop or an overlong chain is kept. An absent final hop inside the registry is the retired case.
+ */
+function packLeafEscape(target: string, registryRoot: string): string | undefined {
+  if (!lstatIfPresent(target)?.isSymbolicLink()) return undefined;
+  const inside = (candidate: string, base: string): boolean => {
+    const rel = relative(base, candidate);
+    return !(isAbsolute(rel) || rel === ".." || rel.startsWith(`..${sep}`));
+  };
+  let realRoot = registryRoot;
+  try { realRoot = realpathSync(registryRoot); } catch { /* an absent root keeps its lexical form */ }
+  const within = (candidate: string): boolean => inside(candidate, realRoot) || inside(candidate, registryRoot);
+  try {
+    const resolved = realpathSync(target);
+    return within(resolved) ? undefined : `the pack path ${target} is itself a link out of the registry, to ${resolved}`;
+  } catch { /* dangling, or a loop: follow it by hand */ }
+  let current = target;
+  for (let hop = 0; hop < 40; hop += 1) {
+    if (!lstatIfPresent(current)?.isSymbolicLink()) return undefined;
+    const text = readlinkSync(current);
+    const raw = isAbsolute(text) ? text : `${dirname(current)}${sep}${text}`;
+    const fault = physicalLinkTargetParentsFault(raw);
+    if (fault) return `the pack path ${target} is a dangling link whose chain passes through ${fault}, a symlinked or non-directory component`;
+    current = resolve(raw);
+    if (!within(current)) return `the pack path ${target} is itself a dangling link out of the registry, to ${current}`;
+  }
+  return `the pack path ${target} is a link chain that does not end (loop or more than 40 hops)`;
 }
 
 interface RetiredBmadLinkPlan {
@@ -2207,8 +2265,9 @@ function planRetiredBmadLinks(ctx: Context, activations: SkillActivations): Reti
         conflicts.push(`${relative(ctx.repoRoot, path)} is a current skill activation; refusing installer collision; review and relocate this activation link before retrying`);
         continue;
       }
-      if (retiredBmadPackLink(path, name, ctx)) paths.push(path);
-      else conflicts.push(`${relative(ctx.repoRoot, path)} has unknown BMAD skill link provenance; review and relocate this link before retrying`);
+      const kept = retiredBmadPackProof(path, name, ctx);
+      if (kept === undefined) paths.push(path);
+      else conflicts.push(`${relative(ctx.repoRoot, path)} -> ${readlinkSync(path)} has unknown BMAD skill link provenance and was left in place: ${kept}, so there is no proof it belongs to the retired BMAD pack; review and relocate this link before retrying (delete it by hand only if it is stale)`);
     }
   }
   return { paths, inherited, conflicts };
@@ -2241,7 +2300,7 @@ function evictLegacyBmadPackState(ctx: Context, changedFiles: string[], plan: Re
   }
   for (const path of plan.paths) {
     changedFiles.push(path);
-    details.push(`${ctx.dryRun ? "would remove" : "removed"} retired BMAD pack symlink ${relative(ctx.repoRoot, path)}`);
+    details.push(`${ctx.dryRun ? "would remove" : "removed"} retired BMAD pack symlink ${relative(ctx.repoRoot, path)} -> ${readlinkSync(path)}`);
     if (!ctx.dryRun) unlinkSync(path);
   }
   return details;
