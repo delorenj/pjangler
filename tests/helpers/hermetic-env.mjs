@@ -210,6 +210,9 @@ const NETWORK_CONTRACTS = Object.freeze([
  */
 const NPM_PROBE_SUITES = Object.freeze([
   "tests/pjan-166-bmad-setup-scripts-regressions.mjs",
+  // PJAN-221 F-01: the restore it proves against the real CLI copies the real
+  // pinned package's bytes; everything else in the suite is disk-fixtured.
+  "tests/pjan-221-restore-refusal-regressions.mjs",
 ]);
 const grant = (reason, suites) => Object.freeze({ reason, suites: Object.freeze([...suites]) });
 const POSTGRES = "Postgres connection settings: publish.yml's service container (PGHOST=localhost, PGUSER=postgres, trust auth) or the operator's local server. The Postgres-backed suites and the bundled suites they launch connect with them";

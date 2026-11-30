@@ -4598,6 +4598,13 @@ function withInstallerSkillHandoff(check: RecipeOwnedCheck): RecipeOwnedCheck {
  * No upstream code runs, so it comes before the dry run and the installer, and outside the installer-skill handoff (no installer wrote
  * any skills). The dry run previews what the real run does.
  *
+ * Ordering exception (PJAN-221 F-01): when the installer path still has work
+ * beyond the restore (`rest`), the retired-link ownership preflight runs
+ * BEFORE the restore write, so an unknown-provenance `bmad-*` link refuses the
+ * whole migration with no writes at all — the same boundary the installer
+ * path itself keeps. The pure scripts-only restore keeps running without it:
+ * it touches no link and no installer.
+ *
  * - No sentinel gap, a tree with no installed BMAD, or an invalid install record
  *   (the base migrate blocks on it): nothing here.
  * - A sentinel the install cannot attest, a package that does not resolve or
@@ -4616,7 +4623,24 @@ function withScaffoldScriptRestore(check: RecipeOwnedCheck): RecipeOwnedCheck {
   return {
     ...check,
     migrate: async (ctx, finding) => {
-      const restore = restoreScaffoldScripts(ctx, finding);
+      // Plan the restore without writing (the dry-run plan never writes).
+      // When the installer path still has work (rest), the retired-link
+      // ownership preflight refuses BEFORE any restore write, exactly as the
+      // base migrate refuses before cleanup or the installer (PJAN-221 F-01:
+      // the restore wrote five _bmad/scripts files and only then did the
+      // unknown-provenance conflict block, claiming wroteNothing). The pure
+      // restored-only fast path never touches links or the installer, so it
+      // needs no preflight and keeps its behavior.
+      const planned = restoreScaffoldScripts({ ...ctx, dryRun: true }, finding);
+      if (planned.kind === "restored" && planned.rest) {
+        const linkPlan = planRetiredBmadLinks(ctx, await skillActivations(ctx));
+        if (linkPlan.conflicts.length) return {
+          id: finding.id, title: finding.title, status: "blocked",
+          summary: "BMAD skill links have unknown provenance; refusing _bmad/scripts restore and installer before any change",
+          changedFiles: [], details: linkPlan.conflicts, wroteNothing: true,
+        };
+      }
+      const restore = ctx.dryRun || planned.kind !== "restored" ? planned : restoreScaffoldScripts(ctx, finding);
       if (restore.kind === "result") return restore.result;
       if (restore.kind === "restored" && !restore.rest) return restoredScriptsResult(ctx, finding, restore);
       const viaInstaller = await check.migrate(ctx, finding);
@@ -4724,13 +4748,18 @@ function restoredScriptsResult(ctx: Context, finding: AuditFinding, restore: Ext
 function restoredScriptsAndRest(ctx: Context, restore: Extract<ScaffoldScriptRestore, { kind: "restored" }>, viaInstaller: MigrationRuleResult): MigrationRuleResult {
   if (!restore.files.length) return { ...viaInstaller, details: [...restore.details, ...viaInstaller.details] };
   const repaired = viaInstaller.status === "applied" || viaInstaller.status === "noop";
-  return {
+  const merged: MigrationRuleResult = {
     ...viaInstaller,
     status: repaired ? "applied" : "partial",
     summary: `${restoredScriptsSummary(ctx.dryRun)}; ${repaired ? "the rest" : "the rest is not repaired"}: ${viaInstaller.summary}`,
     changedFiles: [...new Set([...restore.files, ...viaInstaller.changedFiles])],
     details: [...restore.details, ...viaInstaller.details],
   };
+  // Restored files are listed as changed, so a carried-over wroteNothing claim
+  // is never truthful here (a dry run's preview lists would-change files, like
+  // the base migrate's dry run, which sets no wroteNothing either).
+  delete merged.wroteNothing;
+  return merged;
 }
 
 export function createBmadChecks(): RecipeOwnedCheck[] {

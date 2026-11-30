@@ -193,6 +193,7 @@ const SUITES = [
   "tests/pjan-159-notebook-coverage-regressions.mjs",
   "tests/pjan-240-legacy-setup-plane-regressions.mjs",
   "tests/pjan-221-retired-pack-ownership-regressions.mjs",
+  "tests/pjan-221-restore-refusal-regressions.mjs",
   "tests/pjan-77-notebook-security-isolation.mjs",
   "tests/pjan-77-notebook-release-gates.mjs",
   "tests/pjan-144-journal-notebook-service.mjs",
