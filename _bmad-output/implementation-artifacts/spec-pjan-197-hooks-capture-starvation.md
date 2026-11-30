@@ -2,7 +2,7 @@
 title: 'PJAN-197 deterministic hooks/capture functional fixtures'
 type: 'bugfix'
 created: '2026-11-30'
-status: 'in-progress'
+status: 'in-review'
 baseline_commit: '5b6a9e8bfb8faa406e6372f3e4201d8b20c50282'
 route: 'dispatch'
 review_loop_iteration: 0
@@ -75,7 +75,15 @@ The accepted ticket supplies five enumerated criteria. Preserve ambiguous dispat
 
 ## Review Triage Log
 
-- Independent reviewer not available in this subagent runtime; parent must conduct spec-compliance and adversarial review of the exact candidate before publication. No claim of independent review is made.
+- Independent reviews completed against candidate `e6976df10759b9f92219069394aa2480d3c2accb`. Blind #1 medium/patch: Date.now freeze prevents acquireLock timeout/recovery after failed unlink; actual state.ts:615,644,670 and bounded fault probe establish hang. Edge #1 medium/patch: same busy-lock infinite-wait root cause, independently reproduced. Preserve operational fixture isolation while keeping lock-wait safety bounded and test it.
+- Blind #2 medium/patch, Edge #2 medium/patch, Verification #2 medium/patch: successful forced-lock/child-timeout setup outside functionalFixture retains 4100ms priming race. Wrap successful prerequisites, restore dependencies before the intended fault. Controlled setup probes establish actual failed-open versus expected primed.
+- Blind #3 medium/patch: fault interceptors overwrite timeout without validating source bounds; removed-deadline private mutant passes. Verify actual incoming production child deadline options before accelerated error-mapping probes; add focused rejection proof without increasing production defaults.
+- Blind #4 medium/patch, Verification #1 medium/patch: synthetic blockedPolicy is disconnected from measured consumer; runtime live-policy mutation accepts four while added checks stay green. Use one evaluator for synthetic and live spans, including unavailable-schedstat CPU/fastest-wall rejection and distinguish synthetic from real skip reporting.
+- Blind #5 low/patch: forced deadline probe unconditionally deletes incoming own performance.now descriptor. Straightforward descriptor save/restore; verify restoration after exceptions as well as success.
+- Review positive evidence: independent normal+six-burner runs pass; real abort/teardown/return mutants are rejected. KEEP original capture durability/evidence checks, production defaults, real deadline block, hermetic env and private scratch containment. No deferred intent question or production change is required by these patches.
+
+- Review patch on `e6976df10759b9f92219069394aa2480d3c2accb`: the functional fixture leaves `Date.now` real for lock waits/recovery, while extending only its own admission-lock lease during the fixture. A real, live 10-second busy lock rejects a 30ms contender within one second without removal; replacing it with an expired lock exercises recovery and release through the same fixture boundary. Successful lock and worker-timeout prerequisites now use the functional boundary and restore it before fault injection. The Git-diff and projector interceptors validate the actual finite positive production timeout before substituting 1ms; a caught worker error is reasserted outside the worker's error mapping. Measured and synthetic blocked spans share one evaluator; missing-schedstat synthetic probes reject CPU and fastest-wall regressions without printing a false host skip. The forced-deadline probe restores its incoming own `performance.now` descriptor on success and exception, then restores the original descriptor.
+- Focused review-fix checks (only edited suite and its child-environment guard): `node tests/pjan-77-notebook-hooks-capture.mjs` returned `pjan-77 notebook hooks/capture: ok`; `node tests/pjan-193-env-allowlist-regressions.mjs` passed all 7 groups; `npm run typecheck` and `git diff --check` exited 0. The `pjan197-review-gaps/setup-clock.log` probe recorded real 4100ms setup returning `failed-open` unwrapped versus `primed` controlled. `pjan197-review-blind/lock-fault.log` recorded 400 wait iterations over 2151ms with the old frozen Date.now advancing 0ms and an outer 15s timeout; the new actual-lock fixture regression exits normally. Scratch mutation script `.../pjan197-candidate/mutation.mjs` bundles this suite and changes only the bundled production Git-diff and Python installer timeout options: `removed-child-timeouts.mjs` rejects `git diff ... got undefined` and `removed-projector-timeout.mjs` rejects `python install ... got undefined` (both exit 1); unmutated focused suite passes. No production source or deadline was changed.
 
 ## Verification
 
