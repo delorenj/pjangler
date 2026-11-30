@@ -11,6 +11,7 @@
 #   - in-progress: Developer actively working on implementation
 #   - review: Implementation complete, ready for review
 #   - done: Story completed
+#   - moved: Story re-homed to another repo's board; never dispatched here (see MOVED note)
 
 # Retrospective Status:
 #   - optional: Can be completed but not required
@@ -29,7 +30,7 @@
 # - Dev moves story to 'review', then runs code-review (fresh context, different LLM recommended)
 # - Retrospective appends its action items to action_items; the status view surfaces open ones
 generated: 08-31-2026 21:03
-last_updated: 09-02-2026 22:15
+last_updated: 11-30-2026 02:55
 project: pjangler
 project_key: PJAN
 tracking_system: plane
@@ -44,11 +45,22 @@ story_location: _bmad-output/implementation-artifacts
 #   Sprint 2 = Horizon 2, "Know the Fleet's Real Health"        (1.6-1.10)
 # NOTE: re-running the generator with --set drops these inline refs; re-add them.
 # TICKETS EXIST for 1.1-1.10 (PJAN-92..96, 108..112) -- they are inline below,
-# so do NOT file duplicates. Stories 1.11-1.22 have no ticket yet; file one
-# before starting any of them. (Corrected 2026-09-02: this block used to say
+# so do NOT file duplicates. Stories 1.9-1.22 are moved to Flume (see the
+# MOVED note below); do NOT file pjangler tickets for them or start them
+# here. (Corrected 2026-09-02: this block used to say
 # "Stories 1.6-1.22 ... have no ticket yet" while the body eight lines down
 # carried PJAN-108..112, so an agent obeying the header either filed a
-# duplicate or refused work it was cleared to do.)
+# duplicate or refused work it was cleared to do. Corrected again
+# 2026-11-30 (PJAN-206): the "file one before starting" guidance was written
+# while 1.11-1.22 were still planned here; their fleet code has since left
+# for Flume, so filing pjangler tickets for them is now wrong.)
+# MOVED TO FLUME (PJAN-206, 2026-11-30): stories 1.9-1.22 target src/fleet/**,
+# which left pjangler at 81759d9 (PJAN-133, "the workforce leaves pjangler for
+# Flume"). Their rows read `moved` so bmad-loop never dispatches them here
+# (only backlog/ready-for-dev are actionable). Planning home: FLUME-12 (the
+# epic, re-homed from PJAN-91); 1.9 -> FLUME-13, 1.10 -> FLUME-14; 1.11-1.22
+# have no per-story Flume ticket yet. Definitions stay in
+# planning-artifacts/epics.md as history. A generator re-run must keep `moved`.
 development_status:
   epic-1: in-progress
   1-1-define-fleet-authority-and-managed-state-contract: done  # PJAN-92
@@ -59,18 +71,18 @@ development_status:
   1-6-audit-tracked-pm-scaffold-parity-fleet-wide: done  # PJAN-108
   1-7-prove-generated-profile-health-and-classify-extras: done  # PJAN-109
   1-8-prove-canonical-systemd-topology-and-service-health: done  # PJAN-110
-  1-9-attribute-live-hermes-processes-and-expose-runtime-sprawl: backlog  # PJAN-111
-  1-10-prove-bloodbank-routing-readiness-without-granting-activatio: backlog  # PJAN-112
-  1-11-produce-scoped-versioned-dry-run-reconciliation-plans: backlog
-  1-12-apply-only-current-plans-with-resumable-outcomes: backlog
-  1-13-make-fleet-mutations-crash-and-concurrency-safe: backlog
-  1-14-converge-profiles-through-the-canonical-renderer: backlog
-  1-15-converge-tracked-scaffolds-without-disturbing-runtime-or-wip: backlog
-  1-16-reconcile-positively-owned-services-and-prove-postconditions: backlog
-  1-17-plan-and-execute-safe-legacy-process-drains: backlog
-  1-18-roll-out-through-canaries-and-evidence-gated-waves: backlog
-  1-19-activate-bloodbank-targets-through-a-separate-approval-gate: backlog
-  1-20-continuously-detect-and-publish-fleet-drift: backlog
-  1-21-enforce-fleet-aware-ci-and-release-gates: backlog
-  1-22-close-the-migration-with-current-end-to-end-evidence: backlog
+  1-9-attribute-live-hermes-processes-and-expose-runtime-sprawl: moved  # PJAN-111 (history); moved to Flume, FLUME-13 (PJAN-133, PJAN-206)
+  1-10-prove-bloodbank-routing-readiness-without-granting-activatio: moved  # PJAN-112 (history); moved to Flume, FLUME-14 (PJAN-133, PJAN-206)
+  1-11-produce-scoped-versioned-dry-run-reconciliation-plans: moved  # moved to Flume, planning home FLUME-12 (PJAN-133, PJAN-206)
+  1-12-apply-only-current-plans-with-resumable-outcomes: moved  # moved to Flume, planning home FLUME-12 (PJAN-133, PJAN-206)
+  1-13-make-fleet-mutations-crash-and-concurrency-safe: moved  # moved to Flume, planning home FLUME-12 (PJAN-133, PJAN-206)
+  1-14-converge-profiles-through-the-canonical-renderer: moved  # moved to Flume, planning home FLUME-12 (PJAN-133, PJAN-206)
+  1-15-converge-tracked-scaffolds-without-disturbing-runtime-or-wip: moved  # moved to Flume, planning home FLUME-12 (PJAN-133, PJAN-206)
+  1-16-reconcile-positively-owned-services-and-prove-postconditions: moved  # moved to Flume, planning home FLUME-12 (PJAN-133, PJAN-206)
+  1-17-plan-and-execute-safe-legacy-process-drains: moved  # moved to Flume, planning home FLUME-12 (PJAN-133, PJAN-206)
+  1-18-roll-out-through-canaries-and-evidence-gated-waves: moved  # moved to Flume, planning home FLUME-12 (PJAN-133, PJAN-206)
+  1-19-activate-bloodbank-targets-through-a-separate-approval-gate: moved  # moved to Flume, planning home FLUME-12 (PJAN-133, PJAN-206)
+  1-20-continuously-detect-and-publish-fleet-drift: moved  # moved to Flume, planning home FLUME-12 (PJAN-133, PJAN-206)
+  1-21-enforce-fleet-aware-ci-and-release-gates: moved  # moved to Flume, planning home FLUME-12 (PJAN-133, PJAN-206)
+  1-22-close-the-migration-with-current-end-to-end-evidence: moved  # moved to Flume, planning home FLUME-12 (PJAN-133, PJAN-206)
   epic-1-retrospective: optional
