@@ -25,7 +25,7 @@ import {
 } from "./project/index";
 import type { ProjectRecipeInput, ProjectRecipeResult } from "./recipes/ProjectRecipe";
 import type { LifecycleContext } from "./recipes/types";
-import { preflightMcpLifecycle, type TrustedCopierIdentity } from "./lifecycle/preflight";
+import { preflightMcpLifecycle, type TrustedCopierIdentity, type TrustedCopierSkippedEntry } from "./lifecycle/preflight";
 import { BoundedCapture, boundedPayload, MCP_CAPTURE_BYTES, MCP_OUTPUT_BYTES, MCP_PAGE_SIZE, MCP_MAX_PAGE_SIZE, paginate } from "./mcp-bounds";
 
 const server = new McpServer({
@@ -431,6 +431,38 @@ function projectPreflightFailure(
 interface ProjectApplyPreflight {
   failure?: ProjectRecipeResult;
   trustedCopier?: TrustedCopierIdentity;
+  /** The account mise shim the Copier preflight passed over, if any (never executed). */
+  copierSkipped?: TrustedCopierSkippedEntry;
+}
+
+/**
+ * Surface a skipped account mise shim as a result diagnostic. The skip is
+ * activation-independent and the shim is never executed; the warning is the
+ * operator-visible evidence that the skip branch was reached and the next
+ * PATH candidate is the attested UV Copier.
+ */
+function copierSkipWarnings(skipped?: TrustedCopierSkippedEntry): string[] {
+  if (!skipped) return [];
+  return [
+    `copier preflight skipped the account mise shim ${skipped.path} -> ${skipped.realPath} without executing it (activation-independent) and attested the next PATH candidate`,
+  ];
+}
+
+/**
+ * The `warnings` field to merge into a project result: exactly what the
+ * response carried before (the plan's warnings, else the result's own), plus
+ * the skipped-shim diagnostic when there is one. The key stays absent when
+ * there is nothing to report, so the response shape does not change for the
+ * common case.
+ */
+function resultWarnings(
+  plan: { warnings?: string[] },
+  result: { warnings?: string[] },
+  skipped?: TrustedCopierSkippedEntry,
+): { warnings?: string[] } {
+  const skipWarnings = copierSkipWarnings(skipped);
+  if (skipWarnings.length === 0) return plan.warnings ? { warnings: plan.warnings } : {};
+  return { warnings: [...(plan.warnings ?? result.warnings ?? []), ...skipWarnings] };
 }
 
 function plannedNotebookBindingRepairsDrift(plan: ReturnType<typeof planProjectInit>): boolean {
@@ -488,7 +520,7 @@ async function preflightProjectApply(
         failure: projectPreflightFailure(plan, ["Lifecycle preflight failed: Copier attestation returned no executable identity"]),
       };
     }
-    return { trustedCopier: eligibility.identity };
+    return { trustedCopier: eligibility.identity, copierSkipped: eligibility.skipped };
   }
   return {};
 }
@@ -765,18 +797,19 @@ server.registerTool(
         live: input.live ?? false,
         quiet: true,
       }, preflight.trustedCopier);
+      const warnings = resultWarnings(plan, result, preflight.copierSkipped);
       if (!result.ok) {
         return {
           isError: true,
           ...asResult(publicCompositeProjectResponse(
-            { ...result, ...(plan.warnings ? { warnings: plan.warnings } : {}), guidance: parityGuidance() },
+            { ...result, ...warnings, guidance: parityGuidance() },
             plan,
           )),
         };
       }
 
       return asResult(publicCompositeProjectResponse(
-        { ...result, ...(plan.warnings ? { warnings: plan.warnings } : {}), guidance: parityGuidance() },
+        { ...result, ...warnings, guidance: parityGuidance() },
         plan,
       ));
     } catch (err) {
@@ -854,10 +887,11 @@ server.registerTool(
         live: input.live ?? false,
         quiet: true,
       }, preflight.trustedCopier);
+      const warnings = resultWarnings(plan, result, preflight.copierSkipped);
       return {
         isError: !result.ok,
         ...asResult(publicCompositeProjectResponse(
-          { ...result, ...(plan.warnings ? { warnings: plan.warnings } : {}) },
+          { ...result, ...warnings },
           plan,
         )),
       };

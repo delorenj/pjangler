@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { accessSync, constants, existsSync, lstatSync, readFileSync, readdirSync, realpathSync, statSync } from "node:fs";
 import { tmpdir, userInfo } from "node:os";
-import { basename, delimiter, dirname, isAbsolute, join, relative, resolve } from "node:path";
+import { basename, delimiter, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import YAML from "yaml";
 
 
@@ -17,11 +17,14 @@ export interface TrustedCopierResult extends LifecycleEligibilityResult {
   layout?: string;
   identity?: TrustedCopierIdentity;
   /**
-   * PATH entries passed over, never executed, before the candidate that was
-   * attested (or before PATH ran out). Only an inactive mise shim in the OS
-   * account's own shims directory is ever skipped; see preflightTrustedCopier.
+   * The PATH entry passed over, never executed, before the candidate that was
+   * attested (or before PATH ran out). Only a mise shim in the OS account's own
+   * shims directory is ever skipped, and the recognition rule (one fixed
+   * directory, one fixed basename) makes more than one distinct skipped entry
+   * impossible, so the report is a single entry rather than a list; see
+   * preflightTrustedCopier.
    */
-  skipped?: readonly TrustedCopierSkippedEntry[];
+  skipped?: TrustedCopierSkippedEntry;
 }
 
 
@@ -31,7 +34,12 @@ export interface TrustedCopierSkippedEntry {
   path: string;
   /** Where the symlink points: a binary named `mise`. Never executed. */
   realPath: string;
-  reason: "inactive-mise-shim";
+  /**
+   * Activation-independent: the resolver never executes or probes the shim,
+   * so it cannot know (and does not check) whether mise would dispatch it.
+   * The same shim shape is skipped whether the shim is active or inactive.
+   */
+  reason: "mise-shim";
 }
 
 
@@ -83,7 +91,31 @@ export interface TrustedCopierOptions {
 
 function containedBy(parent: string, candidate: string): boolean {
   const rel = relative(resolve(parent), resolve(candidate));
-  return rel === "" || (!rel.startsWith("..") && !isAbsolute(rel));
+  // A bare `startsWith("..")` would misread a child directory named `..hidden`
+  // as an escape; only `..` itself or `../...` leaves the parent.
+  return rel === "" || (rel !== ".." && !rel.startsWith(`..${sep}`) && !isAbsolute(rel));
+}
+
+
+/**
+ * `realpath` of the nearest existing ancestor of `path`, with the missing tail
+ * re-appended. A target directory that does not exist yet still has a physical
+ * location: its parent may be reached through a symlink.
+ */
+function physicalPath(path: string): string {
+  const absolute = resolve(path);
+  const missing: string[] = [];
+  let probe = absolute;
+  for (;;) {
+    try {
+      return join(realpathSync(probe), ...missing);
+    } catch {
+      const parent = dirname(probe);
+      if (parent === probe) return absolute;
+      missing.unshift(basename(probe));
+      probe = parent;
+    }
+  }
 }
 
 
@@ -99,18 +131,26 @@ function accountMiseShimsDir(home: string): string {
 
 
 /**
- * Recognize an inactive mise shim from link metadata alone: a symlink sitting
+ * Recognize an account mise shim from link metadata alone: a symlink sitting
  * directly in the account's shims directory whose realpath's basename is
  * `mise`. A regular file there, or a mise-shaped symlink anywhere else, is not
  * a shim and stays an ordinary candidate (which then fails closed).
+ *
+ * Recognition is activation-independent by design. The resolver never executes
+ * or probes the shim, so it cannot know whether mise would dispatch it to an
+ * installed tool, and it does not try: the same shim shape is skipped whether
+ * the shim is active or inactive. An active shim here is selection/version
+ * drift -- MCP selects the attested UV Copier while a bare `copier` in that
+ * cwd may select another version through mise -- not evidence that MCP
+ * executed an unattested shadow.
  */
-function inactiveMiseShim(candidate: string, shimsDir: string): TrustedCopierSkippedEntry | undefined {
+function recognizedMiseShim(candidate: string, shimsDir: string): TrustedCopierSkippedEntry | undefined {
   if (dirname(candidate) !== shimsDir) return undefined;
   try {
     if (!lstatSync(candidate).isSymbolicLink()) return undefined;
     const realPath = realpathSync(candidate);
     if (basename(realPath) !== "mise") return undefined;
-    return { path: candidate, realPath, reason: "inactive-mise-shim" };
+    return { path: candidate, realPath, reason: "mise-shim" };
   } catch {
     return undefined;
   }
@@ -119,30 +159,38 @@ function inactiveMiseShim(candidate: string, shimsDir: string): TrustedCopierSki
 
 /**
  * Walk PATH for the first executable `copier` that is a candidate, recording
- * any inactive mise shims passed over on the way. Nothing here executes:
- * it is accessSync/lstat/realpath only, because a shadowed program is exactly
- * what this gate rejects and a shim is exactly what it must not run.
+ * an account mise shim passed over on the way. Nothing here executes: it is
+ * accessSync/lstat/realpath only, because a shadowed program is exactly what
+ * this gate rejects and a shim is exactly what it must not run.
+ *
+ * The recognition rule (one fixed directory, one fixed basename) means at most
+ * one distinct shim can ever be skipped: the first one is kept, and repeated
+ * PATH entries that resolve to it are not reported again.
  */
 function resolveCopierOnPath(
   env: NodeJS.ProcessEnv,
   shimsDir: string,
-): { candidate?: string; skipped: TrustedCopierSkippedEntry[] } {
-  const skipped: TrustedCopierSkippedEntry[] = [];
+): { candidate?: string; skipped?: TrustedCopierSkippedEntry } {
+  let skipped: TrustedCopierSkippedEntry | undefined;
   for (const rawEntry of (env.PATH ?? "").split(delimiter)) {
     const entry = rawEntry || process.cwd();
     const candidate = resolve(entry, process.platform === "win32" ? "copier.exe" : "copier");
     try {
       accessSync(candidate, constants.X_OK);
-      const stat = lstatSync(candidate);
-      if (!stat.isFile() && !stat.isSymbolicLink()) continue;
     } catch {
       // Continue to the next PATH entry.
       continue;
     }
-    const shim = inactiveMiseShim(candidate, shimsDir);
+    const shim = recognizedMiseShim(candidate, shimsDir);
     if (shim) {
       // A shims directory listed twice on PATH is still one skipped shim.
-      if (!skipped.some((entry) => entry.path === shim.path)) skipped.push(shim);
+      skipped ??= shim;
+      continue;
+    }
+    try {
+      const stat = lstatSync(candidate);
+      if (!stat.isFile() && !stat.isSymbolicLink()) continue;
+    } catch {
       continue;
     }
     return { candidate, skipped };
@@ -151,8 +199,8 @@ function resolveCopierOnPath(
 }
 
 
-function describeSkipped(skipped: readonly TrustedCopierSkippedEntry[]): string {
-  return skipped.map((entry) => `${entry.path} -> ${entry.realPath}`).join(", ");
+function describeSkipped(skipped: TrustedCopierSkippedEntry): string {
+  return `${skipped.path} -> ${skipped.realPath}`;
 }
 
 
@@ -388,6 +436,36 @@ export function verifyTrustedCopierIdentity(identity: TrustedCopierIdentity): Li
 }
 
 
+interface ContainmentRoot {
+  label: "target" | "temporary";
+  root: string;
+}
+
+
+/**
+ * The one containment gate for every Copier PATH entry this resolver accepts
+ * or passes over: the skipped account shim and the selected launcher use it
+ * identically, so both enforce the same fail-closed target/temporary
+ * containment with the same diagnostics. Returns the refusal message for the
+ * first root that physically contains any of `paths`, or undefined when every
+ * path stays outside every root.
+ */
+function copierContainmentRefusal(roots: readonly ContainmentRoot[], subject: string, paths: readonly string[]): string | undefined {
+  for (const { label, root } of roots) {
+    for (const path of paths) {
+      if (containedBy(root, path)) {
+        // Name the offending path when it is not the subject itself (a shims
+        // directory or mise binary that resolves into the root): otherwise the
+        // message calls a path outside the root "local" with no explanation.
+        const via = resolve(path) === resolve(subject) ? "" : ` (resolves to ${path})`;
+        return `refusing ${label}-local Copier executable: ${subject}${via}`;
+      }
+    }
+  }
+  return undefined;
+}
+
+
 /**
  * Resolve and attest Copier without executing it.
  *
@@ -401,19 +479,26 @@ export function verifyTrustedCopierIdentity(identity: TrustedCopierIdentity): Li
  * can establish an equally strong package identity. An earlier shadow is never
  * skipped in favor of a later executable, with exactly one exception.
  *
- * Inactive mise shim (PJAN-150). A `copier` entry directly in the OS
- * account's mise shims directory -- `<userInfo().homedir>/.local/share/mise/shims`,
- * never derived from $HOME, MISE_DATA_DIR, XDG_* or any other environment --
- * that is a symlink whose realpath's basename is `mise` is not an executable
- * candidate. It appears when a Python that mise manages, but that is not
- * active, has Copier pip-installed into it; executed, mise finds no active
- * tool for it and falls back to the next PATH match. Preflight passes over it
- * the same way without executing it, and the unchanged UV attestation,
- * target/temporary containment, identity pin, and pre-exec revalidation apply
- * to the next PATH match. Skipped entries are reported in `skipped`, are
- * themselves subject to target/temporary containment (a shims directory under
- * either is refused, not skipped), and when nothing follows them the
- * not-found error says a mise shim was skipped and names it.
+ * Account mise shim (PJAN-150, named truthfully in PJAN-151). A `copier` entry
+ * directly in the OS account's mise shims directory --
+ * `<userInfo().homedir>/.local/share/mise/shims`, never derived from $HOME,
+ * MISE_DATA_DIR, XDG_* or any other environment -- that is a symlink whose
+ * realpath's basename is `mise` is not an executable candidate. It appears
+ * when a Python that mise manages has Copier pip-installed into it. The skip
+ * is activation-independent: preflight never executes or probes the shim, so
+ * it does not and cannot check whether mise would dispatch it, and it passes
+ * over the shim whether that shim is active or inactive. When such a shim IS
+ * active, MCP still attests and selects the UV Copier while a bare `copier`
+ * invocation in that cwd may resolve through mise to a different version.
+ * That is selection/version drift between MCP's pinned choice and the
+ * operator's shell, not evidence that MCP executed an unattested shadow --
+ * preflight passes over the shim without executing it, and the unchanged UV
+ * attestation, target/temporary containment, identity pin, and pre-exec
+ * revalidation apply to the next PATH match. A skipped shim is reported in
+ * `skipped`, is itself subject to target/temporary containment (a shims
+ * directory inside either root -- lexically, or physically through a symlinked
+ * shims directory -- is refused, not skipped), and when no Copier follows it
+ * the not-found error says a mise shim was skipped and names it.
  *
  * Every other earlier Copier still fails closed: a regular file in the shims
  * directory, a mise-shaped symlink in any other directory, repository-local
@@ -428,21 +513,41 @@ export function preflightTrustedCopier(options: TrustedCopierOptions): TrustedCo
   const temporary = resolve(options.temporaryDir ?? tmpdir());
   const target = resolve(options.targetDir);
   const { candidate, skipped } = resolveCopierOnPath(env, accountMiseShimsDir(home));
+  // Every root is checked by its lexical spelling and by its physical
+  // location: the paths compared against it are realpaths, which never sit
+  // lexically under a root that is itself reached through a symlink (a
+  // symlinked parent of the target, macOS /var -> /private/var for tmpdir()).
+  const roots: ContainmentRoot[] = [];
+  for (const [label, root] of [["target", target], ["temporary", temporary]] as const) {
+    roots.push({ label, root });
+    const physical = physicalPath(root);
+    if (physical !== root) roots.push({ label, root: physical });
+  }
 
-  // Skipped shims precede the candidate on PATH, so they are contained first.
-  for (const shim of skipped) {
-    for (const [label, root] of [["target", target], ["temporary", temporary]] as const) {
-      if (containedBy(root, shim.path) || containedBy(root, shim.realPath)) {
-        return { ok: false, error: `refusing ${label}-local Copier executable: ${shim.path}`, skipped };
-      }
+  // A skipped shim precedes the candidate on PATH, so it is contained first.
+  if (skipped) {
+    // The shims directory itself may be a symlink into a refused tree. The
+    // shim's lexical PATH spelling and its mise binary's realpath do not cover
+    // that: check the directory's physical location too.
+    let shimsDirReal: string;
+    try {
+      shimsDirReal = realpathSync(dirname(skipped.path));
+    } catch (error) {
+      return {
+        ok: false,
+        error: `cannot verify the shims directory location of skipped mise shim ${skipped.path}: ${error instanceof Error ? error.message : String(error)}`,
+        skipped,
+      };
     }
+    const refusal = copierContainmentRefusal(roots, skipped.path, [skipped.path, skipped.realPath, shimsDirReal]);
+    if (refusal) return { ok: false, error: refusal, skipped };
   }
 
   if (!candidate) {
     return {
       ok: false,
-      error: skipped.length
-        ? `copier not found on PATH: skipped inactive mise shim ${describeSkipped(skipped)} and no Copier follows it; put the UV tool entry point (~/.local/bin/copier) on PATH`
+      error: skipped
+        ? `copier not found on PATH: skipped mise shim ${describeSkipped(skipped)} and no Copier follows it; put the UV tool entry point (~/.local/bin/copier) on PATH`
         : "copier not found on PATH",
       skipped,
     };
@@ -455,15 +560,12 @@ export function preflightTrustedCopier(options: TrustedCopierOptions): TrustedCo
     return { ok: false, error: `cannot resolve Copier launcher: ${error instanceof Error ? error.message : String(error)}`, skipped };
   }
 
-  for (const [label, root] of [["target", target], ["temporary", temporary]] as const) {
-    if (containedBy(root, candidate) || containedBy(root, realCandidate)) {
-      return { ok: false, error: `refusing ${label}-local Copier executable: ${candidate}`, skipped };
-    }
-  }
+  const refusal = copierContainmentRefusal(roots, candidate, [candidate, realCandidate]);
+  if (refusal) return { ok: false, error: refusal, skipped };
 
   const attested = attestUvCopier(candidate, realCandidate, home);
-  if (attested.ok || !skipped.length) return { ...attested, skipped };
-  return { ...attested, error: `${attested.error} (after skipping inactive mise shim ${describeSkipped(skipped)})`, skipped };
+  if (attested.ok || !skipped) return { ...attested, skipped };
+  return { ...attested, error: `${attested.error} (after skipping mise shim ${describeSkipped(skipped)})`, skipped };
 }
 
 

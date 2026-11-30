@@ -7,8 +7,8 @@ import {
   mkdirSync,
   mkdtempSync,
   readFileSync,
-  realpathSync,
   rmSync,
+  symlinkSync,
   writeFileSync,
 } from "node:fs";
 import { dirname, join, resolve } from "node:path";
@@ -31,17 +31,39 @@ import {
 const root = resolve(import.meta.dirname, "..");
 // Resolve the canonical UV-tool Copier the MCP preflight trusts, anchored to
 // the OS account exactly as src/lifecycle/preflight.ts anchors it -- not
-// `which copier`. The first `copier` on an operator's PATH is frequently an
-// inactive mise shim (PJAN-150), and an ambient PATH must not decide whether
-// this suite can reach the real, metadata-bound Copier.
+// `which copier`. The first `copier` on an operator's PATH is frequently a
+// mise shim (PJAN-150), and an ambient PATH must not decide whether this suite
+// can reach the real, metadata-bound Copier.
 // operatorHome() is the passwd home, the anchor preflight uses (userInfo()), and
 // is allowed only for suites listed in OPERATOR_HOME_READERS (PJAN-196).
 const uvCopierLauncher = join(operatorHome(), ".local", "share", "uv", "tools", "copier", "bin", "copier");
-if (!existsSync(uvCopierLauncher)) {
-  console.log(`PJAN-67 trusted lifecycle integration: SKIP (no UV-tool Copier at ${uvCopierLauncher}; install with: uv tool install copier)`);
+// The canonical entry point the server PATH below prefixes. The Copier VENV
+// bin directory also carries python/python3/python3.12 and activation scripts,
+// so prefixing it would redirect EVERY unrelated server subprocess that asks
+// for a Python to the Copier venv's interpreter (PJAN-151 finding 4).
+// ~/.local/bin carries the canonical `copier` entry point and no plain
+// python/python3, so only Copier selection changes, nothing else.
+const uvCopierEntryDir = join(operatorHome(), ".local", "bin");
+const uvCopierEntry = join(uvCopierEntryDir, "copier");
+if (!existsSync(uvCopierLauncher) || !existsSync(uvCopierEntry)) {
+  console.log(`PJAN-67 trusted lifecycle integration: SKIP (need both the UV-tool Copier at ${uvCopierLauncher} and its canonical entry point at ${uvCopierEntry}; install with: uv tool install copier)`);
   process.exit(0);
 }
-const uvCopierBin = dirname(realpathSync(uvCopierLauncher));
+// The account mise shims directory, the same passwd-home anchor the resolver
+// recognizes; used by the shim-skip case below.
+const accountShimsDir = join(operatorHome(), ".local", "share", "mise", "shims");
+// The directory this suite prefixes to the server PATH to select Copier must
+// not carry a python/python3 of its own: it would redirect every unrelated
+// server subprocess that asks for a Python (PJAN-151 finding 4).
+// An operator whose ~/.local/bin carries a python/python3 (uv python install
+// --default, pipx) cannot run this fixture without redirecting those
+// subprocesses, so the suite skips there with the reason instead of failing.
+for (const name of ["python", "python3"]) {
+  if (existsSync(join(uvCopierEntryDir, name))) {
+    console.log(`PJAN-67 trusted lifecycle integration: SKIP (${join(uvCopierEntryDir, name)} would shadow ${name} for unrelated server subprocesses when ${uvCopierEntryDir} selects Copier)`);
+    process.exit(0);
+  }
+}
 
 const temporary = mkdtempSync(join(root, ".pjan-67-trusted-lifecycle-"));
 const skillState = mkdtempSync("/tmp/pjan-67-state-");
@@ -133,27 +155,34 @@ base = "https://plane.example.invalid"
 workspace = "test"
 `, "utf8");
 
-const serverEnv = hermeticEnv({
-  HOME: isolatedHome,
-  XDG_CONFIG_HOME: join(isolatedHome, ".config"),
-  // Provenance is anchored to the OS account, not ambient HOME. Execute the
-  // actual metadata-bound UV tool -- its own bin dir is a canonical entry
-  // point -- while keeping all runtime/host state inside the isolated HOME
-  // fixture.
-  PATH: `${skillMise}:${uvCopierBin}:${fakeBin}:${process.env.PATH}`,
-  XDG_STATE_HOME: skillState,
-  SKILLEX_REGISTRY_ROOT: fixtureRoot,
-  PJ_SKILLS_REGISTRY_ROOT: fixtureRoot,
-  HERMES_TEMPLATE_CONFIG: templateConfig,
-  PJ_PROJECT_REGISTRY: registryPath,
-  PJ_PACK_ROOT_PJTEST: selectedBmadPack,
-  PJ_BMAD_INSTALLER: selectedBmadInstaller,
-  PJ_TICKET_PROVIDER_ADAPTERS: providerAdapters,
-  PLANE_API_KEY: "trusted-positive-test-key",
-  TRELLO_KEY: "trusted-positive-test-key",
-  TRELLO_TOKEN: "trusted-positive-test-token",
-  PJAN67_PROVIDER_LOG: providerLog,
-});
+// The full fixture env for a server child; only the PATH differs between the
+// positive-path server and the shim-ahead server below, so both are built here.
+function makeServerEnv(path) {
+  return hermeticEnv({
+    HOME: isolatedHome,
+    XDG_CONFIG_HOME: join(isolatedHome, ".config"),
+    // Provenance is anchored to the OS account, not ambient HOME. Execute the
+    // actual metadata-bound UV tool through its canonical entry point
+    // (~/.local/bin/copier). That directory carries no python/python3, so an
+    // unrelated server subprocess that resolves a Python is not redirected
+    // into the Copier venv; all runtime/host state stays inside the isolated
+    // HOME fixture.
+    PATH: path,
+    XDG_STATE_HOME: skillState,
+    SKILLEX_REGISTRY_ROOT: fixtureRoot,
+    PJ_SKILLS_REGISTRY_ROOT: fixtureRoot,
+    HERMES_TEMPLATE_CONFIG: templateConfig,
+    PJ_PROJECT_REGISTRY: registryPath,
+    PJ_PACK_ROOT_PJTEST: selectedBmadPack,
+    PJ_BMAD_INSTALLER: selectedBmadInstaller,
+    PJ_TICKET_PROVIDER_ADAPTERS: providerAdapters,
+    PLANE_API_KEY: "trusted-positive-test-key",
+    TRELLO_KEY: "trusted-positive-test-key",
+    TRELLO_TOKEN: "trusted-positive-test-token",
+    PJAN67_PROVIDER_LOG: providerLog,
+  });
+}
+const serverEnv = makeServerEnv(`${skillMise}:${uvCopierEntryDir}:${fakeBin}:${process.env.PATH}`);
 
 function assertEnclosingProjectUntouched(label) {
   assert.equal(
@@ -180,6 +209,49 @@ const transport = new StdioClientTransport({
   env: serverEnv,
 });
 const client = new Client({ name: "pjan-67-trusted-positive", version: "1.0.0" });
+
+// PJAN-151 finding 4: prove the skip branch, not just the trusted path. A
+// second server below lists the recognized account shims directory AHEAD of
+// the canonical UV entry, with a `copier` shim in it, and the result must
+// carry evidence that the skip branch was reached. The shim shape is skipped
+// whether or not the shim is active (the resolver never executes or probes
+// it), so this fixture never asks mise anything. The fake `mise` writes an
+// effect file if it is ever run, so "skipped" cannot quietly mean "executed".
+//
+// The resolver recognizes only the passwd-home shims directory, on purpose, and
+// that directory is live: it sits ahead of ~/.local/bin on the operator's PATH,
+// so a fixture `copier` written there would shadow the real one for every other
+// process on the machine while this suite runs. The host directory is never
+// written. Instead the shim-ahead server runs under bubblewrap with a fixture
+// directory bind-mounted over the account shims directory, visible to that one
+// process tree only; same uid, same passwd home, same path. Without a usable
+// bwrap, or with no account shims directory to mount over, the case SKIPs.
+const shimEffect = join(temporary, "shim-effect.log");
+const fakeMise = join(temporary, "fake-mise", "bin", "mise");
+const fixtureShimsDir = join(temporary, "fixture-mise-shims");
+const shimPath = join(accountShimsDir, "copier");
+function findOnPath(name) {
+  for (const dir of (process.env.PATH ?? "").split(":")) {
+    if (dir && existsSync(join(dir, name))) return join(dir, name);
+  }
+  return undefined;
+}
+const bwrap = findOnPath("bwrap");
+const bwrapArgs = (command) => ["--dev-bind", "/", "/", "--bind", fixtureShimsDir, accountShimsDir, "--", ...command];
+// Returns undefined when the case can run, or the reason it must be skipped.
+function prepareShimFixture() {
+  if (!bwrap) return "bwrap (bubblewrap) is not installed; the host shims directory is never written";
+  if (!existsSync(accountShimsDir)) return `${accountShimsDir} does not exist, so there is nothing to mount the fixture over (it is never created on the host)`;
+  executable(fakeMise, `#!/bin/sh\nprintf mise-ran >> "${shimEffect}"\n`);
+  mkdirSync(fixtureShimsDir, { recursive: true });
+  symlinkSync(fakeMise, join(fixtureShimsDir, "copier"));
+  const probe = spawnSync(bwrap, bwrapArgs(["readlink", shimPath]), { encoding: "utf8", env: hermeticEnv() });
+  if (probe.status !== 0 || probe.stdout.trim() !== fakeMise) {
+    return `bwrap cannot mount a fixture over ${accountShimsDir} here (status ${probe.status}: ${(probe.stderr ?? "").trim().split("\n")[0]})`;
+  }
+  assert.equal(existsSync(shimPath), false, `the fixture shim must not be visible on the host at ${shimPath}`);
+  return undefined;
+}
 
 try {
   await client.connect(transport);
@@ -324,6 +396,71 @@ try {
   assert.ok(providerIndex < postconditionIndex, "project external phases must precede only the read-only postcondition audit");
   assert.equal((readFileSync(providerLog, "utf8").match(/create_board/g) ?? []).length, 1, "project-owned board grant must invoke its adapter exactly once");
   assertEnclosingProjectUntouched("trusted project-owned board deploy");
+
+  // PJAN-151 finding 4: the shim-ahead ordering. The positive path above
+  // would also pass with the old resolver (the shim was never in front of it);
+  // this ordering puts the recognized account shims directory BEFORE the
+  // canonical UV entry, so a create only succeeds through the skip branch.
+  const shimSkipReason = prepareShimFixture();
+  if (shimSkipReason) {
+    console.log(`PJAN-67 shim-ahead integration case: SKIP (${shimSkipReason})`);
+  } else {
+    rmSync(providerLog, { force: true });
+    const shimServerEnv = makeServerEnv(`${skillMise}:${accountShimsDir}:${uvCopierEntryDir}:${fakeBin}:${process.env.PATH}`);
+    const shimTransport = new StdioClientTransport({
+      command: bwrap,
+      args: bwrapArgs([process.execPath, serverPath]),
+      cwd: fixturePjanglerRoot,
+      env: shimServerEnv,
+    });
+    const shimClient = new Client({ name: "pjan-67-shim-skip", version: "1.0.0" });
+    await shimClient.connect(shimTransport);
+    try {
+      const shimSkipTarget = join(temporary, "shim-skip-project");
+      const shimSkipResult = payload(await shimClient.callTool({
+        name: "pjangler_bootstrap_33god_project",
+        arguments: {
+          parentDir: temporary,
+          targetDir: shimSkipTarget,
+          projectName: "shim-skip-project",
+          projectSlug: "shim-skip-project",
+          projectIdentifier: "SHSK",
+          dryRun: false,
+          skipPlane: true,
+        },
+      }));
+      // Evidence the skip branch was reached: the skipped report surfaces as a
+      // result warning naming the shim. preflightProjectApply returns it only
+      // from its success path, after the next PATH candidate was attested as
+      // the UV Copier; without the skip the first PATH match fails closed and
+      // the response is a "Lifecycle preflight failed" refusal with no warning.
+      const shimWarnings = shimSkipResult.warnings ?? [];
+      assert.ok(
+        shimWarnings.some((warning) => warning.includes(shimPath)),
+        `the skipped shim must surface as a result warning naming ${shimPath}: ${JSON.stringify(shimSkipResult.errors)} ${JSON.stringify(shimWarnings)}`,
+      );
+      const shimErrors = JSON.stringify(shimSkipResult.errors ?? []);
+      assert.doesNotMatch(shimErrors, /preflight failed|copier/i, "the shim-ahead create must get past the Copier preflight");
+      // Inside the user namespace every host-root-owned path (/ included) shows
+      // as the overflow uid, so Skillex's receipt-ancestor ownership check
+      // refuses the later skills step there and the create rolls back. That is
+      // the namespace, not the resolver: tolerate exactly that, nothing else.
+      if (!shimSkipResult.ok) {
+        const failed = (shimSkipResult.phases ?? []).filter((phase) => phase.status === "failed").map((phase) => phase.id);
+        assert.match(shimErrors, /E_RECEIPT_UNSAFE_PATH: A receipt ancestor belongs to another filesystem user\. \(\/\)/, `only the namespace's root-ownership artifact may fail the shim-ahead create: ${shimErrors}`);
+        assert.ok(
+          failed.length > 0 && failed.every((id) => id.startsWith("skills.") || id.startsWith("project.audit")),
+          `the shim-ahead create may fail only from the skills step on: ${JSON.stringify(failed)}`,
+        );
+      }
+      assertNoUngrantedProvider("shim-skip project create");
+      assertEnclosingProjectUntouched("shim-skip project create");
+    } finally {
+      await shimClient.close().catch(() => undefined);
+    }
+    assert.equal(existsSync(shimEffect), false, "a skipped shim must never be executed");
+    assert.equal(existsSync(shimPath), false, `the fixture shim must never reach the host at ${shimPath}`);
+  }
 
   console.log("PJAN-67 trusted Copier create/sync/deferred-external regressions: PASS");
 } finally {
