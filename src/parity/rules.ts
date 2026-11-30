@@ -12,6 +12,7 @@ import { createBmadIntegrityCheck } from "../bmad/bmad-integrity";
 import { createBmadModulePathsCheck, repairModuleConfigPaths } from "../bmad/module-paths";
 import { parse as parseToml } from "smol-toml";
 import { createFleetChecks } from "./krebs-scope";
+import { createLegacySetupPlaneChecks } from "./legacy-setup-plane";
 import { createLifecycleDeclarationChecks } from "./lifecycle-declaration";
 import { bold, dim, green, red, yellow, gray, glyph, statusStyle, joinDot } from "../utils/style";
 import { SUPPORTED_BMAD_TOOLS, SUPPORTED_CLIS, SUPPORTED_CLI_ROOTS } from "../recipes/supported-clis";
@@ -5478,6 +5479,8 @@ export function createBoardSchemaChecks(): RecipeOwnedCheck[] {
 export function createProjectChecks(): RecipeOwnedCheck[] {
   return [
     ...createProjectJsonChecks(),
+    // PJAN-240: after sot.project-json, which owns .plane.json; this one owns the script that wrote it.
+    ...createLegacySetupPlaneChecks(),
     ...createProjectProvenanceChecks(),
     ...createProjectMomoChecks(),
     ...createBoardSchemaChecks(),

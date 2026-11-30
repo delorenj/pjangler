@@ -94,7 +94,7 @@ The parity surface is a deterministic **audit → migrate** reconciler that keep
 - **Migrate** (`runMigration` / `runMigrationForRules`) delegates to `RecipeRegistry.migrateAll` or `migrateRules`; it never calls a rule owner directly. Results are `applied | noop | blocked | skipped` and are idempotent. `--dry-run` reports changes without writing.
 - **Formatting:** `formatAuditReport` / `formatMigrationReport` render the terminal output; the MCP server instead returns structured JSON with summary counts + `nextActions`.
 
-Representative checks — 19 rules are registered; use `pjangler audit --json` / `pjangler_list_parity_rules` for the current catalog:
+Representative checks — 26 rules are registered; use `pjangler audit --json` / `pjangler_list_parity_rules` for the current catalog:
 
 | Rule id | Enforces |
 | --- | --- |
@@ -111,6 +111,7 @@ Representative checks — 19 rules are registered; use `pjangler audit --json` /
 | `notebook.*` | Seven rules over the companion Open Notebook — `configuration`, `binding`, `remote-notebook`, `overview-note`, `skill-installed`, `hooks-projected`, `capture-receipts` — each of which `skip`s when the repo does not declare a notebook |
 | `board.schema` | The Plane board's own schema (states, labels, modules). pjangler owns board *identity*; Pilot (`px`) owns board *schema*, and this rule is the seam — audit is `px --dry-run --json`, a pure read |
 | `lifecycle.declaration` | A committed `.launch.yaml` (`mode:` develop\|launch\|polish\|live\|steady). Migrate only creates the explicit default (`mode: develop`) and never rewrites an existing file; `pj init` seeds it via migrate-all |
+| `scripts.legacy-setup-plane` | A project's `setup-plane.py` (`.mise/scripts/` or `.scripts/`) is not the old placeholder-writing script. Migrate replaces a byte-identical legacy copy with the read-only reporter (preview-first, idempotent, mode kept); a modified copy is refused and named, never overwritten (PJAN-240) |
 
 TOML normalization operates on complete hook array-of-table records. It replaces/deduplicates only positively owned records and preserves foreign enter hooks, all leave hooks, comments, blank lines, `condition`, `shell`, and additional keys. Secret materialization is delegated to `.mise/scripts/materialize-env.sh`, avoiding nested mise interpolation.
 

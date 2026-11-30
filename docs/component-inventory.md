@@ -18,7 +18,7 @@ scaffolded on their own.
 | `agent-hooks` | `mise` | `CopyAgentHooksTree`, `WireMiseAgentHooks` | `skills.project-manifest`, `sot.agent-symlinks` |
 | `bmad` | `agent-hooks` | — | `bmad.scaffold`, `bmad.version`, `bmad.cli-roots` |
 | `notebook` | — | — | the seven `notebook.*` rules |
-| `project` | `mise`, `agent-hooks`, `bmad`, `notebook` | — | `sot.project-json`, `provenance.copier`, `momo-lifecycle-plane`, `board.schema`, `lifecycle.declaration` |
+| `project` | `mise`, `agent-hooks`, `bmad`, `notebook` | — | `sot.project-json`, `provenance.copier`, `momo-lifecycle-plane`, `board.schema`, `lifecycle.declaration`, `scripts.legacy-setup-plane` |
 | `docker` | — | `AddDockerfile`, `AddDockerCompose`, `AddDockerignore` | none |
 | `node` | — | `NodeCommands` | none |
 
@@ -48,7 +48,7 @@ the registry is the only authority on which ones exist. `pj audit` reports statu
 rule; `pj audit --rules <comma,separated,ids>` narrows the report, and an unknown id
 is an error rather than an empty pass. `pj migrate <rule-id>` (or `--all`) applies
 fixes. Audit status ∈ `pass | fail | warn | skip`; migrate status ∈ `applied | noop |
-blocked | skipped | partial`. 19 rules are registered:
+blocked | skipped | partial`. 26 rules are registered:
 
 | Rule id | Title | Enforces |
 | --- | --- | --- |
@@ -72,6 +72,7 @@ blocked | skipped | partial`. 19 rules are registered:
 | `momo-lifecycle-plane` | Momo lifecycle-plane readiness profile | The repo can be driven by Momo; opt-in via `pj audit --profile momo-lifecycle-plane` |
 | `board.schema` | Board schema | The Plane board's own schema (states, labels, modules). pjangler owns board *identity*; Pilot (`px`) owns board *schema*, and this rule is the seam — audit is `px --dry-run --json`, a pure read |
 | `lifecycle.declaration` | Lifecycle declaration (.launch.yaml) | A committed `.launch.yaml` (regular file, `mode:` develop\|launch\|polish\|live\|steady) so no project's lifecycle is unknown. Migrate only ever creates the explicit default (`mode: develop`); an existing file is never rewritten, and a symlink or unknown mode fails non-fixable. `pj init` seeds it through its migrate-all step; purely local, never gates on a remote service |
+| `scripts.legacy-setup-plane` | Legacy setup-plane.py retired | A project's `.mise/scripts/setup-plane.py` / `.scripts/setup-plane.py` is not a byte-identical copy of the old placeholder-writing script (PJAN-240). Migrate replaces a known legacy copy in place with the PJAN-226 read-only reporter (pjangler's own `.mise/scripts/setup-plane.py`, shipped in the tarball); the reporter is a noop; a locally modified, unknown, symlinked or non-regular copy fails non-fixable and is never touched. A `project_id: PLACEHOLDER` `.plane.json` is named in the finding but left to `sot.project-json`, which moves it aside |
 
 Every `notebook.*` rule `skip`s when the repo declares no notebook, and
 `sot.agent-symlinks` skips without an `AGENTS.md`. A rule carries `scope`:

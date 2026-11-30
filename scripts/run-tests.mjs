@@ -191,6 +191,7 @@ const SUITES = [
   "tests/pjan-197-starvation-regressions.mjs",
   "tests/pjan-159-parity-coverage-regressions.mjs",
   "tests/pjan-159-notebook-coverage-regressions.mjs",
+  "tests/pjan-240-legacy-setup-plane-regressions.mjs",
   "tests/pjan-77-notebook-security-isolation.mjs",
   "tests/pjan-77-notebook-release-gates.mjs",
   "tests/pjan-144-journal-notebook-service.mjs",

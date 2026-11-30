@@ -18,6 +18,7 @@
     "templates/commonproject/template",
     ".mise/scripts/versioning.sh",
     ".mise/scripts/link-agentfiles.sh",
+    ".mise/scripts/setup-plane.py",
     "scripts/install-project-registry.mjs",
     "scripts/migrate-project-registry.mjs",
     "src/project/registryClient.ts",

@@ -24,7 +24,7 @@
 - [Project Overview](./project-overview.md) — what it is, capabilities, tech stack summary
 - [Architecture](./architecture.md) — layers, core building blocks, end-to-end flows, gotchas, "where to look" map
 - [Source Tree Analysis](./source-tree-analysis.md) — annotated directory map, entry points, critical directories
-- [Component Inventory](./component-inventory.md) — recipes, commands, the 19 parity rules, the 12 MCP tools, key data types
+- [Component Inventory](./component-inventory.md) — recipes, commands, the 26 parity rules, the 12 MCP tools, key data types
 - [Project Registry](./project-registry.md) — `.project.json`, `project_id`, the registry service, migration
 - [Skillex Integration](./skillex-integration.md) — the `skills.project-manifest` contract with `@delorenj/skillex`
 - [Development Guide](./development-guide.md) — setup, build, test, conventions, versioning, how to extend
