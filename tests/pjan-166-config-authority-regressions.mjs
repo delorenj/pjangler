@@ -1,6 +1,6 @@
 import "./helpers/hermetic-suite.mjs";
 import assert from "node:assert/strict";
-import { bundleSrc } from "./helpers/bundle-src.mjs";
+import { bundleDir, bundleSrc } from "./helpers/bundle-src.mjs";
 import { createHash } from "node:crypto";
 import { chmodSync, existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, readlinkSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
@@ -424,7 +424,8 @@ async function pinnedPackage() {
   return resolved;
 }
 async function resolvePinnedPackage() {
-  const bundle = join(root, "node_modules", ".cache", `pjan-166-authority-${process.pid}.mjs`);
+  const bundleScratch = bundleDir("pjan-166-authority-bundle-");
+  const bundle = join(bundleScratch, "bundle.mjs");
   bundleSrc({
     stdin: { contents: 'export {REQUIRED_BMAD_SETUP_SCRIPTS} from "./src/bmad/setup-scripts"; export {resolveBmadInstallerPackage, BMAD_INSTALLER_VERSION} from "./src/parity/rules";', resolveDir: root },
     outfile: bundle,
@@ -434,7 +435,7 @@ async function resolvePinnedPackage() {
     const pkg = resolveBmadInstallerPackage(BMAD_INSTALLER_VERSION);
     assert.equal(pkg.version, BMAD_INSTALLER_VERSION, `the real pinned bmad-method@${BMAD_INSTALLER_VERSION} package is unavailable (it needs the npm registry or a warm npx cache): ${pkg.reason}`);
     return { pkg, scripts: [...REQUIRED_BMAD_SETUP_SCRIPTS].sort() };
-  } finally { rmSync(bundle, { force: true }); }
+  } finally { rmSync(bundleScratch, { recursive: true, force: true }); }
 }
 
 /** A sha256 no bmad-method release ships: a row that attests other bytes, as an install made at another version does. */

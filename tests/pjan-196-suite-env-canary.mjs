@@ -6,6 +6,7 @@ import { dirname, join, resolve } from "node:path";
 import { spawnSync } from "node:child_process";
 import { pathToFileURL } from "node:url";
 import { PASSTHROUGH, SUITE_PASSTHROUGH, OPERATOR_HOME_READERS, hermeticEnv, hermeticScratch } from "./helpers/hermetic-env.mjs";
+import { bundleDir } from "./helpers/bundle-src.mjs";
 import {
   PREAMBLE, PREAMBLE_EXCEPTIONS, REQUIRED_REGISTRATIONS, checkSuitePreambles, firstModuleRequest, readRunnerRegistry, registeredSuites, userInfoSites,
   nodeSuiteInvocations, workflowRunSteps, passListSites, checkPassLists, PASS_LIST_EXCEPTIONS, envAccesses, checkDeletedEnvReads,
@@ -114,9 +115,11 @@ try {
   const preambleLine = `import "${PREAMBLE}";\n`;
   assert.ok(probeText.startsWith(preambleLine), "the probe's first line is the preamble import");
   const helpers = pathToFileURL(join(root, "tests", "helpers")).href;
-  // Under node_modules/.cache so its bare imports (esbuild) resolve as the probe's do.
-  const unshielded = join(root, "node_modules", ".cache", `pjan-196-unshielded-probe-${process.pid}.mjs`);
-  process.on("exit", () => rmSync(unshielded, { force: true }));
+  // In a bundleDir (a node_modules link beside it) so its bare imports resolve as the probe's do, and the probe's own bundle
+  // lands outside node_modules where c8 can credit it.
+  const unshieldedScratch = bundleDir("pjan-196-unshielded-");
+  const unshielded = join(unshieldedScratch, "probe.mjs");
+  process.on("exit", () => rmSync(unshieldedScratch, { recursive: true, force: true }));
   put(unshielded, probeText.slice(preambleLine.length)
     .replaceAll('from "./helpers/', `from "${helpers}/`)
     .replaceAll("import.meta.dirname", JSON.stringify(join(root, "tests"))));

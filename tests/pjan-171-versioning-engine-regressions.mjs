@@ -14,7 +14,7 @@ import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { test } from "node:test";
 import { hermeticEnv } from "./helpers/hermetic-env.mjs";
-import { bundleSrc } from "./helpers/bundle-src.mjs";
+import { bundleDir, bundleSrc } from "./helpers/bundle-src.mjs";
 
 const root = resolve(import.meta.dirname, "..");
 const COPIES = [
@@ -25,13 +25,14 @@ const COPIES = [
 const engine = join(root, COPIES[0]);
 const initScript = join(root, "skills", "mise-versioning", "scripts", "init.sh");
 
-const bundle = join(root, "node_modules", ".cache", `pjan-171-${process.pid}.mjs`);
+const bundleScratch = bundleDir("pjan-171-");
+const bundle = join(bundleScratch, "bundle.mjs");
 bundleSrc({
   stdin: { contents: 'export { unsupportedVersionTypes } from "./src/parity/rules";', resolveDir: root },
   outfile: bundle,
 });
 const { unsupportedVersionTypes } = await import(pathToFileURL(bundle).href);
-rmSync(bundle);
+rmSync(bundleScratch, { recursive: true, force: true });
 
 const gitEnv = hermeticEnv({
   GIT_AUTHOR_NAME: "pjan171", GIT_AUTHOR_EMAIL: "pjan171@example.invalid",

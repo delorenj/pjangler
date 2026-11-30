@@ -17,7 +17,7 @@ import "./helpers/hermetic-suite.mjs";
 // Real temp repositories, the real rule objects bundled from src/, and the
 // real mise binary with every MISE_* directory isolated under the fixture.
 import assert from "node:assert/strict";
-import { bundleSrc } from "./helpers/bundle-src.mjs";
+import { bundleDir, bundleSrc } from "./helpers/bundle-src.mjs";
 import { spawnSync } from "node:child_process";
 import { hermeticEnv } from "./helpers/hermetic-env.mjs";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -29,7 +29,8 @@ import { parse as parseToml } from "smol-toml";
 const root = resolve(import.meta.dirname, "..");
 const work = mkdtempSync("/tmp/pjan135-mise-");
 after(() => rmSync(work, { recursive: true, force: true }));
-const bundle = join(root, "node_modules", ".cache", `pjan-135-mise-${process.pid}.mjs`);
+const bundleScratch = bundleDir("pjan-135-mise-");
+const bundle = join(bundleScratch, "bundle.mjs");
 bundleSrc({
   stdin: {
     contents: [
@@ -41,7 +42,7 @@ bundleSrc({
   outfile: bundle,
 });
 const { createMiseChecks, WireMiseAgentHooks } = await import(pathToFileURL(bundle).href);
-rmSync(bundle);
+rmSync(bundleScratch, { recursive: true, force: true });
 const mise = createMiseChecks().find((check) => check.id === "mise.config-root");
 
 /** The real mise, with no state, config, trust or session leaking in either direction. */

@@ -9,20 +9,21 @@ import "./helpers/hermetic-suite.mjs";
 // in details; migrate never touches it. The registry here is the real
 // RecipeRegistry; the checks are real objects over a real temp directory.
 import assert from "node:assert/strict";
-import { bundleSrc } from "./helpers/bundle-src.mjs";
+import { bundleDir, bundleSrc } from "./helpers/bundle-src.mjs";
 import { mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { test } from "node:test";
 
 const root = resolve(import.meta.dirname, "..");
-const bundle = join(root, "node_modules", ".cache", `pjan-145-${process.pid}.mjs`);
+const bundleScratch = bundleDir("pjan-145-");
+const bundle = join(bundleScratch, "bundle.mjs");
 bundleSrc({
   stdin: { contents: 'export { RecipeRegistry, projectWaivers } from "./src/recipes/registry";', resolveDir: root },
   outfile: bundle,
 });
 const { RecipeRegistry, projectWaivers } = await import(pathToFileURL(bundle).href);
-rmSync(bundle);
+rmSync(bundleScratch, { recursive: true, force: true });
 
 function check(id, status, migrations) {
   return {

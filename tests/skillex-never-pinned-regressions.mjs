@@ -5,7 +5,7 @@ import "./helpers/hermetic-suite.mjs";
 // skillex first on PATH there. The mise.config-root audit reports any such pin,
 // top-level or inside any task; "latest" (or no entry at all) is the only pass.
 import assert from "node:assert/strict";
-import { bundleSrc } from "./helpers/bundle-src.mjs";
+import { bundleDir, bundleSrc } from "./helpers/bundle-src.mjs";
 import { rmSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -13,13 +13,14 @@ import { test } from "node:test";
 import { parse as parseToml } from "smol-toml";
 
 const root = resolve(import.meta.dirname, "..");
-const bundle = join(root, "node_modules", ".cache", `skillex-never-pinned-${process.pid}.mjs`);
+const bundleScratch = bundleDir("skillex-never-pinned-");
+const bundle = join(bundleScratch, "bundle.mjs");
 bundleSrc({
   stdin: { contents: 'export { skillexPinIssues } from "./src/parity/rules";', resolveDir: root },
   outfile: bundle,
 });
 const { skillexPinIssues } = await import(pathToFileURL(bundle).href);
-rmSync(bundle);
+rmSync(bundleScratch, { recursive: true, force: true });
 
 const issues = (text) => skillexPinIssues(parseToml(text));
 
