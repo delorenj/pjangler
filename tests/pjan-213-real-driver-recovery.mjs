@@ -5,7 +5,7 @@ import { existsSync, mkdtempSync, mkdirSync, rmSync, symlinkSync } from "node:fs
 import { createServer, connect } from "node:net";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
-import { buildSync } from "esbuild";
+import { bundleSrc } from "./helpers/bundle-src.mjs";
 import pg from "pg";
 import { hermeticEnv } from "./helpers/hermetic-env.mjs";
 
@@ -18,8 +18,7 @@ const dataDir = join(scratch, "data");
 mkdirSync(socketDir);
 mkdirSync(lateDir);
 const entry = join(buildDir, "registry-service.mjs");
-buildSync({ entryPoints: [join(root, "src/project/registryService.ts")], outfile: entry,
-  bundle: true, platform: "node", format: "esm", packages: "external" });
+bundleSrc({ entryPoints: [join(root, "src/project/registryService.ts")], outfile: entry });
 const { createRegistryService } = await import(pathToFileURL(entry).href);
 const { Pool } = pg;
 const bin = spawnSync("pg_config", ["--bindir"], { env: hermeticEnv(), encoding: "utf8", timeout: 5000 }).stdout?.trim();

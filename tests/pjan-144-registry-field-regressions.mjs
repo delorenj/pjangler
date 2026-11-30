@@ -8,7 +8,7 @@ import "./helpers/hermetic-suite.mjs";
 // (a checkout at ~/code/skillex, a cache clone keyed by the registry URL). Real
 // temp git catalogs, the REAL bundled @delorenj/skillex core, real rule objects.
 import assert from "node:assert/strict";
-import { buildSync } from "esbuild";
+import { bundleSrc } from "./helpers/bundle-src.mjs";
 import { spawnSync } from "node:child_process";
 import { hermeticEnv } from "./helpers/hermetic-env.mjs";
 import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
@@ -18,9 +18,9 @@ import { test } from "node:test";
 
 const root = resolve(import.meta.dirname, "..");
 const bundle = join(root, "node_modules", ".cache", `pjan-144-${process.pid}.mjs`);
-buildSync({
+bundleSrc({
   stdin: { contents: 'export { createMiseChecks, createAgentHooksChecks } from "./src/parity/rules";', resolveDir: root },
-  outfile: bundle, bundle: true, packages: "external", platform: "node", format: "esm", logLevel: "warning",
+  outfile: bundle,
 });
 const { createMiseChecks, createAgentHooksChecks } = await import(pathToFileURL(bundle).href);
 rmSync(bundle);

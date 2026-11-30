@@ -13,7 +13,7 @@ import "./helpers/hermetic-suite.mjs";
 // @delorenj/skillex core, and the real rule objects bundled from src/. The live
 // proof is a real `pj init` against the real bmad-method installer (PJAN-176).
 import assert from "node:assert/strict";
-import { buildSync } from "esbuild";
+import { bundleSrc } from "./helpers/bundle-src.mjs";
 import { spawnSync } from "node:child_process";
 import { hermeticEnv } from "./helpers/hermetic-env.mjs";
 import { lstatSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
@@ -24,7 +24,7 @@ import { readActivationReceipt, sync } from "@delorenj/skillex";
 
 const root = resolve(import.meta.dirname, "..");
 const bundle = join(root, "node_modules", ".cache", `pjan-176-${process.pid}.mjs`);
-buildSync({
+bundleSrc({
   stdin: {
     contents: [
       'export { createMiseChecks, createAgentHooksChecks } from "./src/parity/rules";',
@@ -32,7 +32,7 @@ buildSync({
     ].join("\n"),
     resolveDir: root,
   },
-  outfile: bundle, bundle: true, packages: "external", platform: "node", format: "esm", logLevel: "warning",
+  outfile: bundle,
 });
 const { createMiseChecks, createAgentHooksChecks, reconcileInstallerSkills, handOffInstallerSkills } = await import(pathToFileURL(bundle).href);
 rmSync(bundle);

@@ -4,7 +4,7 @@
 // real `git init` directories under /tmp with a hermetic git environment, and
 // the skillex core is the bundled @delorenj/skillex. Nothing is mocked.
 import assert from "node:assert/strict";
-import { buildSync } from "esbuild";
+import { bundleSrc } from "./bundle-src.mjs";
 import { spawnSync } from "node:child_process";
 import { hermeticEnv } from "./hermetic-env.mjs";
 import { createHash } from "node:crypto";
@@ -25,7 +25,7 @@ process.env.GIT_CEILING_DIRECTORIES = "/tmp";
  */
 export async function loadSources() {
   const bundle = join(repoRoot, "node_modules", ".cache", `pjan-135-harness-${process.pid}.mjs`);
-  buildSync({
+  bundleSrc({
     stdin: {
       contents: [
         'export { RecipeRegistry } from "./src/recipes/registry";',
@@ -34,7 +34,7 @@ export async function loadSources() {
       ].join("\n"),
       resolveDir: repoRoot,
     },
-    outfile: bundle, bundle: true, packages: "external", platform: "node", format: "esm", logLevel: "warning",
+    outfile: bundle,
   });
   process.on("exit", () => rmSync(bundle, { force: true }));
   const module = await import(pathToFileURL(bundle).href);

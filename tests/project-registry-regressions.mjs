@@ -4,7 +4,7 @@ import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node
 import { join, resolve } from "node:path";
 import { spawnSync } from "node:child_process";
 import { createRequire } from "node:module";
-import { buildSync } from "esbuild";
+import { bundleSrc } from "./helpers/bundle-src.mjs";
 import YAML from "yaml";
 import { createBmadInstallerFixture, createSkillPackFixture, createSkillexMiseFixture } from "./helpers/pack-fixture.mjs";
 import { hermeticEnv, hermeticScratch } from "./helpers/hermetic-env.mjs";
@@ -74,10 +74,8 @@ try {
   // CLI/MCP parsers. Invalid explicit path segments must fail before a caller
   // can receive an executable plan, with no registry or filesystem mutation.
   const projectApiBundle = join(tmp, "project-api.cjs");
-  buildSync({
+  bundleSrc({ packages: "bundle",
     entryPoints: [join(root, "src", "project", "index.ts")],
-    bundle: true,
-    platform: "node",
     format: "cjs",
     outfile: projectApiBundle,
     logLevel: "silent",

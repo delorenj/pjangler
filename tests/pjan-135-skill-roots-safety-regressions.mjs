@@ -10,7 +10,7 @@ import "./helpers/hermetic-suite.mjs";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { hermeticEnv } from "./helpers/hermetic-env.mjs";
-import { buildSync } from "esbuild";
+import { bundleSrc } from "./helpers/bundle-src.mjs";
 import { chmodSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, realpathSync, renameSync, rmSync, statSync, symlinkSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
@@ -458,8 +458,7 @@ test("F15 end to end through the real pj CLI: skillex migrate --apply, then pj m
   const work = mkdtempSync("/tmp/pjan-135-cli-");
   try {
     for (const name of ["node_modules", "package.json", "templates"]) symlinkSync(join(repoRoot, name), join(work, name));
-    buildSync({ entryPoints: [join(repoRoot, "src", "index.ts")], outfile: join(work, "dist", "index.js"),
-      bundle: true, packages: "external", platform: "node", format: "esm", logLevel: "warning" });
+    bundleSrc({ entryPoints: [join(repoRoot, "src", "index.ts")], outfile: join(work, "dist", "index.js") });
     const f = await skillFixture(sources, { tag: "f15cli", select: ["alpha"] }); try {
       mkdirSync(f.R, { recursive: true });
       put(join(f.alias(".claude"), "localthing", "SKILL.md"), skill("localthing"));

@@ -4,7 +4,7 @@ import { EventEmitter } from "node:events";
 import { mkdtempSync, rmSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
-import { buildSync } from "esbuild";
+import { bundleSrc } from "./helpers/bundle-src.mjs";
 import pg from "pg";
 
 const root = resolve(import.meta.dirname, "..");
@@ -14,10 +14,9 @@ for (const [name, path] of [
   ["service", "registryService.ts"],
   ["store", "RegistryStore.ts"],
 ]) {
-  buildSync({
+  bundleSrc({
     entryPoints: [join(root, "src", "project", path)],
     outfile: join(buildDir, `${name}.mjs`),
-    bundle: true, platform: "node", format: "esm", packages: "external",
   });
 }
 const { createRegistryService } = await import(pathToFileURL(join(buildDir, "service.mjs")).href);

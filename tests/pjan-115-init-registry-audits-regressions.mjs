@@ -25,7 +25,7 @@ import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { createRequire } from "node:module";
-import { buildSync } from "esbuild";
+import { bundleSrc } from "./helpers/bundle-src.mjs";
 import { createBmadInstallerFixture, createSkillPackFixture, createSkillexMiseFixture } from "./helpers/pack-fixture.mjs";
 import { hermeticEnv, hermeticScratch } from "./helpers/hermetic-env.mjs";
 
@@ -98,7 +98,7 @@ try {
   // registry-aware one passes. Records are built through the real planning API
   // so the YAML is exactly what loadProjectRegistry validates.
   const projectBundle = join(root, "project-api.cjs");
-  buildSync({ entryPoints: [join(ROOT, "src", "project", "index.ts")], bundle: true, platform: "node", format: "cjs", outfile: projectBundle, logLevel: "silent" });
+  bundleSrc({ packages: "bundle", entryPoints: [join(ROOT, "src", "project", "index.ts")], format: "cjs", outfile: projectBundle, logLevel: "silent" });
   const { planProjectInit, loadProjectRegistry, saveProjectRegistry } = createRequire(import.meta.url)(projectBundle);
   const chosen = join(root, "chosen.yaml");
   const def = join(root, "default.yaml");

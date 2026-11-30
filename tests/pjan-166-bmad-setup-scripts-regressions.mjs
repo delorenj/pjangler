@@ -1,6 +1,6 @@
 import { SUITE_GRANTS } from "./helpers/hermetic-suite.mjs";
 import assert from "node:assert/strict";
-import { buildSync } from "esbuild";
+import { bundleSrc } from "./helpers/bundle-src.mjs";
 import { createHash } from "node:crypto";
 import childProcess from "node:child_process";
 import fs, { appendFileSync, chmodSync, copyFileSync, cpSync, existsSync, linkSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, readlinkSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
@@ -21,7 +21,7 @@ import { hermeticEnv } from "./helpers/hermetic-env.mjs";
 const realSpawnSync = childProcess.spawnSync;
 const root = resolve(import.meta.dirname, "..");
 const bundle = join(root, "node_modules", ".cache", `pjan-166-${process.pid}.mjs`);
-buildSync({ stdin: { contents: 'export {planBmadSetupScripts, applyBmadSetupScripts, inspectBmadSetupScripts, PINNED_SETUP_SCRIPT_SHA256, REQUIRED_BMAD_SETUP_SCRIPTS} from "./src/bmad/setup-scripts"; export {resolveBmadInstallerPackage, readInstalledBmadVersion, BMAD_INSTALLER_VERSION, BMAD_SETUP_SCRIPTS_PROBE_TIMEOUT_MS, BMAD_RESOLVE_DEFAULT_TIMEOUT_MS, createBmadChecks, BMAD_FIRST_SCRIPTS_RELEASE} from "./src/parity/rules";', resolveDir: root }, outfile: bundle, bundle: true, packages: "external", platform: "node", format: "esm" });
+bundleSrc({ stdin: { contents: 'export {planBmadSetupScripts, applyBmadSetupScripts, inspectBmadSetupScripts, PINNED_SETUP_SCRIPT_SHA256, REQUIRED_BMAD_SETUP_SCRIPTS} from "./src/bmad/setup-scripts"; export {resolveBmadInstallerPackage, readInstalledBmadVersion, BMAD_INSTALLER_VERSION, BMAD_SETUP_SCRIPTS_PROBE_TIMEOUT_MS, BMAD_RESOLVE_DEFAULT_TIMEOUT_MS, createBmadChecks, BMAD_FIRST_SCRIPTS_RELEASE} from "./src/parity/rules";', resolveDir: root }, outfile: bundle });
 const { planBmadSetupScripts, applyBmadSetupScripts, inspectBmadSetupScripts, PINNED_SETUP_SCRIPT_SHA256, REQUIRED_BMAD_SETUP_SCRIPTS, resolveBmadInstallerPackage, readInstalledBmadVersion, BMAD_INSTALLER_VERSION, BMAD_SETUP_SCRIPTS_PROBE_TIMEOUT_MS, BMAD_RESOLVE_DEFAULT_TIMEOUT_MS, createBmadChecks, BMAD_FIRST_SCRIPTS_RELEASE } = await import(pathToFileURL(bundle));
 rmSync(bundle);
 const pkg = resolveBmadInstallerPackage(BMAD_INSTALLER_VERSION);

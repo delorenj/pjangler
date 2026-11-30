@@ -143,13 +143,17 @@ export const PREAMBLE_EXCEPTIONS = new Map([
  * is caught by the gate.
  */
 export const REQUIRED_REGISTRATIONS = Object.freeze({
-  gates: Object.freeze([["check:hermetic-test-env", "scripts/check-hermetic-test-env.mjs"]]),
+  gates: Object.freeze([
+    ["check:hermetic-test-env", "scripts/check-hermetic-test-env.mjs"],
+    ["check:bundle-sourcemaps", "scripts/check-bundle-sourcemaps.mjs"],
+  ]),
   suites: Object.freeze([
     "tests/pjan-188-hermetic-canary-regressions.mjs",
     "tests/pjan-193-env-allowlist-regressions.mjs",
     "tests/pjan-196-suite-env-probe.mjs",
     "tests/pjan-196-suite-env-canary.mjs",
     "tests/pjan-198-operator-home-guard.mjs",
+    "tests/pjan-157-bundle-sourcemap-guard.mjs",
   ]),
 });
 

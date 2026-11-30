@@ -26,7 +26,7 @@ import { spawn, spawnSync } from "node:child_process";
 import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { createRequire } from "node:module";
-import { buildSync } from "esbuild";
+import { bundleSrc } from "./helpers/bundle-src.mjs";
 import YAML from "yaml";
 import { createBmadInstallerFixture, createSkillPackFixture, createSkillexMiseFixture } from "./helpers/pack-fixture.mjs";
 import { hermeticEnv, hermeticScratch } from "./helpers/hermetic-env.mjs";
@@ -669,10 +669,8 @@ server.listen(0, "127.0.0.1", () => console.log(server.address().port));
   // the module boundary with fetch injected — the same seam
   // project-identity-regressions uses.
   const bundleOut = join(makeDir("bundle"), "identity.cjs");
-  buildSync({
+  bundleSrc({ packages: "bundle",
     entryPoints: [join(ROOT, "src", "project", "identity.ts")],
-    bundle: true,
-    platform: "node",
     format: "cjs",
     outfile: bundleOut,
     logLevel: "silent",

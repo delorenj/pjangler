@@ -19,6 +19,7 @@ import { existsSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import { join, resolve } from "node:path";
 import { hermeticEnv, hermeticScratch } from "./helpers/hermetic-env.mjs";
+import { bundleSrcCli } from "./helpers/bundle-src.mjs";
 import { startThrowawayRedis } from "./pjan-182-crank-regressions-helpers.mjs";
 
 const root = resolve(import.meta.dirname, "..");
@@ -34,11 +35,7 @@ writeFileSync(
   ].join("\n"),
 );
 const kitOut = join(workspace, "kit.mjs");
-const built = spawnSync(
-  join(root, "node_modules", ".bin", "esbuild"),
-  [join(workspace, "entry.ts"), "--bundle", "--packages=external", "--platform=node", "--format=esm", "--sourcemap=inline", `--outfile=${kitOut}`],
-  { encoding: "utf8", env: hermeticEnv() },
-);
+const built = bundleSrcCli(join(workspace, "entry.ts"), { outfile: kitOut });
 if (built.status !== 0) {
   console.error(`failed to bundle the crank projection kit:\n${built.stderr}`);
   process.exit(1);

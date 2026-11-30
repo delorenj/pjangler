@@ -4,6 +4,7 @@ import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { HERMETIC_TMP_BASE, hermeticEnv } from "./helpers/hermetic-env.mjs";
+import { bundleSrcCli } from "./helpers/bundle-src.mjs";
 
 const root = resolve(import.meta.dirname, "..");
 const scratch = mkdtempSync(join(process.argv[2] ?? HERMETIC_TMP_BASE, "pjan-234-"));
@@ -12,7 +13,7 @@ let count = 0;
 try {
   symlinkSync(join(root, "node_modules"), join(scratch, "node_modules"), "dir");
   const source = join(scratch, "cli.mjs");
-  const bundled = spawnSync(join(root, "node_modules/.bin/esbuild"), [join(root, "src/index.ts"), "--bundle", "--packages=external", "--platform=node", "--format=esm", `--outfile=${source}`], { encoding: "utf8", env: hermeticEnv() });
+  const bundled = bundleSrcCli(join(root, "src/index.ts"), { outfile: source });
   assert.equal(bundled.status, 0, bundled.stderr);
   const gib = join(scratch, "green-in-between");
   const nested = join(gib, "src/deep");

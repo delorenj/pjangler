@@ -4,18 +4,14 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { spawnSync } from "node:child_process";
 import { hermeticEnv } from "./helpers/hermetic-env.mjs";
+import { bundleSrcCli } from "./helpers/bundle-src.mjs";
 
 const root = resolve(import.meta.dirname, "..");
 const temporary = mkdtempSync(join(root, ".pjan-57-lifecycle-build-"));
 const output = join(temporary, "regressions.mjs");
 
 try {
-  const build = spawnSync("npm", [
-    "exec", "--", "esbuild",
-    join(root, "tests", "pjan-57-lifecycle-recipes-regressions.ts"),
-    "--bundle", "--packages=external", "--platform=node", "--format=esm",
-    `--outfile=${output}`,
-  ], { cwd: root, encoding: "utf8", env: hermeticEnv() });
+  const build = bundleSrcCli(join(root, "tests", "pjan-57-lifecycle-recipes-regressions.ts"), { outfile: output }, { cwd: root });
   assert.equal(build.status, 0, `${build.stdout}${build.stderr}`);
   const run = spawnSync(process.execPath, [output], {
     cwd: root,

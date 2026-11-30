@@ -26,6 +26,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { spawnSync } from "node:child_process";
 import { hermeticEnv } from "./helpers/hermetic-env.mjs";
+import { bundleSrcCli } from "./helpers/bundle-src.mjs";
 import { createSkillPackFixture } from "./helpers/pack-fixture.mjs";
 
 const root = resolve(import.meta.dirname, "..");
@@ -55,11 +56,7 @@ process.env.GIT_CEILING_DIRECTORIES = workspace;
 const cli = process.env.PJAN75_CLI_BUILT || join(root, ".pjan-75-cli.mjs");
 const entry = process.env.PJAN75_CLI_SRC || join(root, "src", "index.ts");
 if (!process.env.PJAN75_CLI_BUILT) {
-  const built = spawnSync(
-    join(root, "node_modules", ".bin", "esbuild"),
-    [entry, "--bundle", "--packages=external", "--platform=node", "--format=esm", `--outfile=${cli}`],
-    { encoding: "utf8", env: hermeticEnv() },
-  );
+  const built = bundleSrcCli(entry, { outfile: cli });
   if (built.status !== 0) {
     console.error(`failed to bundle the CLI:\n${built.stderr}`);
     process.exit(1);

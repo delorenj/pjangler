@@ -12,7 +12,7 @@ import "./helpers/hermetic-suite.mjs";
 // (the receipt directory is read-only). The planning round only refuses at the
 // root collision, so it is unaffected either way.
 import assert from "node:assert/strict";
-import { buildSync } from "esbuild";
+import { bundleSrc } from "./helpers/bundle-src.mjs";
 import { chmodSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readlinkSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -20,9 +20,9 @@ import { test } from "node:test";
 
 const root = resolve(import.meta.dirname, "..");
 const bundle = join(root, "node_modules", ".cache", `pjan-138-${process.pid}.mjs`);
-buildSync({
+bundleSrc({
   stdin: { contents: 'export { createAgentHooksChecks, createMiseChecks } from "./src/parity/rules";', resolveDir: root },
-  outfile: bundle, bundle: true, packages: "external", platform: "node", format: "esm", logLevel: "warning",
+  outfile: bundle,
 });
 const { createAgentHooksChecks, createMiseChecks } = await import(pathToFileURL(bundle).href);
 rmSync(bundle);

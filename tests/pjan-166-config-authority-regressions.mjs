@@ -1,6 +1,6 @@
 import "./helpers/hermetic-suite.mjs";
 import assert from "node:assert/strict";
-import { buildSync } from "esbuild";
+import { bundleSrc } from "./helpers/bundle-src.mjs";
 import { createHash } from "node:crypto";
 import { chmodSync, existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, readlinkSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
@@ -425,9 +425,9 @@ async function pinnedPackage() {
 }
 async function resolvePinnedPackage() {
   const bundle = join(root, "node_modules", ".cache", `pjan-166-authority-${process.pid}.mjs`);
-  buildSync({
+  bundleSrc({
     stdin: { contents: 'export {REQUIRED_BMAD_SETUP_SCRIPTS} from "./src/bmad/setup-scripts"; export {resolveBmadInstallerPackage, BMAD_INSTALLER_VERSION} from "./src/parity/rules";', resolveDir: root },
-    outfile: bundle, bundle: true, packages: "external", platform: "node", format: "esm",
+    outfile: bundle,
   });
   try {
     const { REQUIRED_BMAD_SETUP_SCRIPTS, resolveBmadInstallerPackage, BMAD_INSTALLER_VERSION } = await import(pathToFileURL(bundle));

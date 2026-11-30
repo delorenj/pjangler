@@ -20,7 +20,7 @@ import "./helpers/hermetic-suite.mjs";
 // mise's documented, measured meaning of each form (see the measurements in
 // the rewrite module), not a copy of the code under test.
 import assert from "node:assert/strict";
-import { buildSync } from "esbuild";
+import { bundleSrc } from "./helpers/bundle-src.mjs";
 import { spawnSync } from "node:child_process";
 import { hermeticEnv } from "./helpers/hermetic-env.mjs";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -48,7 +48,7 @@ for (const [key, dir] of [["XDG_STATE_HOME", "xdg-state"], ["XDG_CONFIG_HOME", "
 process.env.GIT_CEILING_DIRECTORIES = "/tmp";
 
 const bundle = join(root, "node_modules", ".cache", `pjan-135-rewrite-${process.pid}.mjs`);
-buildSync({
+bundleSrc({
   stdin: {
     contents: [
       'export { createMiseChecks, createMiseOpInjectChecks, createAgentHooksChecks, verifyMiseHookRewrite } from "./src/parity/rules";',
@@ -56,7 +56,7 @@ buildSync({
     ].join("\n"),
     resolveDir: root,
   },
-  outfile: bundle, bundle: true, packages: "external", platform: "node", format: "esm", logLevel: "warning",
+  outfile: bundle,
 });
 const rules = await import(pathToFileURL(bundle).href);
 rmSync(bundle);

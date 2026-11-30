@@ -4,7 +4,7 @@ import { rmSync } from "node:fs";
 import { homedir, tmpdir, userInfo } from "node:os";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
-import { buildSync } from "esbuild";
+import { bundleSrc } from "./helpers/bundle-src.mjs";
 import { HERMETIC_TMP_BASE, PASSTHROUGH, SUITE_PASSTHROUGH } from "./helpers/hermetic-env.mjs";
 
 // PJAN-196 probe: what pjangler code running IN THIS SUITE PROCESS sees.
@@ -32,7 +32,7 @@ const root = resolve(import.meta.dirname, "..");
 const shield = globalThis[Symbol.for("pjangler.hermeticSuite")];
 const bundle = join(root, "node_modules", ".cache", `pjan-196-probe-${process.pid}.mjs`);
 process.on("exit", () => rmSync(bundle, { force: true }));
-buildSync({
+bundleSrc({
   stdin: {
     contents: [
       'export { resolvePlaneApiKey } from "./src/project/boardQuery";',
@@ -41,7 +41,7 @@ buildSync({
     ].join("\n"),
     resolveDir: root,
   },
-  outfile: bundle, bundle: true, packages: "external", platform: "node", format: "esm", logLevel: "warning",
+  outfile: bundle,
 });
 const { resolvePlaneApiKey, hermesAgentsRegistryPath, notebookStateRoot } = await import(pathToFileURL(bundle).href);
 

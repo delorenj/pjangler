@@ -4,7 +4,7 @@ import "./helpers/hermetic-suite.mjs";
 // scope_default. pjangler must carry both through its registry untouched, and
 // refuse a malformed declaration rather than serve it.
 import assert from "node:assert/strict";
-import { buildSync } from "esbuild";
+import { bundleSrc } from "./helpers/bundle-src.mjs";
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { createRequire } from "node:module";
@@ -19,7 +19,7 @@ writeFileSync(
     `export { ticketScope } from ${JSON.stringify(join(root, "src/project/ticketScope.ts"))};\n`,
 );
 const bundle = join(base, "bundle.cjs");
-buildSync({ entryPoints: [entry], bundle: true, platform: "node", format: "cjs", outfile: bundle, packages: "external", logLevel: "silent" });
+bundleSrc({ entryPoints: [entry], format: "cjs", outfile: bundle, logLevel: "silent" });
 const { readManifest, recordFromManifest, ticketScope } = createRequire(import.meta.url)(bundle);
 
 const provider = (extra = {}) => ({

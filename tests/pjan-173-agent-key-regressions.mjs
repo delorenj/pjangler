@@ -17,7 +17,7 @@ import { SUITE_GRANTS } from "./helpers/hermetic-suite.mjs";
 // Keys are agent ids everywhere now; only the legacy ROLE-keyed form
 // (key === normalized role) is renamed, to `<slug>-<role>`.
 import assert from "node:assert/strict";
-import { buildSync } from "esbuild";
+import { bundleSrc } from "./helpers/bundle-src.mjs";
 import { spawn, spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
@@ -30,7 +30,7 @@ import { createBmadInstallerFixture, createSkillPackFixture, createSkillexMiseFi
 const root = resolve(import.meta.dirname, "..");
 const cli = join(root, "dist", "index.js");
 const bundle = join(root, "node_modules", ".cache", `pjan-173-${process.pid}.mjs`);
-buildSync({
+bundleSrc({
   stdin: {
     contents: [
       'export { refreshPlanFromCanonicalManifest } from "./src/recipes/ProjectRecipe";',
@@ -39,7 +39,7 @@ buildSync({
     ].join("\n"),
     resolveDir: root,
   },
-  outfile: bundle, bundle: true, packages: "external", platform: "node", format: "esm", logLevel: "warning",
+  outfile: bundle,
 });
 let imported;
 try { imported = await import(pathToFileURL(bundle).href); } finally { rmSync(bundle, { force: true }); }
@@ -262,7 +262,7 @@ async function withDisposableService(body) {
   try {
     await admin.query(`CREATE DATABASE "${database}"`);
     const entry = join(scratch, "service.mjs");
-    buildSync({ entryPoints: [join(root, "src/project-registry-service.ts")], outfile: entry, bundle: true, platform: "node", format: "esm", packages: "external", logLevel: "warning" });
+    bundleSrc({ entryPoints: [join(root, "src/project-registry-service.ts")], outfile: entry });
     symlinkSync(join(root, "node_modules"), join(scratch, "node_modules"), "dir");
     const env = hermeticEnv({ PGHOST: host, PGDATABASE: database, PJ_REGISTRY_PORT: "0" }, { pass: SUITE_GRANTS });
     let output = "";

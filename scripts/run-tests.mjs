@@ -51,6 +51,9 @@ const GATES = [
   // PJAN-193: no test file hands a child the operator env (see SUITE_ENV below).
   // PJAN-196: and every registered suite starts from the hermetic-suite preamble.
   ["check:hermetic-test-env", "scripts/check-hermetic-test-env.mjs"],
+  // PJAN-157: every test bundle goes through tests/helpers/bundle-src.mjs, which
+  // writes an inline source map; without one c8 cannot credit the src/ it ran.
+  ["check:bundle-sourcemaps", "scripts/check-bundle-sourcemaps.mjs"],
 ];
 
 /**
@@ -118,6 +121,7 @@ const SUITES = [
   "tests/pjan-196-suite-env-probe.mjs",
   "tests/pjan-196-suite-env-canary.mjs",
   "tests/pjan-198-operator-home-guard.mjs",
+  "tests/pjan-157-bundle-sourcemap-guard.mjs",
   "tests/pjan-198-pjan75-cli-src.mjs",
   "tests/pjan-198-installer-env-sentinel.mjs",
   "tests/pjan-g33-retire-regressions.mjs",

@@ -20,6 +20,7 @@ import { spawn, spawnSync } from "node:child_process";
 import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { hermeticEnv, hermeticScratch } from "./helpers/hermetic-env.mjs";
+import { bundleSrcCli } from "./helpers/bundle-src.mjs";
 
 const root = resolve(import.meta.dirname, "..");
 const scratch = hermeticScratch("pjan-202");
@@ -27,11 +28,7 @@ symlinkSync(join(root, "node_modules"), join(scratch, "node_modules"), "dir");
 
 writeFileSync(join(scratch, "entry.ts"), `export * from ${JSON.stringify(join(root, "src/crank/panes.ts"))};\nexport { defaultShell, livePanes, parseListPanes } from ${JSON.stringify(join(root, "src/crank/index.ts"))};\n`);
 const kit = join(scratch, "kit.mjs");
-const built = spawnSync(
-  join(root, "node_modules", ".bin", "esbuild"),
-  [join(scratch, "entry.ts"), "--bundle", "--packages=external", "--platform=node", "--format=esm", "--sourcemap=inline", `--outfile=${kit}`],
-  { encoding: "utf8", env: hermeticEnv() },
-);
+const built = bundleSrcCli(join(scratch, "entry.ts"), { outfile: kit });
 if (built.status !== 0) {
   console.error(`failed to bundle the panes kit:\n${built.stderr}`);
   process.exit(1);

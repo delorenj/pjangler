@@ -14,19 +14,15 @@ import { EventEmitter } from "node:events";
 import { mkdtempSync, rmSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
-import { buildSync } from "esbuild";
+import { bundleSrc } from "./helpers/bundle-src.mjs";
 
 const root = resolve(import.meta.dirname, "..");
 const buildDir = mkdtempSync(join(root, ".registry-bind-host-build-"));
 process.on("exit", () => rmSync(buildDir, { recursive: true, force: true }));
 const bundle = join(buildDir, "registry-service.mjs");
-buildSync({
+bundleSrc({
   entryPoints: [join(root, "src", "project", "registryService.ts")],
   outfile: bundle,
-  bundle: true,
-  platform: "node",
-  format: "esm",
-  packages: "external",
 });
 const {
   DEFAULT_REGISTRY_HOST,

@@ -25,13 +25,9 @@ symlinkSync(join(root, "node_modules"), join(workspace, "node_modules"), "dir");
 // The crank kit bundles cleanly without the commander CLI.
 import { spawnSync } from "node:child_process";
 import { hermeticEnv } from "./helpers/hermetic-env.mjs";
-const esbuild = join(root, "node_modules", ".bin", "esbuild");
+import { bundleSrcCli } from "./helpers/bundle-src.mjs";
 const kitOut = join(workspace, "crank-kit.mjs");
-const kitBuilt = spawnSync(
-  esbuild,
-  [join(root, "src", "crank", "index.ts"), "--bundle", "--packages=external", "--platform=node", "--format=esm", "--sourcemap=inline", `--outfile=${kitOut}`],
-  { encoding: "utf8", env: hermeticEnv() },
-);
+const kitBuilt = bundleSrcCli(join(root, "src", "crank", "index.ts"), { outfile: kitOut });
 if (kitBuilt.status !== 0) {
   console.error(`failed to bundle the crank kit:\n${kitBuilt.stderr}`);
   process.exit(1);
@@ -438,20 +434,14 @@ console.log("log: crankTimestamp drops milliseconds the way zcrankctl's date -u 
 
 console.log("cli: pj crank --help lists enable/disable/list/log");
 {
-  const built = spawnSync(
-    esbuild,
-    [
-      join(root, "src", "index.ts"),
-      "--bundle",
+  const built = bundleSrcCli(join(root, "src", "index.ts"), {
+    outfile: join(workspace, "pj.mjs"),
+    packages: "bundle",
+    extra: [
       "--external:@delorenj/skillex",
       "--banner:js=import { createRequire as __cr } from 'node:module'; const require = __cr(import.meta.url);",
-      "--platform=node",
-      "--format=esm",
-      "--sourcemap=inline",
-      `--outfile=${join(workspace, "pj.mjs")}`,
     ],
-    { encoding: "utf8", env: hermeticEnv() },
-  );
+  });
   if (built.status !== 0) {
     console.error(`failed to bundle the CLI:\n${built.stderr}`);
     process.exit(1);

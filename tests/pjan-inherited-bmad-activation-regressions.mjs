@@ -12,7 +12,7 @@ import "./helpers/hermetic-suite.mjs";
 // and skillex relinks every name the installer does not provide. A failed
 // install relinks what it moved. Explicit selections keep refusing (F14).
 import assert from "node:assert/strict";
-import { buildSync } from "esbuild";
+import { bundleSrc } from "./helpers/bundle-src.mjs";
 import { spawnSync } from "node:child_process";
 import { hermeticEnv } from "./helpers/hermetic-env.mjs";
 import { createBmadInstallerFixture } from "./helpers/pack-fixture.mjs";
@@ -23,12 +23,12 @@ import { test } from "node:test";
 
 const root = resolve(import.meta.dirname, "..");
 const bundle = join(root, "node_modules", ".cache", `pjan-inherited-bmad-${process.pid}.mjs`);
-buildSync({
+bundleSrc({
   stdin: {
     contents: 'export { createMiseChecks, createAgentHooksChecks, createBmadChecks } from "./src/parity/rules";',
     resolveDir: root,
   },
-  outfile: bundle, bundle: true, packages: "external", platform: "node", format: "esm", logLevel: "warning",
+  outfile: bundle,
 });
 const { createMiseChecks, createAgentHooksChecks, createBmadChecks } = await import(pathToFileURL(bundle).href);
 rmSync(bundle);

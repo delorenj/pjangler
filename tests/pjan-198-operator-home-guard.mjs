@@ -4,7 +4,7 @@ import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { spawnSync } from "node:child_process";
 import { pathToFileURL } from "node:url";
-import { buildSync } from "esbuild";
+import { bundleSrc } from "./helpers/bundle-src.mjs";
 import { OPERATOR_HOME_READERS, hermeticEnv, hermeticScratch } from "./helpers/hermetic-env.mjs";
 import { GUARD_SUITE_ENV, operatorHomeGuard } from "./helpers/operator-home-guard.mjs";
 
@@ -35,9 +35,9 @@ const bundle = join(cache, `${tag}-src.mjs`);
 const written = [bundle];
 process.on("exit", () => { for (const path of written) rmSync(path, { force: true }); });
 mkdirSync(cache, { recursive: true });
-buildSync({
+bundleSrc({
   stdin: { contents: 'export { preflightTrustedCopier } from "./src/lifecycle/preflight";', resolveDir: root },
-  outfile: bundle, bundle: true, packages: "external", platform: "node", format: "esm", logLevel: "warning",
+  outfile: bundle,
 });
 
 const scratch = hermeticScratch("pjan-198-guard-");

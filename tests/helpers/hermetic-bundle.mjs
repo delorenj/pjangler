@@ -1,6 +1,6 @@
 import { symlinkSync } from "node:fs";
 import { join } from "node:path";
-import { build } from "esbuild";
+import { bundleSrcAsync } from "./bundle-src.mjs";
 
 // The hermetic-wrapper build step, shared (PJAN-184). A wrapper bundles a .ts
 // suite against src/ into a scratch dir outside the repo and runs it in a clean
@@ -21,10 +21,9 @@ import { build } from "esbuild";
 // ships or lands in the tree.
 export async function buildHermeticSuite({ root, entry, output, external = [] }) {
   symlinkSync(join(root, "node_modules"), join(output, "..", "node_modules"));
-  await build({
+  await bundleSrcAsync({
     entryPoints: [entry],
-    bundle: true, packages: "external", platform: "node", format: "esm", outfile: output,
-    sourcemap: "inline",
+    outfile: output,
     define: { "import.meta.dirname": JSON.stringify(join(root, "tests")) },
     ...(external.length ? { external } : {}),
   });

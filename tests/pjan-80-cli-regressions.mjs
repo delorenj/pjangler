@@ -2,6 +2,7 @@ import "./helpers/hermetic-suite.mjs";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { hermeticEnv } from "./helpers/hermetic-env.mjs";
+import { bundleSrcCli } from "./helpers/bundle-src.mjs";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import YAML from "yaml";
@@ -9,7 +10,7 @@ import YAML from "yaml";
 const root = resolve(import.meta.dirname, "..");
 const temporary = mkdtempSync(join(root, ".pjan-80-cli-"));
 try {
-  const build = spawnSync("npm", ["exec", "--", "esbuild", "src/index.ts", "src/prompt.ts", "--bundle", "--packages=external", "--platform=node", "--format=esm", `--outdir=${temporary}/bin`], { cwd: root, encoding: "utf8", env: hermeticEnv() });
+  const build = bundleSrcCli([join(root, "src/index.ts"), join(root, "src/prompt.ts")], { outdir: `${temporary}/bin` }, { cwd: root });
   assert.equal(build.status, 0, build.stderr);
   const repo = join(temporary, "different-directory-name");
   const nested = join(repo, "src");

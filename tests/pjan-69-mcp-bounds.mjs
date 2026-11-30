@@ -8,7 +8,7 @@ import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js"
 import { hermeticEnv } from "./helpers/hermetic-env.mjs";
 import YAML from "yaml";
 import Ajv from "ajv";
-import { buildSync } from "esbuild";
+import { bundleSrc } from "./helpers/bundle-src.mjs";
 import { BoundedCapture, paginate } from "../src/mcp-bounds.ts";
 
 const root = resolve(import.meta.dirname, "..");
@@ -28,7 +28,7 @@ class Loud extends Command {
 recipeRegistry.get("node")!.addIngredient(Loud);
 await import(${JSON.stringify(join(root, "src/mcp-server.ts"))});
 `);
-  buildSync({ entryPoints: [entry], outfile: verboseServer, bundle: true, packages: "external", platform: "node", format: "esm" });
+  bundleSrc({ entryPoints: [entry], outfile: verboseServer });
 } catch (err) { rmSync(verboseFixture, { recursive: true, force: true }); throw err; }
 const fixtureRoot = mkdtempSync(join(tmpdir(), "pjan69-verbose-fixture-"));
 try {
@@ -57,7 +57,7 @@ console.log(JSON.stringify({ ok: result.ok, logs: logs.entries, errors: errors.e
   errorOmitted: errors.omittedCount, retainedResultLogs: result.logs.length,
   retainedResultErrors: result.errors.length }));
 `);
-  buildSync({ entryPoints: [source], outfile: join(fixtureRoot, "verbose.mjs"), bundle: true, platform: "node", format: "esm" });
+  bundleSrc({ packages: "bundle", entryPoints: [source], outfile: join(fixtureRoot, "verbose.mjs") });
   for (const mode of ["success", "fail"]) {
     const { spawnSync } = await import("node:child_process");
     const child = spawnSync("node", [join(fixtureRoot, "verbose.mjs"), mode], { cwd: fixtureRoot, env: hermeticEnv(), encoding: "utf8" });

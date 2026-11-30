@@ -5,7 +5,7 @@ import { spawn } from "node:child_process";
 import { hermeticEnv } from "./helpers/hermetic-env.mjs";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { join, resolve, dirname } from "node:path";
-import { buildSync } from "esbuild";
+import { bundleSrc } from "./helpers/bundle-src.mjs";
 import YAML from "yaml";
 
 const root = resolve(import.meta.dirname, "..");
@@ -118,7 +118,7 @@ try {
   await rejectsBeforeWrites({ link: { repo_path: symlinkRepo } }, /Expected regular manifest/, [path]);
 
   const cli = join(temporary, "cli.mjs");
-  buildSync({ entryPoints: [join(root, "src/index.ts")], bundle: true, packages: "external", platform: "node", format: "esm", outfile: cli });
+  bundleSrc({ entryPoints: [join(root, "src/index.ts")], outfile: cli });
   for (const [args, route, body, cwd] of [
     [["reindex"], "/v1/index", { manifest_path: path }, dirname(path)],
     [["reindex", "PX"], "/v1/index", { manifest_path: path }, root],

@@ -11,17 +11,14 @@ import { mkdirSync, realpathSync, symlinkSync, writeFileSync } from "node:fs";
 import { spawn, spawnSync } from "node:child_process";
 import { join, resolve } from "node:path";
 import { hermeticEnv, hermeticScratch } from "./helpers/hermetic-env.mjs";
+import { bundleSrcCli } from "./helpers/bundle-src.mjs";
 
 const root = resolve(import.meta.dirname, "..");
 const workspace = hermeticScratch("pjan-216");
 symlinkSync(join(root, "node_modules"), join(workspace, "node_modules"), "dir");
 writeFileSync(join(workspace, "entry.ts"), `export { agentCwd, callerSession } from ${JSON.stringify(join(root, "src/crank/sessions.ts"))};\n`);
 const kitOut = join(workspace, "kit.mjs");
-const built = spawnSync(
-  join(root, "node_modules", ".bin", "esbuild"),
-  [join(workspace, "entry.ts"), "--bundle", "--packages=external", "--platform=node", "--format=esm", "--sourcemap=inline", `--outfile=${kitOut}`],
-  { encoding: "utf8", env: hermeticEnv() },
-);
+const built = bundleSrcCli(join(workspace, "entry.ts"), { outfile: kitOut });
 if (built.status !== 0) {
   console.error(`failed to bundle the PJAN-216 kit:\n${built.stderr}`);
   process.exit(1);

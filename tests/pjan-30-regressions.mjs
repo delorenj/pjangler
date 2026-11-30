@@ -8,7 +8,7 @@ import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, wr
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { createRequire } from "node:module";
-import { buildSync } from "esbuild";
+import { bundleSrc } from "./helpers/bundle-src.mjs";
 import YAML from "yaml";
 
 const root = resolve(import.meta.dirname, "..");
@@ -26,10 +26,8 @@ function makeDir(name) {
 // injection at the module boundary, not a production environment bypass.
 const apiBundleDir = makeDir("api-bundle");
 const apiBundle = join(apiBundleDir, "project-api.cjs");
-buildSync({
+bundleSrc({ packages: "bundle",
   entryPoints: [join(root, "src", "project", "index.ts")],
-  bundle: true,
-  platform: "node",
   format: "cjs",
   outfile: apiBundle,
   logLevel: "silent",

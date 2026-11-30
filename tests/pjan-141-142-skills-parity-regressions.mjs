@@ -15,7 +15,7 @@ import "./helpers/hermetic-suite.mjs";
 // Everything is real: temp git repositories, a real git catalog, the REAL bundled
 // @delorenj/skillex core, and the real rule objects bundled from src/.
 import assert from "node:assert/strict";
-import { buildSync } from "esbuild";
+import { bundleSrc } from "./helpers/bundle-src.mjs";
 import { spawnSync } from "node:child_process";
 import { hermeticEnv } from "./helpers/hermetic-env.mjs";
 import { mkdirSync, mkdtempSync, readFileSync, readlinkSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
@@ -26,7 +26,7 @@ import { inspectStatus } from "@delorenj/skillex";
 
 const root = resolve(import.meta.dirname, "..");
 const bundle = join(root, "node_modules", ".cache", `pjan-141-142-${process.pid}.mjs`);
-buildSync({
+bundleSrc({
   stdin: {
     contents: [
       'export { RecipeRegistry } from "./src/recipes/registry";',
@@ -35,7 +35,7 @@ buildSync({
     ].join("\n"),
     resolveDir: root,
   },
-  outfile: bundle, bundle: true, packages: "external", platform: "node", format: "esm", logLevel: "warning",
+  outfile: bundle,
 });
 const { RecipeRegistry, createMiseChecks, createAgentHooksChecks, treesIdentical, skillContentIdentical } = await import(pathToFileURL(bundle).href);
 rmSync(bundle);

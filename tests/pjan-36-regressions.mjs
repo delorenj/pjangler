@@ -20,6 +20,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { spawnSync } from "node:child_process";
 import { hermeticEnv } from "./helpers/hermetic-env.mjs";
+import { bundleSrcCli } from "./helpers/bundle-src.mjs";
 
 const root = resolve(import.meta.dirname, "..");
 const cli = join(root, "dist", "index.js");
@@ -67,11 +68,7 @@ const TITLE_WIDTH = Math.min(TITLE_COLUMN_CAP, RULES.reduce((width, rule) => Mat
 function buildProbe() {
   const dir = makeBuildDir();
   const bundle = join(dir, "parity.mjs");
-  const build = spawnSync(
-    "npm",
-    ["exec", "--", "esbuild", join(root, "src", "parity", "index.ts"), "--bundle", "--packages=external", "--platform=node", "--format=esm", `--outfile=${bundle}`],
-    { cwd: root, encoding: "utf8", env: hermeticEnv() },
-  );
+  const build = bundleSrcCli(join(root, "src", "parity", "index.ts"), { outfile: bundle }, { cwd: root });
   assert.equal(build.status, 0, `esbuild must bundle the parity module\n${build.stdout ?? ""}${build.stderr ?? ""}`);
 
   const probe = join(dir, "probe.mjs");

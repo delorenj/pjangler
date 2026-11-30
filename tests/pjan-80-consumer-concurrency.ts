@@ -5,7 +5,7 @@ import { mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "n
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
-import { buildSync } from "esbuild";
+import { bundleSrc } from "./helpers/bundle-src.mjs";
 import pg from "pg";
 import { registryRequest } from "../src/project/index";
 import { linkProjectBoard } from "../src/project/identity";
@@ -26,7 +26,7 @@ try {
   await admin.connect(); connected = true;
   await admin.query(`CREATE DATABASE "${database}"`);
   const entry = join(temporary, "service.mjs");
-  buildSync({ entryPoints: [join(root, "src/project-registry-service.ts")], outfile: entry, bundle: true, platform: "node", format: "esm", packages: "external" });
+  bundleSrc({ entryPoints: [join(root, "src/project-registry-service.ts")], outfile: entry });
   symlinkSync(join(root, "node_modules"), join(temporary, "node_modules"), "dir");
   // The service reaches the same Postgres this suite does: the launcher's
   // SUITE_PASSTHROUGH grants (the PG* connection settings) are forwarded from

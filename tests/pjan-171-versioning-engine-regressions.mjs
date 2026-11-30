@@ -8,13 +8,13 @@ import "./helpers/hermetic-suite.mjs";
 // engine, so a migrate silently downgraded a prefixed or read-only repo. Every
 // engine behaviour below runs the REAL shipped script in a disposable git repo.
 import assert from "node:assert/strict";
-import { buildSync } from "esbuild";
 import { spawnSync } from "node:child_process";
 import { chmodSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { test } from "node:test";
 import { hermeticEnv } from "./helpers/hermetic-env.mjs";
+import { bundleSrc } from "./helpers/bundle-src.mjs";
 
 const root = resolve(import.meta.dirname, "..");
 const COPIES = [
@@ -26,9 +26,9 @@ const engine = join(root, COPIES[0]);
 const initScript = join(root, "skills", "mise-versioning", "scripts", "init.sh");
 
 const bundle = join(root, "node_modules", ".cache", `pjan-171-${process.pid}.mjs`);
-buildSync({
+bundleSrc({
   stdin: { contents: 'export { unsupportedVersionTypes } from "./src/parity/rules";', resolveDir: root },
-  outfile: bundle, bundle: true, packages: "external", platform: "node", format: "esm", logLevel: "warning",
+  outfile: bundle,
 });
 const { unsupportedVersionTypes } = await import(pathToFileURL(bundle).href);
 rmSync(bundle);

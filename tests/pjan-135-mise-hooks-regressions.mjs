@@ -17,7 +17,7 @@ import "./helpers/hermetic-suite.mjs";
 // Real temp repositories, the real rule objects bundled from src/, and the
 // real mise binary with every MISE_* directory isolated under the fixture.
 import assert from "node:assert/strict";
-import { buildSync } from "esbuild";
+import { bundleSrc } from "./helpers/bundle-src.mjs";
 import { spawnSync } from "node:child_process";
 import { hermeticEnv } from "./helpers/hermetic-env.mjs";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -30,7 +30,7 @@ const root = resolve(import.meta.dirname, "..");
 const work = mkdtempSync("/tmp/pjan135-mise-");
 after(() => rmSync(work, { recursive: true, force: true }));
 const bundle = join(root, "node_modules", ".cache", `pjan-135-mise-${process.pid}.mjs`);
-buildSync({
+bundleSrc({
   stdin: {
     contents: [
       'export { createMiseChecks } from "./src/parity/rules";',
@@ -38,7 +38,7 @@ buildSync({
     ].join("\n"),
     resolveDir: root,
   },
-  outfile: bundle, bundle: true, packages: "external", platform: "node", format: "esm", logLevel: "warning",
+  outfile: bundle,
 });
 const { createMiseChecks, WireMiseAgentHooks } = await import(pathToFileURL(bundle).href);
 rmSync(bundle);

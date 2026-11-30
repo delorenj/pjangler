@@ -20,7 +20,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { createRequire } from "node:module";
-import { buildSync } from "esbuild";
+import { bundleSrc } from "./helpers/bundle-src.mjs";
 import YAML from "yaml";
 
 const root = resolve(import.meta.dirname, "..");
@@ -58,10 +58,8 @@ async function checkAsync(label, fn) {
 const bundleDir = makeDir("bundle");
 function bundle(entry, name) {
   const out = join(bundleDir, `${name}.cjs`);
-  buildSync({
+  bundleSrc({ packages: "bundle",
     entryPoints: [join(root, entry)],
-    bundle: true,
-    platform: "node",
     format: "cjs",
     outfile: out,
     logLevel: "silent",

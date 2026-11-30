@@ -4,14 +4,14 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSyn
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
-import { buildSync } from "esbuild";
+import { bundleSrc } from "./helpers/bundle-src.mjs";
 
 const root = resolve(import.meta.dirname, "..");
 const work = mkdtempSync(join(tmpdir(), "pjan-17-parity-"));
 try {
   symlinkSync(join(root, "node_modules"), join(work, "node_modules"), "dir");
   const bundle = join(work, "rules.mjs");
-  buildSync({ entryPoints: [join(root, "src/parity/rules.ts")], outfile: bundle, bundle: true, packages: "external", platform: "node", format: "esm", logLevel: "silent" });
+  bundleSrc({ entryPoints: [join(root, "src/parity/rules.ts")], outfile: bundle, logLevel: "silent" });
   const { createProjectChecks } = await import(pathToFileURL(bundle).href);
   const checks = createProjectChecks();
   function fixture(name, binding, roleProvider) {

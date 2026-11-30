@@ -17,7 +17,7 @@ import "./helpers/hermetic-suite.mjs";
 // the in-process audit runs), so CI, which has no skillex on PATH, and this
 // host, which has one, resolve the same CLI.
 import assert from "node:assert/strict";
-import { buildSync } from "esbuild";
+import { bundleSrc } from "./helpers/bundle-src.mjs";
 import { spawn, spawnSync } from "node:child_process";
 import { hermeticEnv } from "./helpers/hermetic-env.mjs";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
@@ -33,10 +33,8 @@ after(() => rmSync(work, { recursive: true, force: true }));
 // Bare imports (commander, @delorenj/skillex) resolve through this link exactly
 // as they do for the installed CLI.
 symlinkSync(join(root, "node_modules"), join(work, "node_modules"));
-const common = { bundle: true, packages: "external", platform: "node", format: "esm", logLevel: "warning" };
-buildSync({ ...common, entryPoints: [join(root, "src", "index.ts")], outfile: join(work, "pj.mjs") });
-buildSync({
-  ...common,
+bundleSrc({ entryPoints: [join(root, "src", "index.ts")], outfile: join(work, "pj.mjs") });
+bundleSrc({
   stdin: {
     contents: [
       'export { migrationGuidance, relaySkillexCommands, PJ_SKILLS } from "./src/parity/skills";',
@@ -444,7 +442,7 @@ test("the resolver fails a removed nested subcommand instead of accepting its gr
   const mutated = source.replace(/(recipeCmd\s*\n\s*\.command\()"describe"\)/, '$1"show")');
   assert.notEqual(mutated, source, "the mutation applies");
   const bundle = join(work, "pj-mutated.mjs");
-  buildSync({ ...common, stdin: { contents: mutated, resolveDir: join(root, "src"), sourcefile: "index.ts", loader: "ts" }, outfile: bundle });
+  bundleSrc({ stdin: { contents: mutated, resolveDir: join(root, "src"), sourcefile: "index.ts", loader: "ts" }, outfile: bundle });
   const broken = spawnSync(process.execPath, [bundle, "recipe", "describe", "mise"], { encoding: "utf8", env, cwd: work });
   assert.notEqual(broken.status, 0, "the mutated CLI really lost `pj recipe describe`");
   const [mention] = mentions("Run `pj recipe describe <name>` to see its checks");

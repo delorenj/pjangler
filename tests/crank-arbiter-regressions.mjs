@@ -17,6 +17,7 @@ import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { hermeticEnv } from "./helpers/hermetic-env.mjs";
+import { bundleSrcCli } from "./helpers/bundle-src.mjs";
 import { vendoredArbiterCode } from "./helpers/crank-arbiter.mjs";
 import { startThrowawayRedis } from "./pjan-182-crank-regressions-helpers.mjs";
 
@@ -25,11 +26,7 @@ const workspace = mkdtempSync(join(tmpdir(), "crank-arbiter-"));
 symlinkSync(join(root, "node_modules"), join(workspace, "node_modules"), "dir");
 writeFileSync(join(workspace, "entry.ts"), `export * from ${JSON.stringify(join(root, "src/crank/index.ts"))};\n`);
 const kitOut = join(workspace, "kit.mjs");
-const built = spawnSync(
-  join(root, "node_modules", ".bin", "esbuild"),
-  [join(workspace, "entry.ts"), "--bundle", "--packages=external", "--platform=node", "--format=esm", "--sourcemap=inline", `--outfile=${kitOut}`],
-  { encoding: "utf8", env: hermeticEnv() },
-);
+const built = bundleSrcCli(join(workspace, "entry.ts"), { outfile: kitOut });
 if (built.status !== 0) {
   console.error(`failed to bundle the crank kit:\n${built.stderr}`);
   process.exit(1);

@@ -9,6 +9,7 @@ import { spawnSync } from "node:child_process";
 import { mkdirSync, symlinkSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { hermeticEnv, hermeticScratch } from "./helpers/hermetic-env.mjs";
+import { bundleSrcCli } from "./helpers/bundle-src.mjs";
 
 const root = resolve(import.meta.dirname, "..");
 const workspace = hermeticScratch("pjan-crank-reattach");
@@ -16,9 +17,7 @@ symlinkSync(join(root, "node_modules"), join(workspace, "node_modules"), "dir");
 writeFileSync(join(workspace, "entry.ts"),
   `export { attachBinding, sameLineage, freshGeneration, bindingName, BINDING_TAG } from ${JSON.stringify(join(root, "src/crank/binding.ts"))};\n`);
 const out = join(workspace, "kit.mjs");
-const built = spawnSync(join(root, "node_modules", ".bin", "esbuild"),
-  [join(workspace, "entry.ts"), "--bundle", "--packages=external", "--platform=node", "--format=esm", `--outfile=${out}`],
-  { encoding: "utf8", env: hermeticEnv() });
+const built = bundleSrcCli(join(workspace, "entry.ts"), { outfile: out });
 assert.equal(built.status, 0, built.stderr);
 const { attachBinding, sameLineage, freshGeneration, bindingName, BINDING_TAG } = await import(out);
 

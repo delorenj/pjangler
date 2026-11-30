@@ -12,6 +12,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { spawnSync } from "node:child_process";
 import { hermeticEnv } from "./helpers/hermetic-env.mjs";
+import { bundleSrcCli } from "./helpers/bundle-src.mjs";
 
 const root = resolve(import.meta.dirname, "..");
 const workspace = mkdtempSync(join(tmpdir(), "pjan-72-"));
@@ -26,8 +27,6 @@ symlinkSync(join(root, "node_modules"), join(workspace, "node_modules"), "dir");
 // otherwise ship.
 process.env.GIT_CEILING_DIRECTORIES = workspace;
 
-const esbuild = join(root, "node_modules", ".bin", "esbuild");
-
 // `external` mirrors the shipped build, which leaves node_modules on disk. It
 // has to be off for anything executed from the scratch workspace: the bundle
 // lands outside the repo, where node cannot resolve `commander` and friends.
@@ -39,26 +38,17 @@ function bundle(entrySources, outName, { external = true, entryIsSource = false 
     writeFileSync(entry, entrySources.map((s) => `export * from ${JSON.stringify(s)};`).join("\n"), "utf8");
   }
   const out = join(workspace, `${outName}.mjs`);
-  const built = spawnSync(
-    esbuild,
-    [
-      entry,
-      "--bundle",
+  const built = bundleSrcCli(entry, {
+    outfile: out,
+    packages: external ? "external" : "bundle",
+    extra: [
       "--external:@delorenj/skillex",
-      ...(external
-        ? ["--packages=external"]
-        : // Inlined CJS dependencies (commander) still call `require` at load
-          // time, which ESM output has no binding for. The shipped build never
-          // hits this because it leaves those packages external.
-          [
-            "--banner:js=import { createRequire as __cr } from 'node:module'; const require = __cr(import.meta.url);",
-          ]),
-      "--platform=node",
-      "--format=esm",
-      `--outfile=${out}`,
+      // Inlined CJS dependencies (commander) still call `require` at load
+      // time, which ESM output has no binding for. The shipped build never
+      // hits this because it leaves those packages external.
+      ...(external ? [] : ["--banner:js=import { createRequire as __cr } from 'node:module'; const require = __cr(import.meta.url);"]),
     ],
-    { encoding: "utf8", env: hermeticEnv() },
-  );
+  });
   if (built.status !== 0) {
     console.error(`failed to bundle ${outName}:\n${built.stderr}`);
     process.exit(1);

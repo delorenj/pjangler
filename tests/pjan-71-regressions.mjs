@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { spawnSync } from "node:child_process";
 import { hermeticEnv } from "./helpers/hermetic-env.mjs";
+import { bundleSrcCli } from "./helpers/bundle-src.mjs";
 import { PassThrough } from "node:stream";
 
 // Every commit stamp below is a timezone-NAIVE ISO string, which git resolves
@@ -41,11 +42,7 @@ writeFileSync(
   "utf8",
 );
 const kitPath = join(workspace, "kit.mjs");
-const bundled = spawnSync(
-  join(root, "node_modules", ".bin", "esbuild"),
-  [kitEntry, "--bundle", "--packages=external", "--platform=node", "--format=esm", `--outfile=${kitPath}`],
-  { encoding: "utf8", env: hermeticEnv() },
-);
+const bundled = bundleSrcCli(kitEntry, { outfile: kitPath });
 if (bundled.status !== 0) {
   console.error(`failed to bundle the test kit:\n${bundled.stderr}`);
   process.exit(1);

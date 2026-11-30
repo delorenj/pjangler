@@ -21,6 +21,7 @@ import "./helpers/hermetic-suite.mjs";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { hermeticEnv } from "./helpers/hermetic-env.mjs";
+import { bundleSrcCli } from "./helpers/bundle-src.mjs";
 import { existsSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -39,11 +40,7 @@ writeFileSync(
   `export { redis } from ${JSON.stringify(join(root, "src/crank/index.ts"))};\n`,
 );
 const kitOut = join(workspace, "kit.mjs");
-const built = spawnSync(
-  join(root, "node_modules", ".bin", "esbuild"),
-  [join(workspace, "entry.ts"), "--bundle", "--packages=external", "--platform=node", "--format=esm", "--sourcemap=inline", `--outfile=${kitOut}`],
-  { encoding: "utf8", env: hermeticEnv() },
-);
+const built = bundleSrcCli(join(workspace, "entry.ts"), { outfile: kitOut });
 if (built.status !== 0) {
   console.error(`failed to bundle the units kit:\n${built.stderr}`);
   process.exit(1);

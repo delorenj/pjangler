@@ -5,7 +5,7 @@ import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, rmSync, symlinkSyn
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
-import { buildSync } from 'esbuild';
+import { bundleSrc } from './helpers/bundle-src.mjs';
 import pg from 'pg';
 import { hermeticEnv } from './helpers/hermetic-env.mjs';
 
@@ -70,7 +70,7 @@ try {
   db = new pg.Client({ host: env.PGHOST, database }); await db.connect();
   await db.query("CREATE TABLE public.projects (id text PRIMARY KEY, payload text); INSERT INTO public.projects VALUES ('legacy','preserve')");
   const entry = join(temp, 'service.mjs');
-  buildSync({ entryPoints: [join(root, 'src/project-registry-service.ts')], outfile: entry, bundle: true, platform: 'node', format: 'esm', packages: 'external' });
+  bundleSrc({ entryPoints: [join(root, 'src/project-registry-service.ts')], outfile: entry });
   symlinkSync(join(root, 'node_modules'), join(temp, 'node_modules'), 'dir');
   const legacyIndexPath = manifest('legacy-index', { project_id: 'legacy-index' });
   await db.query(`CREATE SCHEMA pjangler_index;
@@ -329,7 +329,7 @@ try {
     await ok('/v1/index', 'POST', { manifest_path: path });
   }
   const identityEntry = join(temp, 'identity.mjs');
-  buildSync({ entryPoints: [join(root, 'src/project/identity.ts')], outfile: identityEntry, bundle: true, platform: 'node', format: 'esm', packages: 'external' });
+  bundleSrc({ entryPoints: [join(root, 'src/project/identity.ts')], outfile: identityEntry });
   const { reconcileProjectIdentity } = await import(identityEntry);
   const fleetPath = join(temp, 'agents-registry.yaml');
   writeFileSync(fleetPath, 'schema_version: 1\nagents: {}\n');
@@ -433,7 +433,7 @@ try {
   assert.deepEqual((await db.query('SELECT project_id, content_hash, xmin::text AS version FROM pjangler_index.projects ORDER BY project_id')).rows, beforeWorkspaces);
   console.log('PASS PJAN-200 same board-id text in separate workspaces remains linked through disposable service');
   const projectEntry = join(temp, 'project.mjs');
-  buildSync({ entryPoints: [join(root, 'src/project/index.ts')], outfile: projectEntry, bundle: true, platform: 'node', format: 'esm', packages: 'external' });
+  bundleSrc({ entryPoints: [join(root, 'src/project/index.ts')], outfile: projectEntry });
   const { planProjectInit } = await import(projectEntry);
   const planInput = (name, targetDir) => ({
     name, targetDir, registryPath: url, pjanglerRoot: root, projectSlug: name,

@@ -29,6 +29,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { spawn, spawnSync } from "node:child_process";
 import { hermeticEnv } from "./helpers/hermetic-env.mjs";
+import { bundleSrcCli } from "./helpers/bundle-src.mjs";
 
 const root = resolve(import.meta.dirname, "..");
 const workspace = mkdtempSync(join(tmpdir(), "pjan-87-"));
@@ -39,17 +40,11 @@ symlinkSync(join(root, "node_modules"), join(workspace, "node_modules"), "dir");
 // into an enclosing repository and report ITS branch.
 process.env.GIT_CEILING_DIRECTORIES = workspace;
 
-const esbuild = join(root, "node_modules", ".bin", "esbuild");
-
 function bundle(entrySources, outName) {
   const entry = join(workspace, `${outName}-entry.ts`);
   writeFileSync(entry, entrySources.map((s) => `export * from ${JSON.stringify(s)};`).join("\n"), "utf8");
   const out = join(workspace, `${outName}.mjs`);
-  const built = spawnSync(
-    esbuild,
-    [entry, "--bundle", "--packages=external", "--platform=node", "--format=esm", `--outfile=${out}`],
-    { encoding: "utf8", env: hermeticEnv() },
-  );
+  const built = bundleSrcCli(entry, { outfile: out });
   if (built.status !== 0) {
     console.error(`failed to bundle ${outName}:\n${built.stderr}`);
     process.exit(1);
@@ -62,19 +57,14 @@ function bundle(entrySources, outName) {
 // leaves packages external, and the scratch bundle cannot.
 function bundleCli() {
   const out = join(workspace, "pj.mjs");
-  const built = spawnSync(
-    esbuild,
-    [
-      join(root, "src", "index.ts"),
-      "--bundle",
+  const built = bundleSrcCli(join(root, "src", "index.ts"), {
+    outfile: out,
+    packages: "bundle",
+    extra: [
       "--external:@delorenj/skillex",
       "--banner:js=import { createRequire as __cr } from 'node:module'; const require = __cr(import.meta.url);",
-      "--platform=node",
-      "--format=esm",
-      `--outfile=${out}`,
     ],
-    { encoding: "utf8", env: hermeticEnv() },
-  );
+  });
   if (built.status !== 0) {
     console.error(`failed to bundle the CLI:\n${built.stderr}`);
     process.exit(1);

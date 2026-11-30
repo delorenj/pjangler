@@ -10,7 +10,7 @@ import assert from "node:assert/strict";
 import { chmodSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { join, resolve } from "node:path";
-import { buildSync } from "esbuild";
+import { bundleSrc } from "./helpers/bundle-src.mjs";
 import YAML from "yaml";
 import { hermeticEnv, hermeticScratch } from "./helpers/hermetic-env.mjs";
 
@@ -37,7 +37,7 @@ writeFileSync(
     `export { patchPlaneBoardIdentifier } from ${JSON.stringify(join(ROOT, "src/project/identity.ts"))};\n`,
 );
 const bundle = join(workspace, "bundle.cjs");
-buildSync({ entryPoints: [entry], bundle: true, platform: "node", format: "cjs", outfile: bundle, sourcemap: "inline", logLevel: "silent" });
+bundleSrc({ packages: "bundle", entryPoints: [entry], format: "cjs", outfile: bundle, logLevel: "silent" });
 const { renameProject, RenameError, patchPlaneBoardIdentifier } = createRequire(import.meta.url)(bundle);
 
 const read = (path) => readFileSync(path, "utf8");

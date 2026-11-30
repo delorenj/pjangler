@@ -3,6 +3,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { spawnSync } from "node:child_process";
 import { hermeticEnv } from "./helpers/hermetic-env.mjs";
+import { bundleSrcCli } from "./helpers/bundle-src.mjs";
 import { BUNDLED_CHILD_GUARD, SUITE_GRANTS } from "./helpers/hermetic-suite.mjs";
 
 /**
@@ -33,12 +34,7 @@ export function runTypescriptRegression(sourceName, { pass = SUITE_GRANTS } = {}
   const temporary = mkdtempSync(join(root, ".pjan-77-test-build-"));
   const output = join(temporary, "regression.mjs");
   try {
-    const build = spawnSync("npm", ["exec", "--", "esbuild", join(root, "tests", sourceName), "--bundle", "--packages=external", "--platform=node", "--format=esm", `--outfile=${output}`], {
-      cwd: root,
-      encoding: "utf8",
-      env: hermeticEnv(),
-      maxBuffer: 20 * 1024 * 1024,
-    });
+    const build = bundleSrcCli(join(root, "tests", sourceName), { outfile: output }, { cwd: root, maxBuffer: 20 * 1024 * 1024 });
     assert.equal(build.status, 0, `${build.stdout}${build.stderr}`);
     // PJAN-198: the child runs suite code in-process without the preamble, so
     // it carries the operator-home guard, judged as this launcher.

@@ -7,7 +7,7 @@ import "./helpers/hermetic-suite.mjs";
 // stand-in is the "earlier rule" in the second-pass test, which exists to model
 // "some other migration removed the blocker" and is itself real filesystem work.
 import assert from "node:assert/strict";
-import { buildSync } from "esbuild";
+import { bundleSrc } from "./helpers/bundle-src.mjs";
 import { spawnSync } from "node:child_process";
 import { hermeticEnv } from "./helpers/hermetic-env.mjs";
 import { createHash } from "node:crypto";
@@ -21,7 +21,7 @@ const root = resolve(import.meta.dirname, "..");
 // Bundle the SOURCES (never dist/) into node_modules/.cache so bare imports
 // resolve against the repo's node_modules exactly as the CLI's do.
 const bundle = join(root, "node_modules", ".cache", `pjan-135-${process.pid}.mjs`);
-buildSync({
+bundleSrc({
   stdin: {
     contents: [
       'export { RecipeRegistry } from "./src/recipes/registry";',
@@ -30,7 +30,7 @@ buildSync({
     ].join("\n"),
     resolveDir: root,
   },
-  outfile: bundle, bundle: true, packages: "external", platform: "node", format: "esm", logLevel: "warning",
+  outfile: bundle,
 });
 const { RecipeRegistry, createMiseChecks, createAgentHooksChecks, createBmadChecks, planSkillRoots, applySkillRoots,
   SUPPORTED_SKILLS_ALIASES, CANONICAL_CLI_SKILLS_ALIAS } = await import(pathToFileURL(bundle).href);

@@ -2,7 +2,7 @@ import "./helpers/hermetic-suite.mjs";
 // Exercise the real --all dispatcher with only the two owners involved in the
 // incident. Other lifecycle owners must not install BMAD or provision a board.
 import assert from "node:assert/strict";
-import { buildSync } from "esbuild";
+import { bundleSrc } from "./helpers/bundle-src.mjs";
 import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, readlinkSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -10,7 +10,7 @@ import { test } from "node:test";
 
 const root = resolve(import.meta.dirname, "..");
 const bundle = join(root, `.pjan-128-${process.pid}.mjs`);
-buildSync({ stdin: { contents: 'export { RecipeRegistry } from "./src/recipes/registry"; export { createMiseChecks, createAgentHooksChecks } from "./src/parity/rules";', resolveDir: root }, outfile: bundle, bundle: true, packages: "external", platform: "node", format: "esm" });
+bundleSrc({ stdin: { contents: 'export { RecipeRegistry } from "./src/recipes/registry"; export { createMiseChecks, createAgentHooksChecks } from "./src/parity/rules";', resolveDir: root }, outfile: bundle });
 const { RecipeRegistry, createMiseChecks, createAgentHooksChecks } = await import(pathToFileURL(bundle).href);
 rmSync(bundle);
 const mise = createMiseChecks().find((check) => check.id === "mise.config-root");

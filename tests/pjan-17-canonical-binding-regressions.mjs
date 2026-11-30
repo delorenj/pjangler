@@ -4,7 +4,7 @@ import { spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { buildSync } from "esbuild";
+import { bundleSrc } from "./helpers/bundle-src.mjs";
 import { hermeticEnv } from "./helpers/hermetic-env.mjs";
 
 const root = resolve(import.meta.dirname, "..");
@@ -12,7 +12,7 @@ const scratch = mkdtempSync(join(tmpdir(), "pjan-17-canonical-binding-"));
 const bundle = join(root, ".pjan-17-canonical-binding.mjs");
 process.env.GIT_CEILING_DIRECTORIES = scratch;
 process.on("exit", () => { rmSync(scratch, { recursive: true, force: true }); rmSync(bundle, { force: true }); });
-buildSync({ entryPoints: [join(root, "src/index.ts")], bundle: true, packages: "external", platform: "node", format: "esm", outfile: bundle, logLevel: "silent" });
+bundleSrc({ entryPoints: [join(root, "src/index.ts")], outfile: bundle, logLevel: "silent" });
 
 function run(args, home) {
   const result = spawnSync(process.execPath, [bundle, ...args, "--json"], {

@@ -28,7 +28,8 @@ try {
   const text = readFileSync(entry, 'utf8');
   assert.equal(text.split(dispatch).length, 2, 'CLI dispatch boundary changed');
   // Bundle project modules, but keep node_modules external to avoid side effects from vendored modules.
-  const result = await build({ stdin: { contents: text.replace(dispatch, '') + '\nexport { program };', resolveDir: new URL('../src/', import.meta.url).pathname, loader: 'ts' }, bundle: true, packages: 'external', platform: 'node', format: 'esm', write: false, logLevel: 'silent' });
+  // sourcemap: 'inline' lets c8 credit the src/ code this parser run executes (PJAN-157).
+  const result = await build({ stdin: { contents: text.replace(dispatch, '') + '\nexport { program };', resolveDir: new URL('../src/', import.meta.url).pathname, loader: 'ts' }, bundle: true, packages: 'external', platform: 'node', format: 'esm', write: false, sourcemap: 'inline', logLevel: 'silent' });
   const out = join(dir, 'usage-parser.mjs');
   writeFileSync(out, result.outputFiles[0].text);
   const { program } = await import(pathToFileURL(out));
@@ -55,7 +56,7 @@ try {
     assert.equal(readFileSync(target, 'utf8'), kdl, 'usage spec drift; regenerate');
     const mutated = text.replace('.command("init")', '.command("usage-drift-sentinel")');
     assert.notEqual(mutated, text, 'mutation target disappeared');
-    const probe = await build({ stdin: { contents: mutated.replace(dispatch, '') + '\nexport { program };', resolveDir: new URL('../src/', import.meta.url).pathname, loader: 'ts' }, bundle: true, packages: 'external', platform: 'node', format: 'esm', write: false, logLevel: 'silent' });
+    const probe = await build({ stdin: { contents: mutated.replace(dispatch, '') + '\nexport { program };', resolveDir: new URL('../src/', import.meta.url).pathname, loader: 'ts' }, bundle: true, packages: 'external', platform: 'node', format: 'esm', write: false, sourcemap: 'inline', logLevel: 'silent' });
     const probePath = join(dir, 'usage-parser-drift.mjs');
     try {
       writeFileSync(probePath, probe.outputFiles[0].text);

@@ -7,7 +7,7 @@ import "./helpers/hermetic-suite.mjs";
 // path (parity, init/adopt, the manifest index, pj info, the dashboard URL),
 // while an explicit project_id is still authoritative and never rewritten.
 import assert from "node:assert/strict";
-import { buildSync } from "esbuild";
+import { bundleSrc } from "./helpers/bundle-src.mjs";
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
@@ -18,7 +18,7 @@ import { hermeticEnv } from "./helpers/hermetic-env.mjs";
 const root = resolve(import.meta.dirname, "..");
 const cli = join(root, "dist", "index.js");
 const bundle = join(root, "node_modules", ".cache", `pjan-140-${process.pid}.mjs`);
-buildSync({
+bundleSrc({
   stdin: {
     contents: [
       'export { manifestProjectId, manifestDisplayId, legacySlugProjectId, slugifyProjectId, normalizeProjectId } from "./src/project/registryClient";',
@@ -26,7 +26,7 @@ buildSync({
     ].join("\n"),
     resolveDir: root,
   },
-  outfile: bundle, bundle: true, packages: "external", platform: "node", format: "esm", logLevel: "warning",
+  outfile: bundle,
 });
 const { manifestProjectId, manifestDisplayId, legacySlugProjectId, slugifyProjectId, readManifest, recordFromManifest } = await import(pathToFileURL(bundle).href);
 rmSync(bundle);

@@ -15,7 +15,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { spawnSync } from "node:child_process";
-import { buildSync } from "esbuild";
+import { bundleSrc } from "./helpers/bundle-src.mjs";
 import { hermeticEnv } from "./helpers/hermetic-env.mjs";
 
 const root = resolve(import.meta.dirname, "..");
@@ -29,11 +29,11 @@ process.on("exit", () => {
   rmSync(workspace, { recursive: true, force: true });
 });
 
-const common = { bundle: true, platform: "node", format: "esm", packages: "external", logLevel: "silent" };
+const common = { logLevel: "silent" };
 const rulesBundle = join(buildDir, "rules.mjs");
-buildSync({ ...common, entryPoints: [join(root, "src", "parity", "rules.ts")], outfile: rulesBundle });
+bundleSrc({ ...common, entryPoints: [join(root, "src", "parity", "rules.ts")], outfile: rulesBundle });
 const cli = join(buildDir, "cli.mjs");
-buildSync({ ...common, entryPoints: [join(root, "src", "index.ts")], outfile: cli });
+bundleSrc({ ...common, entryPoints: [join(root, "src", "index.ts")], outfile: cli });
 const { repoPathNamesRoot } = await import(pathToFileURL(rulesBundle).href);
 
 const failures = [];

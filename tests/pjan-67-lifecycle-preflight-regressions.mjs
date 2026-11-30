@@ -4,18 +4,14 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { spawnSync } from "node:child_process";
 import { hermeticEnv } from "./helpers/hermetic-env.mjs";
+import { bundleSrcCli } from "./helpers/bundle-src.mjs";
 
 const root = resolve(import.meta.dirname, "..");
 const temporary = mkdtempSync(join(root, ".pjan-67-preflight-build-"));
 const output = join(temporary, "regressions.mjs");
 
 try {
-  const build = spawnSync("npm", [
-    "exec", "--", "esbuild",
-    join(root, "tests", "pjan-67-lifecycle-preflight-regressions.ts"),
-    "--bundle", "--packages=external", "--platform=node", "--format=esm",
-    `--outfile=${output}`,
-  ], { cwd: root, encoding: "utf8", env: hermeticEnv() });
+  const build = bundleSrcCli(join(root, "tests", "pjan-67-lifecycle-preflight-regressions.ts"), { outfile: output }, { cwd: root });
   assert.equal(build.status, 0, `${build.stdout}${build.stderr}`);
   // PJAN-198: the bundled child carries the operator-home guard, judged as this
   // launcher, which OPERATOR_HOME_READERS lists for the live UV Copier
