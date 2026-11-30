@@ -103,7 +103,7 @@ pjangler/
 ├── migrations/                   # node-pg-migrate CJS migrations for the registry database
 │
 ├── .mise/                        # mise dev tooling (also the SOURCE of scripts shipped in the tarball)
-│   ├── tasks/setup               # `mise run setup` — trust + setup-plane.py
+│   ├── tasks/setup               # `mise run setup` — trust + setup-plane.py (read-only board-binding report)
 │   ├── scripts/
 │   │   ├── versioning.sh          # semver workflow (shipped to target repos)
 │   │   ├── link-agentfiles.sh     # AGENTS.md symlink linker (shipped to target repos)

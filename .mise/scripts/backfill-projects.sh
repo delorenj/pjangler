@@ -4,8 +4,9 @@
 #
 # "Register" here means: ensure the canonical `.project.json` (the formal-project
 # SOT, parity rule `sot.project-json`) exists and is normalized for the repo.
-# With --plane it additionally creates/links the project in the 33god Plane
-# workspace (an outward-facing cloud write) via setup-plane.py.
+# With --plane it additionally reports each repo's Plane board binding from
+# .project.json via setup-plane.py (read-only; `pj init` creates or links a
+# board, and nothing writes the legacy .plane.json any more, PJAN-226).
 #
 # Usage:
 #   mise run projects:backfill -- <root-dir> [options]
@@ -15,9 +16,11 @@
 # Options:
 #   --apply           Actually register. Without it the task is a DRY RUN that
 #                     only reports what it found and what it would do.
-#   --plane           Also register each project in Plane (implies a cloud write;
-#                     needs PLANE_33GOD_API_KEY, otherwise a placeholder is
-#                     written). Only meaningful with --apply.
+#   --plane           Also report each project's Plane board binding and list
+#                     the unlinked ones at the end (run `pj init` there to
+#                     create or link a board). Read-only, and an unlinked
+#                     board is a warning, not a failure. Only meaningful
+#                     with --apply.
 #   --full            Register via the full parity migration (`migrate --all`)
 #                     instead of only the `.project.json` rule.
 #   --depth N         Max directory depth to scan (default: unlimited).
@@ -174,15 +177,16 @@ preview_one() {
 }
 
 fail=0
+unlinked=()
 for repo in "${repos[@]}"; do
   name="$(basename "$repo")"
   echo "── $name  ($repo)"
   if [[ $APPLY -eq 1 ]]; then
     if register_one "$repo"; then
       if [[ $PLANE -eq 1 ]]; then
-        echo "   plane: registering…"
-        ( cd "$repo" && python3 "$SCRIPT_DIR/setup-plane.py" ) || {
-          echo "   plane: FAILED for $name" >&2; fail=1;
+        echo "   plane: checking board binding…"
+        ( cd "$repo" && python3 "$SCRIPT_DIR/setup-plane.py" --check ) || {
+          echo "   plane: not linked: $name (run pj init there)" >&2; unlinked+=("$repo");
         }
       fi
     else
@@ -196,9 +200,13 @@ done
 
 if [[ $APPLY -eq 0 ]]; then
   if [[ $PLANE -eq 1 ]]; then
-    echo "Dry run complete. Re-run with --apply to register (Plane registration will run too)."
+    echo "Dry run complete. Re-run with --apply to register (the Plane board-binding check will run too)."
   else
-    echo "Dry run complete. Re-run with --apply to register (add --plane to also register in Plane)."
+    echo "Dry run complete. Re-run with --apply to register (add --plane to also check each Plane board binding)."
   fi
+fi
+if [[ ${#unlinked[@]} -gt 0 ]]; then
+  echo "Plane: ${#unlinked[@]} registered repo(s) have no linked board; run \`pj init\` in each:" >&2
+  printf '  %s\n' "${unlinked[@]}" >&2
 fi
 exit $fail
