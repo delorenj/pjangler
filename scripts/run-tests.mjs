@@ -122,6 +122,7 @@ const SUITES = [
   "tests/pjan-196-suite-env-canary.mjs",
   "tests/pjan-198-operator-home-guard.mjs",
   "tests/pjan-157-bundle-sourcemap-guard.mjs",
+  "tests/pjan-159-residual-coverage.mjs",
   "tests/pjan-198-pjan75-cli-src.mjs",
   "tests/pjan-198-installer-env-sentinel.mjs",
   "tests/pjan-g33-retire-regressions.mjs",
