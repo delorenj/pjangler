@@ -163,6 +163,7 @@ const SUITES = [
   "tests/pjan-209-init-bootstrap-regressions.mjs",
   "tests/pjan-210-hub-versioning-regressions.mjs",
   "tests/pjan-211-init-preflight-regressions.mjs",
+  "tests/pjan-233-adopt-no-bmad-regressions.mjs",
   "tests/mcp-catalog-regressions.mjs",
   "tests/mcp-server-regressions.mjs",
   "tests/pjan-69-mcp-bounds.mjs",

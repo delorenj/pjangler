@@ -397,6 +397,13 @@ export class ProjectRecipe extends Recipe<ProjectRecipeInput | ProjectInitPlan> 
     let externalDispatchStarted = false;
     let rollbackEligible = true;
     let registryFinalizerEligible = false;
+    /**
+     * PJAN-233: the transaction errors that ARE an unfinished parity migration
+     * (blocked/partial, not advisory) that wrote nothing, and nothing else. They block the
+     * transaction's verdict, but not the registry record of an ADOPTED repo.
+     */
+    const migrationErrors = new Set<string>();
+    let damagedByMigration = false;
 
     try {
       if (mode === "create") {
@@ -530,7 +537,13 @@ export class ProjectRecipe extends Recipe<ProjectRecipeInput | ProjectInitPlan> 
         // audit at "behind stable" while _bmad is truncated, and init used to exit 0, link the
         // board and register the project on top of that.
         if (!eligibilityAudit || gating.has(result.id) || result.wroteNothing !== true) {
-          errors.push(describeFinding(result));
+          const described = describeFinding(result);
+          errors.push(described);
+          // PJAN-212 still holds: only a rule that REFUSED before touching the
+          // tree is recoverable. One that wrote and then failed may have left
+          // the repo damaged, and a damaged repo is not registered.
+          if (result.wroteNothing === true) migrationErrors.add(described);
+          else damagedByMigration = true;
           reportedByMigration.add(result.id);
         } else {
           result.advisory = true;
@@ -609,14 +622,27 @@ export class ProjectRecipe extends Recipe<ProjectRecipeInput | ProjectInitPlan> 
       // parity rule, a deselected manifest write or a concurrent edit can change
       // what is on disk since, and the ticket-provider phase is the first thing
       // that cannot be taken back.
-      if (errors.length === 0) {
+      //
+      // PJAN-233: an ADOPTED repo (mode "sync": it existed before this run, so
+      // nothing is rolled back) whose ONLY errors are unfinished parity
+      // migrations is still registered. The scaffold files (.project.json,
+      // mise.toml, AGENTS.md) are already on disk, so refusing the registry
+      // record left a half-adopted repo that `pj list` could not see and that
+      // no later command could repair by name. The verdict does not soften:
+      // `errors` still carries every blocking migration, `ok` stays false, the
+      // ticket-provider, Krebs and link-commit tails stay skipped (they gate on
+      // an empty `errors`), and the finalizer phase names what blocked.
+      const adoptionRecoverable = mode !== "create" && !ctx.dryRun
+        && !damagedByMigration && errors.length > 0 && errors.every((error) => migrationErrors.has(error));
+      if (errors.length === 0 || adoptionRecoverable) {
         const refusal = manifestRefusal(join(targetDir, ".project.json"));
         if (refusal) {
           errors.push(`manifest refused before external effects: ${refusal}`);
           phases.push({ id: "project.manifest:validate", status: "failed", changedFiles: [], message: refusal });
         }
       }
-      registryFinalizerEligible = errors.length === 0;
+      registryFinalizerEligible = errors.length === 0
+        || (adoptionRecoverable && errors.every((error) => migrationErrors.has(error)));
 
       if (errors.length === 0 && externalPlanActions.length) {
         // Any enabled provider action crosses an adapter boundary, including a
@@ -769,12 +795,18 @@ export class ProjectRecipe extends Recipe<ProjectRecipeInput | ProjectInitPlan> 
         logs.push(...persisted.logs);
         errors.push(...persisted.errors);
         changedFiles.push(...persisted.changedFiles);
+        const recovered = migrationErrors.size > 0 && errors.some((error) => migrationErrors.has(error));
         phases.push({
           id: "project.registry:finalizer",
           status: persisted.ok ? (persisted.changedFiles.length ? "changed" : "unchanged") : "failed",
           changedFiles: persisted.ok ? persisted.changedFiles : [],
-          message: persisted.ok ? "Project Registry persisted as the final mutation" : persisted.errors.join("; "),
+          message: persisted.ok
+            ? recovered
+              ? `Project Registry persisted although ${[...new Set((migrationReport?.results ?? []).filter((result) => !result.advisory && (result.status === "blocked" || result.status === "partial")).map((result) => result.id))].join(", ")} did not finish; fix the cause and re-run pj init`
+              : "Project Registry persisted as the final mutation"
+            : persisted.errors.join("; "),
         });
+        if (persisted.ok && recovered) warnings.push("registry: the adopted repo is registered, but its parity migration did not finish (see errors)");
         if (errors.length === 0 && persisted.ok && notebookRecipeForCommit && notebookJournals.length) {
           try { notebookRecipeForCommit.commitExternal(notebookJournals); }
           catch (error) { errors.push(`notebook ownership journal finalization failed: ${error instanceof Error ? error.message : String(error)}`); }
