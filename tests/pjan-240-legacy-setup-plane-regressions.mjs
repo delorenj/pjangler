@@ -261,11 +261,11 @@ test("the first-shipped reporter stays a pass after the shipped asset is edited;
 });
 
 test("a symlinked scripts directory is refused: nothing is written outside the project root", () => {
-  for (const [location, linkDir] of [[MISE, ".mise/scripts"], [SCRIPTS, ".scripts"]]) {
+  for (const [location, linkDir] of [[MISE, ".mise"], [MISE, ".mise/scripts"], [SCRIPTS, ".scripts"]]) {
     const dir = repo();
     const outsideRoot = join(work, `outside-${++n}`);
     const outside = join(outsideRoot, "scripts");
-    const target = place(outsideRoot, "scripts/setup-plane.py", LEGACY["mise-era"].bytes);
+    const target = place(outsideRoot, linkDir === ".mise" ? "scripts/scripts/setup-plane.py" : "scripts/setup-plane.py", LEGACY["mise-era"].bytes);
     mkdirSync(join(dir, linkDir, ".."), { recursive: true });
     symlinkSync(outside, join(dir, linkDir), "dir");
     assert.equal(location.startsWith(linkDir), true);
@@ -280,7 +280,7 @@ test("a symlinked scripts directory is refused: nothing is written outside the p
       assert.notEqual(status, 0);
     }
     assert.deepEqual(readFileSync(target), LEGACY["mise-era"].bytes, "the file behind the symlink is untouched");
-    assert.deepEqual(readdirSync(outside), ["setup-plane.py"], "no temp file in the outside directory");
+    assert.deepEqual(readdirSync(join(target, "..")), ["setup-plane.py"], "no temp file in the outside directory");
   }
 });
 
@@ -368,6 +368,10 @@ test("a real .plane.json (a real project id) is not called a placeholder", () =>
   const finding = audit(dir);
   assert.equal(finding.status, "fail");
   assert.equal(finding.details.some((d) => /placeholder/i.test(d.replace("legacy placeholder-writing script", ""))), false, JSON.stringify(finding));
+  const existing = readFileSync(join(dir, ".plane.json"));
+  assert.equal(migrate(dir).result.status, "applied");
+  assert.deepEqual(readFileSync(join(dir, ".plane.json")), existing, "a real-id .plane.json is also outside this rule's ownership");
+  assert.equal(existsSync(join(dir, ".plane.json.migrated-backup")), false);
   const alone = repo();
   writeFileSync(join(alone, ".plane.json"), JSON.stringify({ project_id: "8ce8a36f-b87a-4a87-9377-93bf3cb38503" }));
   assert.equal(audit(alone).status, "pass");
@@ -382,6 +386,57 @@ test("the replaced script, run the way `mise run setup` runs it, writes no .plan
     const run = spawnSync("python3", [call], { cwd: dir, env: hermeticEnv({ HTTPS_PROXY: "http://127.0.0.1:9", https_proxy: "http://127.0.0.1:9" }), encoding: "utf8", timeout: 30_000 });
     assert.equal(run.status, 0, run.stderr);
     assert.equal(existsSync(join(dir, ".plane.json")), false);
+  }
+});
+
+test("the migrated setup entrypoint uses its original path, preserves setup tasks and manifests, and never requests Plane", () => {
+  const linked = { project_name: "Demo", ticket_provider: { type: "plane", workspace: "33god", identifier: "DEMO", board_id: "18a79832-00fb-4146-b054-d88528f9fef3" } };
+  const cases = [
+    ["linked", JSON.stringify(linked), 0, 0, /33god\/DEMO \(18a79832-00fb-4146-b054-d88528f9fef3\)/],
+    ["unlinked", JSON.stringify({ project_name: "Demo" }), 0, 1, /pj init/],
+    ["invalid", "{not json", 0, 1, /not valid JSON/],
+    ["missing", undefined, 0, 1, /pj init/],
+  ];
+  for (const [location, era] of [[MISE, "mise-era"], [SCRIPTS, "scripts-era"]]) {
+    for (const [label, manifest, ordinaryStatus, checkStatus, message] of cases) {
+      const dir = repo();
+      const path = place(dir, location, LEGACY[era].bytes, 0o750);
+      const project = join(dir, ".project.json");
+      if (manifest !== undefined) writeFileSync(project, manifest);
+      // A sitecustomize hook intercepts any urllib Plane call before it can leave the
+      // fixture. The old writer would attempt this request when credentials exist.
+      const stub = join(work, `network-stub-${++n}`);
+      mkdirSync(stub);
+      const calls = join(stub, "calls");
+      writeFileSync(join(stub, "sitecustomize.py"), `import urllib.request\ndef blocked(*args, **kwargs):\n    with open(${JSON.stringify(calls)}, "a") as f: f.write("request\\n")\n    raise OSError("controlled Plane endpoint failure")\nurllib.request.urlopen = blocked\n`);
+      const bin = join(stub, "bin");
+      mkdirSync(bin);
+      writeFileSync(join(bin, "mise"), "#!/bin/sh\n[ \"$1\" = trust ] || exit 9\n", { mode: 0o755 });
+      const task = location === MISE
+        ? "#!/bin/bash\nset -euo pipefail\nmise trust\npython3 .mise/scripts/setup-plane.py\nprintf 'Project ready.\\n'\n"
+        : "#!/bin/bash\nset -euo pipefail\nmise trust\npython3 ./.scripts/setup-plane.py\nprintf 'Project ready.\\n'\n";
+      const taskPath = place(dir, ".mise/tasks/setup", task);
+      const beforeTask = readFileSync(taskPath);
+      const beforeManifest = manifest === undefined ? undefined : readFileSync(project);
+      assert.equal(migrate(dir).result.status, "applied", `${location} ${label}`);
+      assert.deepEqual(readFileSync(taskPath), beforeTask, "migration must not change unrelated setup tasks");
+      assert.deepEqual(readFileSync(path), reporter);
+      for (const credentials of [false, true]) {
+        const env = hermeticEnv({ PYTHONPATH: stub, ...(credentials ? { PLANE_33GOD_API_KEY: "fixture-not-a-key" } : {}), PATH: `${bin}:${process.env.PATH}` });
+        const ordinary = spawnSync("bash", [taskPath], { cwd: dir, env, encoding: "utf8", timeout: 30_000 });
+        assert.equal(ordinary.status, ordinaryStatus, `${location} ${label} credentials=${credentials}: ${ordinary.stdout}${ordinary.stderr}`);
+        assert.match(ordinary.stdout, /Project ready\./);
+        assert.match(ordinary.stdout + ordinary.stderr, message);
+        const checked = spawnSync("python3", [location, "--check"], { cwd: dir, env, encoding: "utf8", timeout: 30_000 });
+        assert.equal(checked.status, checkStatus, `${location} ${label} credentials=${credentials} --check: ${checked.stderr}`);
+        assert.match(checked.stdout + checked.stderr, message);
+        assert.equal(existsSync(calls), false, "an attempted Plane request must hit the controlled stub");
+        assert.equal(existsSync(join(dir, ".plane.json")), false, "migrated setup must not create .plane.json");
+        assert.deepEqual(manifest === undefined ? undefined : readFileSync(project), beforeManifest);
+      }
+      assert.equal(migrate(dir).result.status, "noop");
+      assert.equal(audit(dir).status, "pass");
+    }
   }
 });
 
