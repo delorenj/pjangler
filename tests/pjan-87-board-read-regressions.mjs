@@ -428,12 +428,12 @@ function context(overrides = {}) {
     planeRepo,
     {
       PLANE_BASE: base,
-      PLANE_API_KEY: "test-key",
+      PLANE_33GOD_API_KEY: "test-key",
       HERMES_FLEET_ENV: join(workspace, "absent.env"),
       HERMES_TEMPLATE_CONFIG: join(workspace, "absent.toml"),
       ...overrides,
     },
-    workspace,
+    "33god",
   );
 }
 
@@ -627,7 +627,7 @@ function run(args, cwd = planeRepo, extraEnv = {}) {
       HOME: workspace,
       GIT_CEILING_DIRECTORIES: workspace,
       PLANE_BASE: base,
-      PLANE_API_KEY: "test-key",
+      PLANE_33GOD_API_KEY: "test-key",
       HERMES_FLEET_ENV: join(workspace, "absent.env"),
       HERMES_TEMPLATE_CONFIG: join(workspace, "absent.toml"),
       ...extraEnv,

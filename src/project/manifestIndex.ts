@@ -207,7 +207,7 @@ export class ManifestIndex {
           END IF;
         END $$;
         ALTER TABLE pjangler_index.projects ADD CONSTRAINT project_id_canonical
-          CHECK (project_id::text ~ '^[a-z0-9]([a-z0-9-]*[a-z0-9])?$' AND length(project_id::text) <= 128);
+          CHECK (project_id::text ~ '^[a-z0-9]([a-z0-9-]*[a-z0-9.])*[a-z0-9]$' AND length(project_id::text) <= 128);
         CREATE TABLE IF NOT EXISTS pjangler_index.settings (key text PRIMARY KEY, value jsonb NOT NULL);
         ALTER TABLE pjangler_index.projects ADD COLUMN IF NOT EXISTS project_status_override text;`);
       await client.query('COMMIT');

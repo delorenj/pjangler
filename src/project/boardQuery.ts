@@ -233,9 +233,9 @@ export function planeApiKeyNames(workspace: string | undefined): string[] {
 }
 
 /**
- * The API key for a workspace: workspace environment first, then ambient flat key,
- * then the shared fleet dotenv, with `op://` references resolved at the end.
- */
+ * The API key for a workspace: workspace environment first, then scoped dotenv, then generic dotenv, with `op://` references resolved at the end.
+
+`providers/plane.sh` and the shell adapter (`describe_board`) obey the same precedence: scoped env var first, then scoped dotenv, then generic dotenv. This matches `planeApiKeyNames(workspace)` which lists the recognized env var and names the fleet dotenv key for error messages. */
 export function resolvePlaneApiKey(
   workspace: string | undefined,
   env: NodeJS.ProcessEnv = process.env,
@@ -246,7 +246,6 @@ export function resolvePlaneApiKey(
   const candidates = [
     env[scoped],
     dotenvValue(fleetEnv, scoped),
-    env.PLANE_API_KEY,
     dotenvValue(fleetEnv, "PLANE_API_KEY"),
   ];
   for (const candidate of candidates) {

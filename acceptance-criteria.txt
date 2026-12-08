@@ -1,0 +1,9 @@
+PJAN-140 Acceptance Criteria
+
+- [x] `pj init` accepts a repo directory named `cal.diy` and creates a `.project.json` with project_id `cal-diy`
+- [x] `pj migrate` accepts a repo directory named `cal.diy` and migrates its manifest to the registry under project_id `cal-diy`
+- [x] `normalizeProjectId("cal.diy")` returns `"cal-diy"`
+- [x] `readManifest` for a manifest with `project_slug: "cal.diy"` derives project_id `cal-diy`
+- [x] PostgreSQL CHECK constraint in manifestIndex.ts allows dots in project_id (normalized form)
+- [x] All existing project-identity and registry tests pass
+- [x] No database migration required (constraint updated in-place)
