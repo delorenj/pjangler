@@ -192,6 +192,80 @@ try {
   assert.match(r.stdout, /no prior attempts found/);
   ok("--match finds prior attempts without scanning");
 
+  // PJAN-248: distinct repositories in a seven-day cluster are automated.
+  for (let i = 0; i < 4; i++) {
+    commit(`sweep-${i}`, 100, `human ${i}`, ["work"]);
+    commit(`sweep-${i}`, i + 1, "fleet sweep", ["work"]);
+  }
+  r = pj(["graveyard", fx, "--no-state", "--no-art", "--json", report]);
+  let sweepData = JSON.parse(readFileSync(report, "utf8"));
+  assert.equal(sweepData.dead.filter((d) => d.name.startsWith("sweep-")).length, 4);
+  assert.ok(sweepData.automated_commits_ignored >= 4);
+  assert.ok(sweepData.dead.find((d) => d.name === "sweep-0").last_any > sweepData.dead.find((d) => d.name === "sweep-0").last);
+  r = pj(["graveyard", fx, "--no-state", "--no-art", "--include-automated", "--json", report]);
+  sweepData = JSON.parse(readFileSync(report, "utf8"));
+  assert.equal(sweepData.alive.filter((d) => d.name.startsWith("sweep-")).length, 4);
+  assert.ok(!Object.hasOwn(sweepData, "automated_commits_ignored"));
+  assert.ok(!Object.hasOwn(sweepData.alive[0], "last_any"));
+  ok("fleet sweeps are ignored unless compatibility mode is selected");
+
+  // Bot-only history remains dead even when the project looks shipped.
+  commit("bot-only", 1, "automated work", ["README.md"], "me@example.com");
+  git(join(fx, "bot-only"), ["commit", "--amend", "--no-edit", "--author", "build|worker[bot] <me@example.com>"]);
+  git(join(fx, "bot-only"), ["remote", "add", "origin", "https://example.com/bot.git"]);
+  git(join(fx, "bot-only"), ["tag", "v1"]);
+  for (let i = 0; i < 3; i++) commit(`issue-${i}`, 1, `Fix issue 123456${i}`, ["work"]);
+  for (let i = 0; i < 2; i++) commit(`wip-${i}`, 1, "wip", ["work"]);
+  commit("custom", 100, "old human", ["work"]);
+  commit("custom", 1, "custom automation", ["work"]);
+  r = pj(["graveyard", fx, "--no-state", "--no-art", "--ignore-subject", "custom automation", "--json", report]);
+  sweepData = JSON.parse(readFileSync(report, "utf8"));
+  const bot = sweepData.dead.find((d) => d.name === "bot-only");
+  assert.equal(bot.last, null); assert.equal(bot.first, null); assert.equal(bot.lifespan_days, 0);
+  assert.ok(bot.last_any > 0);
+  assert.ok(sweepData.dead.some((d) => d.name === "custom"));
+  assert.equal(sweepData.alive.filter((d) => d.name.startsWith("issue-")).length, 3);
+  assert.equal(sweepData.alive.filter((d) => d.name.startsWith("wip-")).length, 2);
+  ok("bot, numeric subjects, two-repo wip, and custom patterns");
+
+  r = pj(["graveyard", "--registry", registry, "--no-state", "--include-automated", "--json", report]);
+  sweepData = JSON.parse(readFileSync(report, "utf8"));
+  assert.equal(sweepData.source, "registry");
+  assert.equal(sweepData.planned, 1); assert.equal(sweepData.archived.length, 1);
+  assert.ok(Array.isArray(sweepData.registry_drift));
+  ok("compatibility mode retains registry inventory");
+
+  for (let i = 0; i < 3; i++) {
+    commit(`boundary-${i}`, 100, `base boundary ${i}`, ["work"]);
+    commit(`boundary-${i}`, 1 + i * 3.5, "boundary sweep", ["work"]);
+    commit(`outside-${i}`, 100, `base outside ${i}`, ["work"]);
+    commit(`outside-${i}`, 1 + i * 3.51, "outside sweep", ["work"]);
+  }
+  commit("builtin", 100, "old built-in", ["work"]);
+  commit("builtin", 1, "Checkpoint: save", ["work"]);
+  commit("lifespan", 200, "Checkpoint: initial", ["work"]);
+  commit("lifespan", 100, "human once", ["work"]);
+  r = pj(["graveyard", fx, "--no-state", "--no-art", "--json", report]);
+  sweepData = JSON.parse(readFileSync(report, "utf8"));
+  assert.equal(sweepData.dead.filter((d) => d.name.startsWith("boundary-")).length, 3);
+  assert.equal(sweepData.alive.filter((d) => d.name.startsWith("outside-")).length, 3);
+  assert.ok(sweepData.dead.some((d) => d.name === "builtin"));
+  assert.equal(sweepData.dead.find((d) => d.name === "lifespan").lifespan_days, 1);
+  r = pj(["graveyard", fx, "--no-state", "--no-art", "--sweep-min", "2", "--json", report]);
+  sweepData = JSON.parse(readFileSync(report, "utf8"));
+  assert.equal(sweepData.dead.filter((d) => d.name.startsWith("wip-")).length, 2);
+  ok("seven-day inclusive boundary, built-in patterns, lifespan and sweep minimum");
+
+  for (let i = 0; i < 3; i++) {
+    commit(`cross-owner-${i}`, 100, `old cross ${i}`, ["work"], i ? "other@example.com" : "me@example.com");
+    commit(`cross-owner-${i}`, 1, "cross owner sweep", ["work"], i ? "other@example.com" : "me@example.com");
+  }
+  r = pj(["graveyard", fx, "--no-state", "--no-art", "--json", report]);
+  sweepData = JSON.parse(readFileSync(report, "utf8"));
+  assert.ok(sweepData.dead.some((d) => d.name === "cross-owner-0"));
+  assert.ok(!sweepData.dead.some((d) => d.name === "cross-owner-1"));
+  ok("sweep detection includes skipped foreign repositories");
+
   // ---- 8. pj init hint -----------------------------------------------------
   const initArgs = ["init", "fear-tracker", "--registry", registry, "--skip-board", "--no-tui"];
   const withState = pj(initArgs);

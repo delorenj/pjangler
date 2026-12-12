@@ -48,6 +48,12 @@ error when no roots were supplied.
 - `--me <email>` claims an additional git identity (repeatable); the global
   and local git user emails are also used. `--include-foreign` includes repos
   otherwise skipped when fewer than 20% of commits are yours.
+- Automated activity is excluded: subjects shared by at least three scanned repos
+  within seven days, migration and template sync subjects, checkpoint subjects,
+  and authors ending in `[bot]`. `--sweep-min <n>` changes the repo threshold;
+  `--ignore-subject <regex>` adds a repeatable case-insensitive subject pattern.
+  `--include-automated` restores the original liveness and report format.
+  JSON reports expose `automated_commits_ignored` and each repo's `last_any`.
 - State is on by default at `~/.config/pjangler/graveyard.json`, respecting
   `XDG_CONFIG_HOME`; `PJ_GRAVEYARD_STATE` overrides the path. Use `--state
   <file>` to select a file or `--no-state` to disable state.

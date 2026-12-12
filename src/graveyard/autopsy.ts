@@ -3,7 +3,9 @@
 import { spawnSync } from "node:child_process";
 import { basename } from "node:path";
 
+export interface GraveyardCommit { at: number; email: string; author: string; msg: string }
 export interface RepoFacts {
+  history?: GraveyardCommit[]; last_any?: number; noHuman?: boolean;
   path: string; name: string; first: number; last: number; commits: number; mine: number;
   messages: string[]; remote: string; files: number; top_dirs: number; last_touched: string;
   has_deploy: boolean; has_tags: boolean; has_tests: boolean; has_readme: boolean;
@@ -21,15 +23,15 @@ const deployMarkers = ["vercel.json", "netlify.toml", "fly.toml", "render.yaml",
 const lines = (s: string): string[] => s ? s.split(/\r?\n/).filter(Boolean) : [];
 
 export function readRepo(path: string, emails: Set<string>, run: GitRunner = git): RepoFacts | null {
-  const commits = lines(run(["log", "--format=%at|%ae|%s", "--no-merges"], path)).flatMap(line => {
-    const match = /^(\d+)\|([^|]*)\|(.*)$/.exec(line);
-    return match ? [{ at: Number(match[1]), email: match[2]!, msg: match[3]! }] : [];
+  const commits = lines(run(["log", "--format=%at%x00%ae%x00%an%x00%s", "--no-merges"], path)).flatMap(line => {
+    const match = /^(\d+)\0([^\0]*)\0([^\0]*)\0(.*)$/.exec(line);
+    return match ? [{ at: Number(match[1]), email: match[2]!, author: match[3]!, msg: match[4]! }] : [];
   }).sort((a, b) => a.at - b.at);
   if (!commits.length) return null;
   const files = lines(run(["ls-files"], path));
   const touches = lines(run(["log", "--name-only", "--format=", "--no-merges"], path));
   return {
-    path, name: basename(path), first: commits[0]!.at, last: commits[commits.length - 1]!.at,
+    path, history: commits, name: basename(path), first: commits[0]!.at, last: commits[commits.length - 1]!.at,
     commits: commits.length, mine: emails.size ? commits.filter(c => emails.has(c.email.toLowerCase())).length : commits.length,
     messages: commits.map(c => c.msg), remote: run(["remote", "get-url", "origin"], path),
     files: files.length, top_dirs: new Set(files.filter(f => f.includes("/")).map(f => f.split("/")[0])).size,
@@ -42,7 +44,7 @@ export function readRepo(path: string, emails: Set<string>, run: GitRunner = git
     gaps: commits.slice(1).map((c, i) => c.at - commits[i]!.at),
   };
 }
-export const lifespanDays = (r: RepoFacts): number => Math.max(1, Math.floor((r.last - r.first) / 86400));
+export const lifespanDays = (r: RepoFacts): number => r.noHuman ? 0 : Math.max(1, Math.floor((r.last - r.first) / 86400));
 export function median(values: number[]): number {
   const v = [...values].sort((a, b) => a - b), m = Math.floor(v.length / 2);
   return v.length % 2 ? v[m]! : (v[m - 1]! + v[m]!) / 2;
@@ -50,7 +52,7 @@ export function median(values: number[]): number {
 export type Cause = [string, string];
 export function autopsy(repo: RepoFacts, all: RepoFacts[]): Cause[] {
   const findings: Cause[] = [];
-  const killer = all.filter(r => r !== repo && r.first >= repo.last && r.first - repo.last <= 14 * 86400)
+  const killer = repo.noHuman ? undefined : all.filter(r => r !== repo && !r.noHuman && r.first >= repo.last && r.first - repo.last <= 14 * 86400)
     .sort((a, b) => a.first - b.first || (a.name < b.name ? -1 : a.name > b.name ? 1 : 0))[0];
   if (killer) findings.push(["shiny_object", `killed by \`${killer.name}\`, whose first commit came ${Math.max(1, Math.floor((killer.first - repo.last) / 86400))} day(s) after this repo's last`]);
   if (["stripe", "billing", "payment", "checkout", "subscription", "paddle", "lemonsqueezy", "paywall"].some(h => repo.last_touched.includes(h)))
@@ -81,7 +83,7 @@ export function pulse(repo: RepoFacts, now: number = Date.now() / 1000): [number
   score += Math.min(15, Math.floor(repo.commits / 4));
   if (repo.commits >= 20) why.push(`${repo.commits} commits of momentum`);
   if (repo.remote) { score += 10; why.push("already on a remote"); }
-  if ((now - repo.last) / 86400 < 180) { score += 10; why.push("corpse is still warm (<6 months)"); }
+  if (!repo.noHuman && (now - repo.last) / 86400 < 180) { score += 10; why.push("corpse is still warm (<6 months)"); }
   if (repo.has_deploy) { score += 10; why.push("deploy config already exists"); }
   if (!repo.has_deploy) missing.push("deploy config");
   if (!repo.has_tests) missing.push("tests");

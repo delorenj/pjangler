@@ -27,6 +27,9 @@ export function registerGraveyardCli(program: Command): void {
     .option("--registry <location>", "Registry service URL or fixture path (default: http://localhost:8764)")
     .option("--days <n>", "No commits in N days = dead", positiveInt("--days"), 45)
     .option("--json <path>", "Write the full machine-readable report to PATH")
+    .option("--include-automated", "Count automated commits as activity (upstream-compatible output)")
+    .option("--sweep-min <n>", "Minimum repositories in a seven-day sweep (default: 3)", (value: string) => { const n = positiveInt("--sweep-min")(value); if (n < 1) throw new Error("--sweep-min must be positive"); return n; }, 3)
+    .option("--ignore-subject <regex>", "Ignore matching commit subjects (repeatable)", collect, [])
     .option("--include-foreign", "Include repos where you authored <20% of commits (clones, forks, work checkouts)")
     .option("--max <n>", "Stop after N repos", positiveInt("--max"), 60)
     .option("--redact", "Replace project names with project-1..n and hide paths, remotes and other names (for sharing)")
@@ -45,6 +48,9 @@ export function registerGraveyardCli(program: Command): void {
           days: options.days,
           json: options.json,
           includeForeign: Boolean(options.includeForeign),
+          includeAutomated: Boolean(options.includeAutomated),
+          sweepMin: options.sweepMin,
+          ignoreSubject: options.ignoreSubject,
           max: options.max,
           redact: Boolean(options.redact),
           me: options.me,

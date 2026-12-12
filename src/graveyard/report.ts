@@ -24,6 +24,9 @@ export interface GraveyardOptions {
   state: string | null;
   markResurrected?: string;
   match?: string;
+  includeAutomated?: boolean;
+  sweepMin?: number;
+  ignoreSubject?: string[];
 }
 
 export interface GraveyardIO {
@@ -188,10 +191,12 @@ export function runGraveyard(options: GraveyardOptions, io: GraveyardIO): number
   if (paths.length > 15) io.err(`reading ${paths.length} repos (a few seconds each on big histories)...`);
 
   const repos: Corpse[] = [];
+  const scanned: Corpse[] = [];
   const skipped: string[] = [];
   for (const path of paths) {
     const facts = readRepo(path, myEmails, io.git) as Corpse | null;
     if (!facts) continue;
+    scanned.push(facts);
     if (!options.includeForeign && myEmails.size && facts.mine / facts.commits < 0.2) {
       skipped.push(facts.name);
       continue;
@@ -201,6 +206,46 @@ export function runGraveyard(options: GraveyardOptions, io: GraveyardIO): number
     repos.push(facts);
   }
   const foreign = skipped.length;
+
+  const ignored = new Map<string, number>();
+  if (!options.includeAutomated) {
+    const patterns = [/pj migrate/i, /sync template/i, /\(gitmark\)/i, /checkpoint:/i, ...(options.ignoreSubject ?? []).map((s) => new RegExp(s, "i"))];
+    const groups = new Map<string, Array<{ repo: Corpse; commit: NonNullable<Corpse["history"]>[number] }>>();
+    for (const repo of scanned) for (const commit of repo.history ?? []) {
+      const key = commit.msg.trim().replace(/\s+(?=[0-9a-f]{7,40}$)(?=[0-9a-f]*[a-f])[0-9a-f]+$/i, "");
+      const group = groups.get(key) ?? []; group.push({ repo, commit }); groups.set(key, group);
+    }
+    const sweep = new Set<NonNullable<Corpse["history"]>[number]>();
+    for (const group of groups.values()) {
+      group.sort((a, b) => a.commit.at - b.commit.at);
+      const counts = new Map<Corpse, number>();
+      const delta = new Int32Array(group.length + 1);
+      let right = 0;
+      for (let left = 0; left < group.length; left++) {
+        while (right < group.length && group[right]!.commit.at - group[left]!.commit.at <= 7 * 86400) {
+          const repo = group[right++]!.repo; counts.set(repo, (counts.get(repo) ?? 0) + 1);
+        }
+        if (counts.size >= (options.sweepMin ?? 3)) { delta[left]!++; delta[right]!--; }
+        const repo = group[left]!.repo; const count = counts.get(repo)! - 1;
+        if (count) counts.set(repo, count); else counts.delete(repo);
+      }
+      let active = 0;
+      for (let i = 0; i < group.length; i++) { active += delta[i]!; if (active) sweep.add(group[i]!.commit); }
+    }
+    for (const repo of repos) {
+      repo.last_any = repo.last;
+      const human = (repo.history ?? []).filter((commit) => {
+        const automated = sweep.has(commit) || /\[bot\]\s*$/i.test(commit.author) || patterns.some((p) => p.test(commit.msg));
+        if (automated) ignored.set(commit.msg, (ignored.get(commit.msg) ?? 0) + 1);
+        return !automated;
+      });
+      repo.noHuman = human.length === 0;
+      if (human.length) {
+        repo.first = human[0]!.at;
+        repo.last = human[human.length - 1]!.at;
+      }
+    }
+  }
 
   if (options.redact) {
     [...repos].sort((a, b) => a.first - b.first).forEach((r, i) => {
@@ -214,9 +259,9 @@ export function runGraveyard(options: GraveyardOptions, io: GraveyardIO): number
   }
 
   const cutoff = io.now - options.days * 86400;
-  const silent = repos.filter((r) => r.last < cutoff);
-  const alive = repos.filter((r) => r.last >= cutoff);
-  const finished = silent.filter((r) => r.remote && r.has_readme && (r.has_deploy || r.has_tags));
+  const silent = repos.filter((r) => r.noHuman || r.last < cutoff);
+  const alive = repos.filter((r) => !r.noHuman && r.last >= cutoff);
+  const finished = silent.filter((r) => !r.noHuman && r.remote && r.has_readme && (r.has_deploy || r.has_tags));
   const dead = silent.filter((r) => !finished.includes(r)).sort((a, b) => b.last - a.last);
 
   for (const r of dead) {
@@ -225,7 +270,8 @@ export function runGraveyard(options: GraveyardOptions, io: GraveyardIO): number
     r.pulse = score; r.pulse_why = why; r.missing = missing;
     r.lifespan_days = lifespanDays(r);
   }
-  const drift = dead.filter((r) => r.registry_status === "active");
+  const drift = (options.includeAutomated ? dead : [...dead, ...finished]).filter((r) => r.registry_status === "active");
+  for (const r of drift) if (!r.causes) { r.causes = autopsy(r, repos); r.pulse = pulse(r, io.now)[0]; }
 
   // ---- census ----
   const totalDays = dead.reduce((sum, r) => sum + (r.lifespan_days ?? 0), 0);
@@ -244,6 +290,11 @@ export function runGraveyard(options: GraveyardOptions, io: GraveyardIO): number
   out(`GRAVEYARD REPORT · ${isoDay(io.now)}${registryMode ? " · source: pjangler registry" : ""}`);
   out("=".repeat(60));
   out(`repos scanned: ${repos.length + foreign}   alive: ${alive.length}   finished: ${finished.length}   dead: ${dead.length}   not yours (skipped): ${foreign}`);
+  const ignoredCount = [...ignored.values()].reduce((a, b) => a + b, 0);
+  if (!options.includeAutomated) {
+    const top = options.redact ? "redacted" : [...ignored].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).slice(0, 3).map(([s, n]) => `${s} (${n})`).join(", ") || "none";
+    out(`${ignoredCount} commits ignored as automated (top: ${top})`);
+  }
   if (finished.length) out(`finished (shipped, just stable — not corpses): ${finished.slice(0, 8).map((r) => r.name).join(", ")}`);
   if (skipped.length) {
     if (options.redact) out(`skipped as not-yours (by commit email): ${skipped.length} repo(s)`);
@@ -269,7 +320,7 @@ export function runGraveyard(options: GraveyardOptions, io: GraveyardIO): number
   } else {
     out(`combined lifespan of the dead: ~${totalDays} days of your life`);
     const oldest = dead.reduce((a, b) => (b.last < a.last ? b : a));
-    out(`oldest corpse: ${oldest.name} (silent since ${fmtDate(oldest.last)})`);
+    out(`oldest corpse: ${oldest.name} (${oldest.noHuman ? "no human commits" : `silent since ${fmtDate(oldest.last)}`})`);
 
     // ---- the dead ----
     out("\nTHE DEAD" + " ".repeat(24) + "lived      commits  cause of death");
@@ -298,11 +349,16 @@ export function runGraveyard(options: GraveyardOptions, io: GraveyardIO): number
     }
     const fear = dead.filter((r) => r.causes!.some((c) => c[0] === "deploy_fear"));
     if (fear.length) out(`- ${fear.length} finished project(s) never shipped. Building was never the problem.`);
-    if (drift.length) {
+    if (drift.length && dead.length) {
       const names = options.redact ? "" : `: ${drift.slice(0, 10).map((r) => r.project_id).join(", ")}${drift.length > 10 ? " …" : ""}`;
       out(`- ${drift.length} project(s) still marked active in the registry have been silent ${options.days}+ days${names}.`);
       out("  The registry says alive; git says otherwise. Recommit, or archive them honestly.");
     }
+  }
+
+  if (!dead.length && drift.length) {
+    const names = options.redact ? "" : `: ${drift.slice(0, 10).map((r) => r.project_id).join(", ")}${drift.length > 10 ? " …" : ""}`;
+    out(`${drift.length} project(s) still marked active in the registry have been silent ${options.days}+ days${names}.`);
   }
 
   // ---- relapse watch ----
@@ -316,6 +372,7 @@ export function runGraveyard(options: GraveyardOptions, io: GraveyardIO): number
         continue;
       }
       const name = options.redact ? r.name : res.name;
+      if (r.noHuman) { lines.push(`- ${name}: resurrected ${res.date}, no human commits found. It's dying again — decide: recommit or bury it honestly.`); continue; }
       const silentDays = Math.trunc((io.now - r.last) / 86400);
       if (silentDays > 14) lines.push(`- ${name}: resurrected ${res.date}, silent for ${silentDays} days since. It's dying again — decide: recommit or bury it honestly.`);
       else lines.push(`- ${name}: resurrected ${res.date}, last commit ${silentDays}d ago. Holding.`);
@@ -338,19 +395,22 @@ export function runGraveyard(options: GraveyardOptions, io: GraveyardIO): number
   }
 
   if (options.json) {
-    const pick = (r: Corpse) => ({ name: r.name, path: r.path, last: r.last, commits: r.commits, ...(r.project_id ? { project_id: r.project_id } : {}) });
-    const omit = new Set(["messages", "gaps", "last_touched", "real_name", "real_path"]);
+    const pick = (r: Corpse) => ({ name: r.name, path: r.path, last: r.noHuman ? null : r.last, ...(!options.includeAutomated ? { last_any: r.last_any } : {}), commits: r.commits, ...(r.project_id ? { project_id: r.project_id } : {}) });
+    const omit = new Set(["messages", "gaps", "last_touched", "real_name", "real_path", "history", "noHuman"]);
     io.writeJson(options.json, {
       generated: isoSeconds(io.now),
       days_threshold: options.days,
-      source: registryMode ? "registry" : "roots",
+      ...(!options.includeAutomated ? { automated_commits_ignored: ignoredCount } : {}),
+      ...(!options.includeAutomated || registryMode ? { source: registryMode ? "registry" : "roots" } : {}),
       alive: alive.map(pick),
       finished: finished.map(pick),
       unversioned: unversioned.map((u, i) => options.redact ? { name: `unversioned-${i + 1}`, path: "(redacted)" } : { name: basename(u), path: u }),
-      archived: archived.map((p, i) => options.redact ? { name: `archived-${i + 1}`, path: "(redacted)" } : { name: p.slug, path: p.repo_path, project_id: p.slug }),
-      planned: planned.length,
-      registry_drift: drift.map((r) => ({ name: r.name, project_id: r.project_id, last: r.last, cause: r.causes![0]![0], pulse: r.pulse })),
-      dead: dead.map((r) => Object.fromEntries(Object.entries(r).filter(([k]) => !omit.has(k)))),
+      ...(!options.includeAutomated || registryMode ? {
+        archived: archived.map((p, i) => options.redact ? { name: `archived-${i + 1}`, path: "(redacted)" } : { name: p.slug, path: p.repo_path, project_id: p.slug }),
+        planned: planned.length,
+        registry_drift: drift.map((r) => ({ name: r.name, project_id: r.project_id, last: r.noHuman ? null : r.last, cause: r.causes![0]![0], pulse: r.pulse })),
+      } : {}),
+      dead: dead.map((r) => ({ ...Object.fromEntries(Object.entries(r).filter(([k]) => !omit.has(k))), ...(r.noHuman ? { first: null, last: null } : {}) })),
     });
     out(`full report: ${options.json}`);
   }

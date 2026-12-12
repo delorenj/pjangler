@@ -518,6 +518,13 @@ cmd graveyard help="Autopsy dead projects (the registry, or directories you name
 	flag --json help="Write the full machine-readable report to PATH" {
 		arg <JSON>
 	}
+	flag --include-automated help="Count automated commits as activity (upstream-compatible output)"
+	flag --sweep-min help="Minimum repositories in a seven-day sweep (default: 3)" default="3" {
+		arg <SWEEP_MIN>
+	}
+	flag --ignore-subject help="Ignore matching commit subjects (repeatable)" default="" {
+		arg <IGNORE_SUBJECT>
+	}
 	flag --include-foreign help="Include repos where you authored <20% of commits (clones, forks, work checkouts)"
 	flag --max help="Stop after N repos" default="60" {
 		arg <MAX>
