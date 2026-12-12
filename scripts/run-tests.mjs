@@ -64,6 +64,7 @@ const GATES = [
  * place and can never be silently dropped from the chain.
  */
 const SUITES = [
+  "tests/pjan-247-graveyard-regressions.mjs",
   "tests/usage-portability.test.mjs",
   "tests/pjan-165-import-regressions.mjs",
   "tests/pjan-165-import-receipt-recovery.mjs",

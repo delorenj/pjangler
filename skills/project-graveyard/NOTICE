@@ -1,0 +1,9 @@
+Project Graveyard
+
+Original work by Shubham Saboo:
+https://github.com/Shubhamsaboo/awesome-llm-apps/tree/main/agent_skills/project-graveyard
+
+Licensed under the Apache License, Version 2.0:
+https://www.apache.org/licenses/LICENSE-2.0
+
+Modified for pjangler (PJAN-247): ported to TypeScript as pj graveyard and adapted for the pjangler project registry.

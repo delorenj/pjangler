@@ -1,0 +1,208 @@
+import "./helpers/hermetic-suite.mjs";
+// PJAN-247: `pj graveyard` — the registry-aware port of awesome-llm-apps'
+// project-graveyard. Scanner marker regression first (in-process), then the
+// built CLI end to end against fixture git repos with pinned dates and emails.
+import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { dirname, join, resolve } from "node:path";
+import { pathToFileURL } from "node:url";
+import { bundleDir, bundleSrc } from "./helpers/bundle-src.mjs";
+import { hermeticEnv, hermeticScratch } from "./helpers/hermetic-env.mjs";
+
+const cli = resolve(import.meta.dirname, "../dist/index.js");
+assert.ok(existsSync(cli), "dist/index.js is missing; run `npm run build` first");
+
+let passed = 0;
+const ok = (label) => { passed += 1; console.log(`  ok ${label}`); };
+
+// ---- 1. scanner: marker-named directories are not project markers ----------
+const dir = bundleDir("pjan-247-bundle-");
+const root = hermeticScratch("pjan-247-scan-");
+try {
+  const outfile = join(dir, "scan.mjs");
+  bundleSrc({ entryPoints: [resolve(import.meta.dirname, "../src/graveyard/scan.ts")], outfile });
+  const { findUnversioned } = await import(pathToFileURL(outfile).href);
+  mkdirSync(join(root, "false-marker", "package.json"), { recursive: true });
+  mkdirSync(join(root, "real-marker"));
+  writeFileSync(join(root, "real-marker", "package.json"), "{}");
+  mkdirSync(join(root, "symlink-dir-marker"));
+  symlinkSync(join(root, "false-marker", "package.json"), join(root, "symlink-dir-marker", "package.json"));
+  mkdirSync(join(root, "symlink-file-marker"));
+  symlinkSync(join(root, "real-marker", "package.json"), join(root, "symlink-file-marker", "package.json"));
+  assert.deepEqual(findUnversioned([root], []), [join(root, "real-marker"), join(root, "symlink-file-marker")]);
+  ok("marker-named directories are not unversioned projects");
+} finally {
+  rmSync(dir, { recursive: true, force: true });
+  rmSync(root, { recursive: true, force: true });
+}
+
+// ---- fixtures ---------------------------------------------------------------
+const work = hermeticScratch("pjan-247-cli-");
+const home = join(work, "home");
+const xdg = join(work, "xdg");
+const fx = join(work, "fx");
+const gitconfig = join(work, "gitconfig");
+mkdirSync(home, { recursive: true });
+mkdirSync(fx, { recursive: true });
+writeFileSync(gitconfig, "[user]\n\temail = me@example.com\n\tname = Me\n[init]\n\tdefaultBranch = main\n");
+const NOW = Math.floor(Date.now() / 1000);
+const DAY = 86400;
+const baseEnv = { HOME: home, XDG_CONFIG_HOME: xdg, GIT_CONFIG_GLOBAL: gitconfig, GIT_CONFIG_NOSYSTEM: "1", GIT_CEILING_DIRECTORIES: work, PJ_GRAVEYARD_STATE: undefined };
+
+function git(repo, args, extra = {}) {
+  const r = spawnSync("git", args, { cwd: repo, encoding: "utf8", env: hermeticEnv({ ...baseEnv, ...extra }) });
+  assert.equal(r.status, 0, `git ${args.join(" ")}: ${r.stderr}`);
+  return r.stdout;
+}
+function commit(name, daysAgo, msg, files, email = "me@example.com") {
+  const repo = join(fx, name);
+  if (!existsSync(join(repo, ".git"))) { mkdirSync(repo, { recursive: true }); git(repo, ["init", "-q"]); }
+  for (const f of files) {
+    mkdirSync(dirname(join(repo, f)), { recursive: true });
+    writeFileSync(join(repo, f), `${msg} ${f} ${daysAgo}\n`, { flag: "a" });
+    git(repo, ["add", "--", f]);
+  }
+  const ts = `@${NOW - daysAgo * DAY}`;
+  git(repo, ["commit", "-q", "-m", msg], { GIT_AUTHOR_DATE: ts, GIT_COMMITTER_DATE: ts, GIT_AUTHOR_EMAIL: email, GIT_COMMITTER_EMAIL: email });
+}
+// shiny_object: victim's last commit 300d ago, killer born 297d ago.
+for (let i = 0; i < 6; i++) commit("victim", 320 - i * 4, `work ${i}`, [`src/v${i}.js`]);
+for (let i = 0; i < 3; i++) commit("killer", 297 - i, `k ${i}`, [`src/k${i}.js`]);
+// deploy_fear: README, tests, 22 commits, no deploy config.
+commit("fear", 400, "init", ["README.md"]);
+for (let i = 1; i <= 21; i++) commit("fear", 400 - i, `feat ${i}`, [`src/f${i}.py`, `tests/test_${i}.py`]);
+// boilerplate_wall
+for (let i = 0; i < 6; i++) commit("boiler", 500 - i, `cfg ${i}`, ["package.json", "tsconfig.json", ".eslintrc.json"]);
+// payments_wall
+for (let i = 0; i < 4; i++) commit("pay", 600 - i * 5, `p ${i}`, [`src/p${i}.ts`]);
+commit("pay", 570, "stripe checkout", ["src/stripe/checkout.ts"]);
+// finished: README + deploy config + remote
+for (let i = 0; i < 3; i++) commit("done", 700 - i, `d ${i}`, ["README.md", "vercel.json", `src/x${i}.js`]);
+git(join(fx, "done"), ["remote", "add", "origin", "https://example.com/done.git"]);
+// foreign
+for (let i = 0; i < 5; i++) commit("foreign", 800 - i, `o ${i}`, [`src/o${i}.js`], "other@example.com");
+// alive
+commit("alive", 2, "🎉 ship — it", ["src/al.js"]);
+// unversioned
+mkdirSync(join(fx, "novcs"));
+writeFileSync(join(fx, "novcs", "package.json"), "{}");
+
+function pj(args, { env = {}, cwd = work } = {}) {
+  const r = spawnSync(process.execPath, [cli, ...args], { cwd, encoding: "utf8", env: hermeticEnv({ ...baseEnv, ...env }) });
+  return { status: r.status, stdout: r.stdout, stderr: r.stderr };
+}
+const defaultState = join(xdg, "pjangler", "graveyard.json");
+
+try {
+  // ---- 2. roots mode: every cause, finished, foreign, unversioned ----------
+  const report = join(work, "report.json");
+  let r = pj(["graveyard", fx, "--json", report, "--no-art"]);
+  assert.equal(r.status, 0, r.stderr);
+  const data = JSON.parse(readFileSync(report, "utf8"));
+  const cause = Object.fromEntries(data.dead.map((d) => [d.name, d.causes[0][0]]));
+  assert.equal(cause.victim, "shiny_object");
+  assert.match(data.dead.find((d) => d.name === "victim").causes[0][1], /killed by `killer`/);
+  assert.equal(cause.fear, "deploy_fear");
+  assert.equal(cause.boiler, "boilerplate_wall");
+  assert.equal(cause.pay, "payments_wall");
+  assert.deepEqual(data.finished.map((d) => d.name), ["done"]);
+  assert.deepEqual(data.alive.map((d) => d.name), ["alive"]);
+  assert.deepEqual(data.unversioned.map((d) => d.name), ["novcs"]);
+  assert.ok(!data.dead.some((d) => d.name === "foreign"), "foreign repo is skipped by commit email");
+  assert.match(r.stdout, /skipped as not-yours \(by commit email\): foreign/);
+  assert.equal(data.source, "roots");
+  assert.equal(data.dead.find((d) => d.name === "fear").pulse, 60);
+  ok("roots mode classifies every fixture like upstream");
+
+  // default state file under XDG_CONFIG_HOME
+  assert.ok(existsSync(defaultState), "state is on by default");
+  const state = JSON.parse(readFileSync(defaultState, "utf8"));
+  assert.ok(state.last_scan.dead.some((d) => d.name === "fear" && d.cause === "deploy_fear"));
+  ok("default state file lands in $XDG_CONFIG_HOME/pjangler/graveyard.json");
+
+  // determinism
+  const report2 = join(work, "report2.json");
+  r = pj(["graveyard", fx, "--json", report2, "--no-art", "--no-state"]);
+  const strip = (p) => { const j = JSON.parse(readFileSync(p, "utf8")); delete j.generated; return j; };
+  assert.deepEqual(strip(report2), strip(report));
+  ok("two scans produce the same report");
+
+  // --me claims the foreign repo
+  r = pj(["graveyard", fx, "--no-art", "--no-state", "--me", "other@example.com"]);
+  assert.match(r.stdout, /^foreign\s/m);
+  ok("--me claims commits under another email");
+
+  // ---- 3. --no-state writes nothing -----------------------------------------
+  rmSync(defaultState);
+  r = pj(["graveyard", fx, "--no-art", "--no-state"]);
+  assert.equal(r.status, 0);
+  assert.ok(!existsSync(defaultState), "--no-state must not write a state file");
+  ok("--no-state reads and writes nothing");
+
+  // ---- 4. redact: no names, paths or remotes leak; state keeps real names ---
+  const redacted = join(work, "redacted.json");
+  r = pj(["graveyard", fx, "--redact", "--json", redacted]);
+  const leak = /victim|killer|^fear\s|^boiler\s|^pay\s|novcs|example\.com|pjan-247-cli|"fear"|"pay"/m;
+  assert.doesNotMatch(r.stdout.replace(/full report: .*/, ""), leak);
+  assert.doesNotMatch(readFileSync(redacted, "utf8").replace(/"(deploy|payments|boilerplate)_\w+"/g, ""), leak);
+  assert.ok(JSON.parse(readFileSync(defaultState, "utf8")).last_scan.dead.some((d) => d.name === "fear"));
+  ok("--redact hides names, paths and remotes; state keeps real names");
+
+  // ---- 5. registry mode: drift, archived, planned, project ids -------------
+  const registry = join(work, "registry.yaml");
+  const project = (slug, status) => `  ${slug}:\n    name: ${slug}\n    slug: ${slug}\n    repo_path: ${join(fx, slug)}\n    description: ${slug} project\n    status: ${status}\n    source_artifacts: []\n    template:\n      commonproject:\n        enabled: false\n        primary_language: python\n    ticket_provider:\n      type: none\n    agents: {}\n    created_at: "2026-01-01T00:00:00Z"\n    updated_at: "2026-01-01T00:00:00Z"\n`;
+  writeFileSync(registry, `schema_version: 1\nprojects:\n${project("fear", "active")}${project("pay", "archived")}${project("boiler", "planned")}${project("alive", "active")}${project("victim", "active")}`);
+  const regReport = join(work, "registry.json");
+  r = pj(["graveyard", "--registry", registry, "--json", regReport, "--no-art"]);
+  assert.equal(r.status, 0, r.stderr);
+  const reg = JSON.parse(readFileSync(regReport, "utf8"));
+  assert.equal(reg.source, "registry");
+  assert.deepEqual(reg.dead.map((d) => d.name).sort(), ["fear", "victim"]);
+  assert.deepEqual(reg.registry_drift.map((d) => d.project_id).sort(), ["fear", "victim"]);
+  assert.deepEqual(reg.archived.map((d) => d.name), ["pay"]);
+  assert.equal(reg.planned, 1);
+  assert.match(r.stdout, /archived in registry \(buried on purpose, not autopsied\): pay/);
+  assert.match(r.stdout, /2 project\(s\) still marked active in the registry have been silent 45\+ days: victim, fear/);
+  assert.match(r.stdout, /source: pjangler registry/);
+  ok("registry mode: archived buried, planned skipped, active-but-dead flagged as drift");
+
+  // unreachable registry in registry mode is an error, not an empty graveyard
+  r = pj(["graveyard", "--registry", "http://127.0.0.1:9/", "--json", join(work, "x.json")]);
+  assert.equal(r.status, 1);
+  assert.equal(JSON.parse(r.stdout).ok, false);
+  ok("unreachable registry fails with an error envelope");
+
+  // ---- 6. mark-resurrected by project id + relapse watch -------------------
+  r = pj(["graveyard", "--registry", registry, "--mark-resurrected", "fear"]);
+  assert.equal(r.status, 0, r.stderr);
+  assert.match(r.stdout, /recorded: fear resurrected/);
+  assert.equal(JSON.parse(readFileSync(defaultState, "utf8")).resurrections[0].path, join(fx, "fear"));
+  r = pj(["graveyard", "--registry", registry, "--no-art"]);
+  assert.match(r.stdout, /RELAPSE WATCH[\s\S]*- fear: resurrected \d{4}-\d\d-\d\d, silent for \d+ days since\. It's dying again/);
+  r = pj(["graveyard", "--registry", registry, "--no-state", "--mark-resurrected", "fear"]);
+  assert.equal(r.status, 2);
+  ok("--mark-resurrected resolves a project id; relapse watch reports it");
+
+  // ---- 7. necromancer mode --------------------------------------------------
+  r = pj(["graveyard", "--registry", registry, "--match", "fear of shipping"]);
+  assert.equal(r.status, 0);
+  assert.match(r.stdout, /NECROMANCER[\s\S]*- fear \(dead, deploy fear, pulse 60\/100\)/);
+  r = pj(["graveyard", "--registry", registry, "--match", "zzz-nothing-like-it"]);
+  assert.match(r.stdout, /no prior attempts found/);
+  ok("--match finds prior attempts without scanning");
+
+  // ---- 8. pj init hint -----------------------------------------------------
+  const initArgs = ["init", "fear-tracker", "--registry", registry, "--skip-board", "--no-tui"];
+  const withState = pj(initArgs);
+  assert.match(withState.stderr, /graveyard: you already started something like this — fear \(deploy_fear, pulse 60\)/);
+  const noState = pj(initArgs, { env: { PJ_GRAVEYARD_STATE: join(work, "missing.json") } });
+  assert.doesNotMatch(noState.stderr, /graveyard:/);
+  assert.equal(withState.status, noState.status, "the hint never changes init's exit code");
+  assert.equal(withState.stdout, noState.stdout, "the hint never changes init's stdout");
+  ok("pj init prints one stderr hint only when a recorded corpse overlaps");
+} finally {
+  rmSync(work, { recursive: true, force: true });
+}
+
+console.log(`PJAN-247 graveyard regressions: ${passed} passed`);

@@ -61,6 +61,8 @@ import { isNotebookJsonInvocation, notebookParserFailureEnvelope, registerNotebo
 import { notebookEnvelopeExitCode, renderNotebookJson } from "./notebook/output";
 import { registerSkillsCli } from "./skills/cli";
 import { registerCrankCli } from "./crank/cli";
+import { registerGraveyardCli } from "./graveyard/cli";
+import { initHint } from "./graveyard/state";
 import { ImportProject } from "./commands/ImportProject";
 
 /** Red ✖ prefix for user-facing error lines. */
@@ -551,6 +553,9 @@ program
       await runRecipeSubsystem(name, { force: options.force, dryRun: options.dryRun });
       return;
     }
+    // PJAN-247 necromancer hint: one stderr line when a dead project already
+    // looks like this one. Reads only a recorded scan; never blocks or fails init.
+    if (name) initHint(name);
     await runProjectInit(name, options);
   });
 
@@ -1760,6 +1765,8 @@ program
 // subcommand: `pj skills --version` is skillex's version, not pjangler's.
 // Enabled here, after every other command exists, so no earlier command
 // inherits the setting.
+registerGraveyardCli(program);
+
 program.enablePositionalOptions();
 registerSkillsCli(program, exitAfterFlush);
 registerCrankCli(program);
