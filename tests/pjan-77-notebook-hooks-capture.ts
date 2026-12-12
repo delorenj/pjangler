@@ -1,36 +1,22 @@
-// PJAN-197 policy: what this suite controls, and what it deliberately does not.
+// PJAN-197: functional capture assertions and real deadline checks are separate.
+// Functional calls hold the monotonic deadline steady and give actual fixture
+// Git/projector children finite test-only scheduling headroom; production limits
+// are unchanged. Date.now stays real so lock contention/recovery remains bounded.
+// This is not an arbitrary-starvation guarantee: child waits and storage can
+// still exceed that headroom. Product timeout/lock semantics are independently
+// covered by tests/pjan-197-starvation-regressions.ts; the slow-call block below
+// uses real clocks and production children to check abort, teardown and return.
 //
-// A functional fixture here must not accidentally measure whether the machine
-// gave it a CPU. Three kinds of assertion live in this file and each is handled
-// differently:
-//
-//  1. FUNCTIONAL outcomes (first start and every canary are `primed`, SessionEnd
-//     is `captured`, a worker reaches `succeeded`, migration applies): these
-//     must hold however slow the machine is, so the fixture controls what it can
-//     and the product's deadlines stay what they ship (hook 4000ms/overall
-//     5000ms, SessionEnd 250ms advisory, projector 5000ms; none is widened for
-//     a test and no limits are overridden to hide a timeout). Where a deadline
-//     can still expire under extreme starvation (the 5000ms projector child, a
-//     git child at the SessionStart deadline) that is a REAL product outcome, an
-//     intentional fail-open, not a fixture bug: it is covered deterministically
-//     by tests/pjan-197-starvation-regressions.ts (a stubbed child that times
-//     out, with the diagnostic asserted) rather than by burning CPU here, and
-//     is reported apart from functional failures.
-//  2. DEADLINE behaviour (the slow-call section below): the hook is given a
-//     deliberately small budget and must abort, fail open and return. That is
-//     the intended timeout path and stays asserted with its outcome and
-//     diagnostic (no broad skips, no retries). Its fixture budget is not a
-//     product number; see SLOW_BUDGET_MS.
-//  3. LATENCY promises (CPU p95, fastest wall sample, blocked time): measured
-//     in quantities a busy machine cannot inflate. Where the kernel's
-//     accounting is missing, Linux fails and other platforms report a skip
-//     (tests/helpers/blocked-time-policy.mjs); the 3-of-19 allowance is
-//     justified at SLOW_CALL_ALLOWANCE. The wall-clock "fastest sample" check
-//     (PJAN-194) is unchanged and is expected to be the first assertion to
-//     move under extreme starvation; the documented contention case for this
-//     suite is equal-nice burners on the suite's own two CPUs.
+// Canary sampling is outside the functional boundary. Parent schedstat removes
+// only the parent's runnable delay, not a Git child's wait for a CPU, so blocked
+// residual and fastest-wall checks can still move under contention. The existing
+// 3-of-19 allowance trades sparse-tail sensitivity for shared-host tolerance.
+// Missing schedstat fails on Linux and is a reported node:test skip elsewhere;
+// CPU and fastest-wall checks run before that decision on every platform.
 import assert from "node:assert/strict";
 import childProcess, { spawnSync } from "node:child_process";
+import { randomUUID } from "node:crypto";
+import fs from "node:fs";
 import { syncBuiltinESMExports } from "node:module";
 import { test } from "node:test";
 import { hermeticEnv } from "./helpers/hermetic-env.mjs";
@@ -49,9 +35,43 @@ import { RecipeRegistry } from "../src/recipes/registry";
 import type { LifecycleContext } from "../src/recipes/types";
 import { listRemoteMutationJournals, mutationInputDigest, prepareRemoteMutation, transitionRemoteMutation } from "../src/notebook/remote-mutation-journal";
 import { summarizeCapture } from "../src/notebook/summarizer";
-import { listCaptureReceipts } from "../src/notebook/state";
+import { ensureNotebookState, listCaptureReceipts, withNotebookStateLock } from "../src/notebook/state";
 import { parseNoteEnvelope, sha256Hex, withNoteEnvelope } from "../src/notebook/notes";
 import { DEFAULT_NOTEBOOK_LIMITS, NOTEBOOK_POLICY_VERSION, NotebookError, type EffectiveNotebookConfigV1, type OpenNotebookNoteV1, type PjanglerNoteEnvelopeV1 } from "../src/notebook/types";
+
+// Hold only functional deadlines steady. The product exempts its held lock
+// token from expiry scans and revalidates ownership before writing; do not
+// rewrite lock records or freeze Date.now in this boundary.
+function functionalFixture<T>(run: () => T): T {
+  const monotonicNow = performance.now.bind(performance);
+  const child = childProcess.spawnSync;
+  const frozenMonotonic = monotonicNow();
+  const ownNow = Object.getOwnPropertyDescriptor(performance, "now");
+  Object.defineProperty(performance, "now", { configurable: true, value: () => frozenMonotonic });
+  (childProcess as { spawnSync: unknown }).spawnSync = ((command: string, args: readonly string[] = [], options: Record<string, unknown> = {}) => {
+    const boundedChild = command === "git" || (command === "/usr/bin/python3" && args.includes("-I"));
+    if (boundedChild) assert.ok(typeof options.timeout === "number" && Number.isFinite(options.timeout) && options.timeout > 0 && options.timeout <= 5_000,
+      `${command}: functional headroom requires a finite positive production child timeout <= 5000ms; got ${String(options.timeout)}`);
+    return child(command, args as string[], { ...options,
+      timeout: boundedChild ? 30_000 : options.timeout as number | undefined,
+      env: command === "git" ? hermeticEnv() : hermeticEnv((options.env as NodeJS.ProcessEnv | undefined) ?? {}),
+    });
+  }) as unknown as typeof childProcess.spawnSync;
+  syncBuiltinESMExports();
+  const restore = () => {
+    (childProcess as { spawnSync: unknown }).spawnSync = child;
+    syncBuiltinESMExports();
+    if (ownNow) Object.defineProperty(performance, "now", ownNow);
+    else Reflect.deleteProperty(performance, "now");
+  };
+  try {
+    const result = run();
+    if (result instanceof Promise) return result.finally(restore) as T;
+    restore();
+    return result;
+  } catch (error) { restore(); throw error; }
+}
+
 
 function git(repo: string, args: string[]): void {
   const result = spawnSync("git", args, { cwd: repo, encoding: "utf8", env: hermeticEnv() });
@@ -133,6 +153,28 @@ try {
   const stateRoot = join(workspace, "state");
   const module = new NotebookModule({ registryPath, stateRoot, env: { HOME: join(workspace, "home") }, clientFactory: () => fakeClient as never });
   const sessionPayload = { session_id: "capture-session", cwd: repo, client_name: "claude-code", hook_event_name: "SessionStart" };
+  const functionalDateNow = Date.now;
+  const functionalWriteFileSync = fs.writeFileSync;
+  const functionalPerformanceDescriptor = Object.getOwnPropertyDescriptor(performance, "now");
+  const functionalSpawnSync = childProcess.spawnSync;
+  interface Mark { at: number; cpu: NodeJS.CpuUsage; sched: { onCpuMs: number; queuedMs: number } | null }
+  interface Span { wallMs: number; cpuMs: number; blockedMs: number | null }
+  const readSched = (): Mark["sched"] => {
+    try {
+      const [onCpuNs, queuedNs] = readFileSync("/proc/self/schedstat", "utf8").trim().split(/\s+/u).map(Number);
+      return Number.isFinite(onCpuNs) && Number.isFinite(queuedNs) ? { onCpuMs: onCpuNs! / 1e6, queuedMs: queuedNs! / 1e6 } : null;
+    } catch { return null; }
+  };
+  const mark = (): Mark => ({ at: performance.now(), cpu: process.cpuUsage(), sched: readSched() });
+  const spanBetween = (from: Mark, to: Mark): Span => {
+    const wallMs = to.at - from.at;
+    const used = process.cpuUsage(from.cpu);
+    const blockedMs = from.sched && to.sched ? Math.max(0, wallMs - (to.sched.onCpuMs - from.sched.onCpuMs) - (to.sched.queuedMs - from.sched.queuedMs)) : null;
+    return { wallMs, cpuMs: (used.user + used.system) / 1_000, blockedMs };
+  };
+  const startSpans: Span[] = [];
+  const endSpans: Span[] = [];
+  await functionalFixture(async () => {
   const started = await runSessionStartHook(module, sessionPayload, { now: () => new Date("2026-08-19T12:00:00.000Z"), spawnWorker() {} });
   assert.equal(started.outcome, "primed");
   writeFileSync(join(repo, "README.md"), "# Alpha\n\nAfter capture.\n");
@@ -207,57 +249,57 @@ try {
   // ambiguous retry/restart above, and a verification/adapter failure below.
   registry.notebook = { ...registry.notebook, limits: { ...(registry.notebook?.limits ?? {}), note_max_bytes: 4_096 } };
   saveProjectRegistry(registry, registryPath);
-  // PJAN-194: each hook call is measured against the clock and against the
-  // scheduler. Wall clock (performance.now) is what the operator waits for, but
-  // it also includes every moment the kernel spent running someone else. The
-  // kernel says which part that was: /proc/self/schedstat holds, for this
-  // thread, the time spent on a CPU and the time spent RUNNABLE BUT WAITING for
-  // one (run_delay). So wall = on-CPU + queued behind other work + blocked
-  // (sleeping, fsync, lock or child-process waits). A busy neighbour only adds
-  // to the queued part; the hook's own work is the other two. process.cpuUsage
-  // (user+system of this process) is the on-CPU part for the whole process. See
-  // the budget assertions below for how each is used.
-  interface Mark { at: number; cpu: NodeJS.CpuUsage; sched: { onCpuMs: number; queuedMs: number } | null }
-  interface Span { wallMs: number; cpuMs: number; blockedMs: number | null }
-  const readSched = (): Mark["sched"] => {
-    try {
-      const [onCpuNs, queuedNs] = readFileSync("/proc/self/schedstat", "utf8").trim().split(/\s+/u).map(Number);
-      return Number.isFinite(onCpuNs) && Number.isFinite(queuedNs) ? { onCpuMs: onCpuNs! / 1e6, queuedMs: queuedNs! / 1e6 } : null;
-    } catch { return null; } // not Linux, or no CONFIG_SCHED_INFO: blockedTimePolicy fails the check on Linux and skips it, reported, elsewhere
-  };
-  const mark = (): Mark => ({ at: performance.now(), cpu: process.cpuUsage(), sched: readSched() });
-  const spanBetween = (from: Mark, to: Mark): Span => {
-    const wallMs = to.at - from.at;
-    const used = process.cpuUsage(from.cpu);
-    const blockedMs = from.sched && to.sched ? Math.max(0, wallMs - (to.sched.onCpuMs - from.sched.onCpuMs) - (to.sched.queuedMs - from.sched.queuedMs)) : null;
-    return { wallMs, cpuMs: (used.user + used.system) / 1_000, blockedMs };
-  };
-  const startSpans: Span[] = [];
-  const endSpans: Span[] = [];
+  // Functional success no longer shares the real deadline tests' clocks.
+  });
+  assert.equal(Date.now, functionalDateNow);
+  assert.equal(fs.writeFileSync, functionalWriteFileSync);
+  assert.equal(childProcess.spawnSync, functionalSpawnSync);
+  assert.deepEqual(Object.getOwnPropertyDescriptor(performance, "now"), functionalPerformanceDescriptor, "monotonic clock restored after functional fixtures");
+  const lockBoundaryRoot = join(workspace, "functional-lock-boundary");
+  const lockBoundaryPath = join(ensureNotebookState(lockBoundaryRoot, "alpha").locks, "admission.lock");
+  const heldToken = randomUUID();
+  writeFileSync(lockBoundaryPath, `${JSON.stringify({ schema_version: 1, token: heldToken, pid: process.pid,
+    acquired_at: new Date().toISOString(), expires_at: new Date(Date.now() + 10_000).toISOString() })}\n`, { mode: 0o600 });
+  const busyStarted = performance.now();
+  assert.throws(() => functionalFixture(() => withNotebookStateLock(lockBoundaryRoot, "alpha", 30, () => "unexpected")),
+    (error: unknown) => error instanceof NotebookError && error.code === "TIMEOUT" && /lock is busy/u.test(error.message));
+  assert.ok(performance.now() - busyStarted < 1_000, "functional fixture must not strand a real busy admission lock");
+  assert.ok(existsSync(lockBoundaryPath), "a busy lock is not removed by the timed-out contender");
+  writeFileSync(lockBoundaryPath, `${JSON.stringify({ schema_version: 1, token: heldToken, pid: process.pid,
+    acquired_at: new Date(Date.now() - 20_000).toISOString(), expires_at: new Date(Date.now() - 1_000).toISOString() })}\n`);
+  assert.equal(functionalFixture(() => withNotebookStateLock(lockBoundaryRoot, "alpha", 200, () => "recovered")), "recovered");
+  assert.equal(existsSync(lockBoundaryPath), false, "expired lock recovery and release stay functional");
+  assert.equal(Date.now, functionalDateNow);
+  assert.equal(fs.writeFileSync, functionalWriteFileSync);
+  assert.equal(childProcess.spawnSync, functionalSpawnSync);
+  assert.deepEqual(Object.getOwnPropertyDescriptor(performance, "now"), functionalPerformanceDescriptor);
+  // PJAN-197: a synchronous Git/Python child can be starved even when the
+  // parent is blocked. Parent schedstat cannot subtract that child runnable
+  // delay. Missing schedstat means reduced coverage, not an equivalent check.
   for (let index = 0; index < 19; index++) {
     const canaryPayload = { session_id: `canary-${String(index).padStart(2, "0")}`, cwd: repo, client_name: "claude-code", hook_event_name: "SessionStart" };
     const startFrom = mark();
-    const canaryStart = await runSessionStartHook(module, canaryPayload, { now: () => new Date(`2026-08-19T13:${String(index).padStart(2, "0")}:00.000Z`), spawnWorker() {} });
+    const canaryStart = await functionalFixture(() => runSessionStartHook(module, canaryPayload, { now: () => new Date(`2026-08-19T13:${String(index).padStart(2, "0")}:00.000Z`), spawnWorker() {} }));
     startSpans.push(spanBetween(startFrom, mark()));
     assert.equal(canaryStart.outcome, "primed");
     if (index % 3 !== 0) writeFileSync(join(repo, "README.md"), `# Alpha\n\nCanary change ${index}.\n`);
     const endFrom = mark();
-    const canaryClose = runSessionCloseHook(module, { ...canaryPayload, hook_event_name: "SessionEnd" }, { now: () => new Date(`2026-08-19T13:${String(index).padStart(2, "0")}:01.000Z`), spawnWorker() {} });
+    const canaryClose = functionalFixture(() => runSessionCloseHook(module, { ...canaryPayload, hook_event_name: "SessionEnd" }, { now: () => new Date(`2026-08-19T13:${String(index).padStart(2, "0")}:01.000Z`), spawnWorker() {} }));
     endSpans.push(spanBetween(endFrom, mark()));
     assert.equal(canaryClose.outcome, "captured");
     assert.ok(canaryClose.receiptId);
-    const canaryWorker = await runCaptureWorker(module, "alpha", canaryClose.receiptId!);
+    const canaryWorker = await functionalFixture(() => runCaptureWorker(module, "alpha", canaryClose.receiptId!));
     assert.equal(canaryWorker.receipt.state, "succeeded");
     assert.equal(canaryWorker.receipt.summary_mode, "deterministic-fallback");
   }
 
   const failurePayload = { session_id: "canary-failed-verification", cwd: repo, client_name: "claude-code", hook_event_name: "SessionStart" };
-  assert.equal((await runSessionStartHook(module, failurePayload, { now: () => new Date("2026-08-19T14:00:00.000Z"), spawnWorker() {} })).outcome, "primed");
-  const failureClose = runSessionCloseHook(module, { ...failurePayload, hook_event_name: "SessionEnd" }, { now: () => new Date("2026-08-19T14:00:01.000Z"), spawnWorker() {} });
+  assert.equal((await functionalFixture(() => runSessionStartHook(module, failurePayload, { now: () => new Date("2026-08-19T14:00:00.000Z"), spawnWorker() {} }))).outcome, "primed");
+  const failureClose = functionalFixture(() => runSessionCloseHook(module, { ...failurePayload, hook_event_name: "SessionEnd" }, { now: () => new Date("2026-08-19T14:00:01.000Z"), spawnWorker() {} }));
   assert.ok(failureClose.receiptId);
   const hostileUnknown = ["/private/runtime/path", "password", "fixture-value"].join(":");
   const failedVerificationModule = new NotebookModule({ registryPath, stateRoot, env: { HOME: join(workspace, "home") }, clientFactory: () => ({ async listNotes() { throw new Error(hostileUnknown); } }) as never });
-  const failedVerification = await runCaptureWorker(failedVerificationModule, "alpha", failureClose.receiptId!);
+  const failedVerification = await functionalFixture(() => runCaptureWorker(failedVerificationModule, "alpha", failureClose.receiptId!));
   assert.equal(failedVerification.receipt.state, "retry-exhausted");
   assert.equal(failedVerification.receipt.error_category, "INTERNAL_ERROR");
   assert.equal(failedVerification.receipt.diagnostic, "Project Notebook encountered an unexpected internal error");
@@ -290,58 +332,59 @@ try {
   }
   assert.ok(factualClaims > 0);
   assert.ok(traceableClaims / factualClaims >= 0.95, `expected >=95% traceable fallback claims, got ${traceableClaims}/${factualClaims}`);
+  // Canary sampling brackets each restored functional call; deadline tests use real clocks.
   const percentile95 = (values: number[]): number => [...values].sort((a, b) => a - b)[Math.ceil(values.length * 0.95) - 1] ?? Infinity;
   const fastest = (values: number[]): number => Math.min(...values);
   // The budgets are the product's promises, not regression-sensitivity gauges:
   // 2000ms and 250ms (hook_session_end_timeout_ms) are what the hook may take,
   // so a change that stays inside them is not a violation, and none is made here.
-  // Why 3 of 19 (PJAN-197; PJAN-194 introduced it without the reasoning). The
-  // old check was the p95 of 19 WALL samples, and p95 of 19 is the maximum
-  // (index ceil(19*0.95)-1 = 18): it tolerated no slow call at all, in the one
-  // quantity a neighbour can inflate, which is why it failed on busy machines.
-  // The quantity is now blocked time, which CPU contention cannot inflate but
-  // I/O contention can: an fsync behind another agent's gate on the same disk,
-  // a page fault, a wait on a libuv helper thread, and (SessionStart only) a
-  // git child's own time queued for a CPU, all count as "blocked" for this
-  // thread. Those hit a few calls at random, so the allowance is 3 (16%): four
-  // or more over budget (21%) is no longer a stalled disk but a hook that
-  // blocks as a habit. Trade-off, stated: a regression that pushes at most 3 of
-  // 19 calls past the budget is NOT caught by this check (CPU p95 and the
-  // fastest wall sample still bound the rest), in exchange for no longer
-  // failing on a shared disk. No run measured so far came near the allowance
-  // (the over-budget count is printed below so the distribution can be
-  // collected); tighten it when that data says a smaller number is safe.
+  // Parent schedstat removes only parent runnable delay. I/O, lock waits and
+  // a synchronous child's scheduling delay remain in the blocked residual.
+  // Keep the existing 3-of-19 allowance (15.8%): four rejects; regressions that
+  // affect at most three calls can pass this check, unlike CPU p95 or an
+  // all-calls fastest-wall regression. Log the real distribution, not a cause.
   const SLOW_CALL_ALLOWANCE = 3;
-  // PJAN-194: the foreground budgets promise that the hook's WORK is small. A p95
-  // of wall-clock readings cannot test that on a machine that is also doing other
-  // things: the reading is work plus whatever the scheduler took away, and the
-  // tail of 19 samples is exactly where the scheduler shows up (PJAN-132 widened
-  // it on CI; a heavy local run then broke it at 538.9ms). Three measures that
-  // load cannot inflate replace it, with the budgets themselves unchanged and no
-  // CI-dependent slack. Each covers what the others cannot:
-  //  - CPU time p95: the work the hook did, tail included. A regression that
-  //    burns CPU, in every call or only in some, is over budget however idle or
-  //    busy the machine is.
-  //  - Wall-clock FASTEST sample: load only ever adds waiting, so the best of 19
-  //    is an upper bound on the hook's unloaded latency. It catches work that
-  //    every call does but CPU time cannot see or a starved process undercounts
-  //    (a spin on the wall clock gets a fraction of a core when contended).
-  //  - BLOCKED time (wall minus on-CPU minus queued-for-a-CPU, from the kernel's
-  //    scheduler accounting): sleeping, fsync, lock and child-process waits,
-  //    which contention does not create. More than SLOW_CALL_ALLOWANCE of 19
-  //    calls blocked past the budget is a regression that hits SOME calls, which
-  //    neither of the above sees (the fastest sample is clean, CPU is idle).
-  for (const [name, spans, budgetMs] of [["SessionStart", startSpans, 2_000], ["SessionEnd", endSpans, 250]] as const) {
-    assert.ok(percentile95(spans.map((span) => span.cpuMs)) < budgetMs, `${name} CPU p95 ${percentile95(spans.map((span) => span.cpuMs))}ms exceeded ${budgetMs}ms`);
-    assert.ok(fastest(spans.map((span) => span.wallMs)) < budgetMs, `${name} fastest of ${spans.length} calls took ${fastest(spans.map((span) => span.wallMs))}ms, over the ${budgetMs}ms budget: every call is slow, not just a loaded one`);
-    const policy = blockedTimePolicy({ platform: process.platform, available: spans.every((span) => span.blockedMs !== null) });
+  const budgetResult = (count: number, missing: boolean, cpu = 1): Span[] => Array.from({ length: 19 }, (_, index) => ({ wallMs: index < count ? 2_001 : 1, cpuMs: cpu, blockedMs: missing ? null : index < count ? 2_001 : 1 }));
+  // Synthetic and measured spans use this evaluator, including the landed
+  // Linux-fail/non-Linux-skip policy. Only the live caller reports a host skip.
+  const blockedPolicy = (name: string, spans: Span[], budgetMs: number, platform = process.platform, synthetic = false) => {
+    const cpu95 = percentile95(spans.map((span) => span.cpuMs));
+    assert.ok(cpu95 < budgetMs, `${name} CPU p95 ${cpu95}ms exceeded ${budgetMs}ms`);
+    const fastestWall = fastest(spans.map((span) => span.wallMs));
+    assert.ok(fastestWall < budgetMs, `${name} fastest of ${spans.length} calls took ${fastestWall}ms, over the ${budgetMs}ms budget: every call is slow, not just a loaded one`);
+    const policy = blockedTimePolicy({ platform, available: spans.every((span) => span.blockedMs !== null) });
     if (policy.action === "fail") assert.fail(`${name}: ${policy.reason}`);
-    if (policy.action === "skip") { await test(`${name} blocked-time budget`, { skip: policy.reason }, () => {}); continue; }
-    const blocked = spans.map((span) => span.blockedMs!);
-    const overBudget = blocked.filter((value) => value > budgetMs);
-    console.log(`pjan-77 notebook hooks/capture: ${name} blocked over ${budgetMs}ms: ${overBudget.length} of ${spans.length} (allowed ${SLOW_CALL_ALLOWANCE})`);
-    assert.ok(overBudget.length <= SLOW_CALL_ALLOWANCE, `${name}: ${overBudget.length} of ${spans.length} calls spent more than ${budgetMs}ms blocked (sleeping, fsync, lock or child waits: ${overBudget.map((value) => Math.round(value)).join(",")}ms), allowed ${SLOW_CALL_ALLOWANCE}; the CPU was idle and a neighbour cannot cause this`);
+    if (policy.action === "skip") return policy;
+    const overBudget = spans.map((span) => span.blockedMs!).filter((value) => value > budgetMs);
+    if (!synthetic) console.log(`pjan-77 notebook hooks/capture: ${name} blocked over ${budgetMs}ms: ${overBudget.length} of ${spans.length} (allowed ${SLOW_CALL_ALLOWANCE})`);
+    assert.ok(overBudget.length <= SLOW_CALL_ALLOWANCE, `${name}: ${overBudget.length} of ${spans.length} calls spent more than ${budgetMs}ms in parent blocked residual (fsync, lock, child wait including child scheduling: ${overBudget.map((value) => Math.round(value)).join(",")}ms), allowed ${SLOW_CALL_ALLOWANCE}`);
+    return policy;
+  };
+  for (const count of [0, 3]) blockedPolicy("synthetic SessionStart", budgetResult(count, false), 2_000, "linux", true);
+  assert.throws(() => blockedPolicy("synthetic SessionStart", budgetResult(4, false), 2_000, "linux", true), /4 of 19 calls/u);
+  assert.throws(() => blockedPolicy("synthetic missing-schedstat", budgetResult(0, true), 2_000, "linux", true), /unreadable on Linux/u);
+  assert.equal(blockedPolicy("synthetic missing-schedstat", budgetResult(0, true), 2_000, "darwin", true).action, "skip");
+  for (const platform of ["linux", "darwin"] as const) {
+    assert.throws(() => blockedPolicy("synthetic missing-schedstat", budgetResult(0, true, 2_001), 2_000, platform, true), /CPU p95/u);
+    assert.throws(() => blockedPolicy("synthetic missing-schedstat", Array.from({ length: 19 }, () => ({ wallMs: 2_001, cpuMs: 1, blockedMs: null })), 2_000, platform, true), /fastest/u);
   }
+  for (const [name, spans, budgetMs] of [["SessionStart", startSpans, 2_000], ["SessionEnd", endSpans, 250]] as const) {
+    const policy = blockedPolicy(name, spans, budgetMs);
+    if (policy.action === "skip") await test(`${name} blocked-time budget`, { skip: policy.reason }, () => {});
+  }
+
+  // Product deadline, child-error and expired-own-lock diagnostics are covered
+  // by pjan-197-starvation-regressions.ts. Keep the independent non-timeout
+  // storage failure here, outside the functional boundary.
+  const fsync = fs.fsyncSync;
+  fs.fsyncSync = (() => { throw new Error("controlled non-timeout fsync fault"); }) as typeof fs.fsyncSync;
+  syncBuiltinESMExports();
+  let storageFailure;
+  try { storageFailure = await runSessionStartHook(module, { ...sessionPayload, session_id: "forced-storage-failure" }, { now: () => new Date("2026-08-19T15:02:00.000Z"), spawnWorker() {} }); }
+  finally { fs.fsyncSync = fsync; syncBuiltinESMExports(); }
+  assert.equal(storageFailure.outcome, "failed-open");
+  assert.match(storageFailure.stderr, /unexpected internal error/u);
+  assert.doesNotMatch(storageFailure.stderr, /timed out|unavailable|budget/u, "non-timeout storage errors are not deadline failures");
 
   // A shared monotonic SessionStart deadline covers Git snapshotting and the
   // remote Overview request. The fetch observes the abort signal; no dangling
@@ -478,7 +521,10 @@ try {
       call = null;
       assert.ok(current.fetchAt === null || current.signal, `slow-${index}: the Overview request was dispatched without an AbortSignal, so nothing can stop it at the deadline`);
       assert.equal(slowResult.outcome, "failed-open");
-      assert.match(slowResult.stderr, /timed out|unavailable|budget/u);
+      assert.match(slowResult.stderr, current.fetchAt === null
+        ? /SessionStart budget exhausted(?: with an incomplete baseline)?; failed open/u
+        : /Overview unavailable: .*timed out/u,
+      `slow-${index}: deadline exhaustion and aborted Overview have distinct diagnostics`);
       // Whatever the path (aborted request, or the budget already spent by the
       // time the request was due), the hook must not fail open before its own
       // deadline: nothing failed, it was only slow.
