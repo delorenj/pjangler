@@ -38,6 +38,14 @@ import type { TrustedCopierIdentity } from "../lifecycle/preflight";
 import type { NotebookPlanV1 } from "../notebook/observation";
 import { NotebookRecipe } from "./NotebookRecipe";
 import { ensureKrebsScope, KREBS_SCOPE_RULE_ID, krebsScopeDisabled } from "../parity/krebs-scope";
+import {
+  AGENT_ENROLLMENT_OPT_IN_ENV,
+  AGENT_ENROLLMENT_SKIP_ENV,
+  agentEnrollmentDisabled,
+  agentEnrollmentOptedIn,
+  BOARD_AGENT_SESSION_ENROLLMENT_ID,
+  ensureAgentSessionEnrollment,
+} from "../parity/board-enrollment";
 import { applyStandardSchemaToNewBoard } from "../parity/rules";
 
 export interface ProjectRecipeInput {
@@ -476,7 +484,7 @@ export class ProjectRecipe extends Recipe<ProjectRecipeInput | ProjectInitPlan> 
       }
 
       if (errors.length === 0 && mode === "create") {
-        const projectLifecycle = await this.initializeOwnedChecks(transactionContext);
+        const projectLifecycle = await this.initializeOwnedChecks(transactionContext, this.checks.filter((check) => check.id !== BOARD_AGENT_SESSION_ENROLLMENT_ID));
         logs.push(...projectLifecycle.logs);
         errors.push(...projectLifecycle.errors);
         changedFiles.push(...projectLifecycle.changedFiles);
@@ -496,10 +504,11 @@ export class ProjectRecipe extends Recipe<ProjectRecipeInput | ProjectInitPlan> 
         }
       }
 
-      if (errors.length === 0 && normalized.selectedRuleIds?.length) {
+      const selectedInitRules = normalized.selectedRuleIds?.filter((id) => id !== BOARD_AGENT_SESSION_ENROLLMENT_ID) ?? [];
+      if (errors.length === 0 && selectedInitRules.length) {
         migrationReport = publicMigration(await this.registry.migrateRules(
           { ...transactionContext, dryRun: false },
-          normalized.selectedRuleIds,
+          selectedInitRules,
         ));
         changedFiles.push(...migrationReport.changedFiles);
         const migrationPhases = migrationReport.results.map((result) => ({
@@ -742,6 +751,26 @@ export class ProjectRecipe extends Recipe<ProjectRecipeInput | ProjectInitPlan> 
           refreshPlanFromCanonicalManifest(plan);
         } catch (error) {
           errors.push(`project manifest refresh after external effects failed: ${error instanceof Error ? error.message : String(error)}`);
+        }
+      }
+
+      if (errors.length === 0 && registryFinalizerEligible && !ctx.dryRun && plan.project.ticket_provider.state === "linked") {
+        // PJAN-250: membership is a permission grant, so it is opt-in. Optional
+        // like the Krebs scope: a failure is a warning, never an error or a rollback.
+        if (agentEnrollmentDisabled() || !agentEnrollmentOptedIn()) {
+          phases.push({
+            id: "project.optional:agent-session-enrollment",
+            status: "skipped",
+            changedFiles: [],
+            message: agentEnrollmentDisabled()
+              ? `Agent Session enrollment disabled by ${AGENT_ENROLLMENT_SKIP_ENV}`
+              : `automatic Agent Session enrollment is off; the owner enables it with ${AGENT_ENROLLMENT_OPT_IN_ENV}=1`,
+          });
+        } else {
+          const enrollment = ensureAgentSessionEnrollment({ repoRoot: targetDir, dryRun: false });
+          logs.push(`Agent Session enrollment (${enrollment.status}): ${enrollment.summary}`, ...enrollment.details);
+          if (enrollment.status === "blocked") warnings.push(`${BOARD_AGENT_SESSION_ENROLLMENT_ID}: ${enrollment.summary}`);
+          phases.push({ id: "project.optional:agent-session-enrollment", status: enrollment.status === "applied" ? "changed" : enrollment.status === "noop" ? "unchanged" : "skipped", changedFiles: [], message: enrollment.summary });
         }
       }
 

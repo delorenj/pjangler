@@ -145,6 +145,16 @@ pjangler describe --json         # machine-parseable, for agent context
 pjangler describe --interactive  # tick off fixable findings, press A to apply
 ```
 
+`board.agent-session-enrollment` (PJAN-250) makes the Agent Session Plane user a
+member of the board a repo links, through `px identity enroll --agent-session`.
+Granting membership is a permission change, so `pj init` does it only with
+`PJ_AGENT_SESSION_ENROLL=1`; `PJ_SKIP_AGENT_ENROLLMENT=1` always turns it off.
+`pj migrate board.agent-session-enrollment` enrols explicitly, without the opt-in,
+and always asks px to reconcile current membership. Once px confirms, pj records it
+outside the repo under `$XDG_STATE_HOME/pjangler/agent-session-enrollment/` (or
+`~/.local/state`). The audit passes on that record and warns without one; the
+record can go stale if membership is removed later, which a migrate re-checks.
+
 Subsystem presence and subsystem correctness are reported separately: presence
 comes from marker files on disk, parity from the recipe's own audit rules. A
 subsystem that was never installed reads `absent`, not `broken`.

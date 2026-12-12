@@ -393,7 +393,7 @@ export function checkPassLists(root, exceptions = PASS_LIST_EXCEPTIONS) {
 }
 
 /** What the preamble leaves in a suite's env besides its grants. */
-const PREAMBLE_KEEPS = new Set([...Object.keys(PASSTHROUGH), "HOME", "TMPDIR", "PYTHONDONTWRITEBYTECODE", "PJ_SKIP_KREBS_SCOPE"]);
+const PREAMBLE_KEEPS = new Set([...Object.keys(PASSTHROUGH), "HOME", "TMPDIR", "PYTHONDONTWRITEBYTECODE", "PJ_SKIP_KREBS_SCOPE", "PJ_SKIP_AGENT_ENROLLMENT"]);
 
 /**
  * Names a suite READS from process.env (`process.env.X`, `process.env["X"]`,

@@ -360,6 +360,7 @@ export function hermeticEnv(fixture = {}, { pass = [] } = {}) {
   // suite that tests that rule unsets this (fixture value undefined) and puts
   // fakes on KREBS_BIN / FLUME_BIN.
   env.PJ_SKIP_KREBS_SCOPE = "1";
+  env.PJ_SKIP_AGENT_ENROLLMENT = "1";
   if (!Object.hasOwn(fixture, "HOME")) env.HOME = hermeticDefaultHome();
   for (const [name, value] of Object.entries(fixture)) {
     if (value === undefined) delete env[name];

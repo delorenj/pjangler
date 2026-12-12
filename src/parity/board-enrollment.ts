@@ -1,211 +1,171 @@
+import { spawnSync } from "node:child_process";
+import { randomUUID } from "node:crypto";
+import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { homedir } from "node:os";
+import { dirname, join } from "node:path";
+import type { Context, RecipeOwnedCheck } from "./rules";
+
 /**
- * PJAN-244: Enroll the Agent Session user on every board created by pj init.
+ * board.agent-session-enrollment (PJAN-250): the Agent Session Plane user is a
+ * member of the board a repo links, so agent sessions write as it instead of
+ * getting a 403 and falling back to the owner's key.
  *
- * This rule ensures that:
- * - The Agent Session user is enrolled on newly created boards
- * - Enrollment uses the same identity and method as px identity enroll --all-boards
- * - The board is immediately usable by agent sessions (no 403 or fallback to owner's key)
- * - The enrollment happens during board creation in pj init, not as a post-step
- * - The implementation is idempotent: rerunning pj init on an already-enrolled
- *   board does not re-enroll or error
+ * pjangler only orchestrates. px owns the identity and the method:
+ * `px identity enroll --agent-session` fills in the user, display name and key
+ * reference from px's own constants, says when a workspace is not applicable,
+ * is idempotent, and verifies membership with the user's own key.
+ *
+ * Membership is a Plane fact, not a repo fact, so the record pj keeps lives
+ * outside the repo (a repo file would dirty the tree after the link commit):
+ * `$XDG_STATE_HOME/pjangler/agent-session-enrollment/<board_id>.json`. It is
+ * written only after px confirms and verifies membership.
+ *
+ * Granting membership is a permission change, so `pj init` does it only when the
+ * owner opts in with PJ_AGENT_SESSION_ENROLL=1 (ProjectRecipe). An explicit
+ * `pj migrate board.agent-session-enrollment` is a deliberate act and always
+ * asks px to reconcile current membership; it never trusts the record.
+ * PJ_SKIP_AGENT_ENROLLMENT=1 turns everything off; the test harness pins it.
  */
-
-import { existsSync, readFileSync } from "node:fs";
-import { join } from "node:path";
-import type { AuditFinding, Context, MigrationRuleResult, RecipeOwnedCheck } from "./rules";
-
 export const BOARD_AGENT_SESSION_ENROLLMENT_ID = "board.agent-session-enrollment";
 export const TITLE = "Agent Session user enrolled on board";
+export const AGENT_ENROLLMENT_SKIP_ENV = "PJ_SKIP_AGENT_ENROLLMENT";
+export const AGENT_ENROLLMENT_OPT_IN_ENV = "PJ_AGENT_SESSION_ENROLL";
 
-export interface AgentSessionIdentity {
-  boardId: string;
-  workspace: string;
-  identifier: string;
-  sessionToken?: string;
+const PX_TIMEOUT_MS = 180_000;
+const MEMBER_ROLES: unknown[] = [15, 20, "member", "admin"];
+const CONFIRMED_ACTIONS = ["created", "updated", "reactivated", "unchanged"];
+
+type Binding = { board_id: string; workspace: string; identifier: string };
+
+export interface AgentSessionEnrollmentOutcome {
+  status: "applied" | "noop" | "skipped" | "blocked";
+  summary: string;
+  details: string[];
+  changedFiles: string[];
+  wroteNothing: boolean;
 }
 
-function audit(ctx: Context): AuditFinding {
-  const projectPath = join(ctx.repoRoot, ".project.json");
-  if (!existsSync(projectPath)) {
-    return {
-      id: BOARD_AGENT_SESSION_ENROLLMENT_ID,
-      title: TITLE,
-      status: "pass",
-      summary: "Board creation or sync: Agent Session enrollment not applicable yet",
-      details: ["Board does not exist yet; enrollment happens during pj init creation phase"],
-      fixable: false,
-    };
-  }
+const outcome = (status: AgentSessionEnrollmentOutcome["status"], summary: string, details: string[] = []): AgentSessionEnrollmentOutcome =>
+  ({ status, summary, details, changedFiles: [], wroteNothing: true });
 
-  const projectText = readFileSync(projectPath, "utf8");
-  let project: { ticket_provider?: { board_id?: string; workspace?: string; identifier?: string; state?: string } } | null;
+export const agentEnrollmentDisabled = (): boolean => process.env[AGENT_ENROLLMENT_SKIP_ENV]?.trim() === "1";
+export const agentEnrollmentOptedIn = (): boolean => process.env[AGENT_ENROLLMENT_OPT_IN_ENV]?.trim() === "1";
+
+/** The linked Plane board this repo binds, or why there is nothing to enrol. */
+function binding(repoRoot: string): Binding | string {
+  if (agentEnrollmentDisabled()) return `Agent Session enrollment disabled by ${AGENT_ENROLLMENT_SKIP_ENV}`;
   try {
-    project = JSON.parse(projectText);
+    const project = JSON.parse(readFileSync(join(repoRoot, ".project.json"), "utf8"));
+    const provider = project?.ticket_provider;
+    if (project?.status !== "active" || provider?.type !== "plane" || provider?.state !== "linked") return "No active project with a linked Plane board";
+    if (![provider.board_id, provider.workspace, provider.identifier].every((value) => typeof value === "string" && value.trim())) return "Linked board binding is incomplete";
+    if (!/^[a-zA-Z0-9_-]+$/.test(provider.board_id)) return "Invalid board id";
+    return { board_id: provider.board_id, workspace: provider.workspace, identifier: provider.identifier };
   } catch {
-    return {
-      id: BOARD_AGENT_SESSION_ENROLLMENT_ID,
-      title: TITLE,
-      status: "pass",
-      summary: "Board enrollment: .project.json not valid JSON yet",
-      details: [],
-      fixable: false,
-    };
+    return "No readable project manifest";
   }
-
-  if (!project?.ticket_provider?.board_id) {
-    return {
-      id: BOARD_AGENT_SESSION_ENROLLMENT_ID,
-      title: TITLE,
-      status: "skip",
-      summary: "Board not linked yet; enrollment will be applied when board is linked",
-      details: ["ticket_provider.board_id not present; enrollment guarded until board creation"],
-      fixable: false,
-    };
-  }
-
-  const boardId = project.ticket_provider.board_id;
-  const enrollmentMarker = join(ctx.repoRoot, ".bmad", "enroll", "agent-session", boardId);
-
-  // Check for existing enrollment records
-  if (existsSync(enrollmentMarker)) {
-    // Enrollment marker exists - verify it's valid and matches the current board
-    const markerText = readFileSync(enrollmentMarker, "utf8");
-    if (markerText.trim()) {
-      try {
-        const identity = JSON.parse(markerText) as AgentSessionIdentity;
-
-        if (identity.boardId === boardId && identity.workspace && identity.identifier) {
-          return {
-            id: BOARD_AGENT_SESSION_ENROLLMENT_ID,
-            title: TITLE,
-            status: "pass",
-            summary: "Agent Session user is enrolled on board with expected identity",
-            details: [
-              `Board ${boardId} enrollment verified for workspace ${identity.workspace} and identifier ${identity.identifier}`,
-              "Enrollment marker is valid and matches current binding",
-            ],
-            fixable: false,
-          };
-        }
-      } catch {
-        // Invalid marker JSON - will be fixed by migrate
-      }
-    }
-
-    // Enrollment marker exists but is invalid or mismatched
-    return {
-      id: BOARD_AGENT_SESSION_ENROLLMENT_ID,
-      title: TITLE,
-      status: "warn",
-      summary: "Board enrollment marker found but may be stale or inconsistent",
-      details: [
-        `enrollment marker exists at ${ctx.repoRoot}/.bmad/enroll/agent-session/${boardId}`,
-        `Board is linked (${boardId}) but marker contents do not match`,
-        `Run pj migrate ${BOARD_AGENT_SESSION_ENROLLMENT_ID} to repair enrollment`,
-      ],
-      fixable: true,
-    };
-  }
-
-  // No enrollment marker found. PJAN-249: this is advisory, not a gate. pj does
-  // not enrol anyone yet (real enrollment through px identity enroll is
-  // PJAN-250), so a hard fail here failed every fresh `pj init` that linked a
-  // board, after the board was already linked, for a step pj cannot perform.
-  if (project.ticket_provider.state === "linked" || project.ticket_provider.state === "planned") {
-    return {
-      id: BOARD_AGENT_SESSION_ENROLLMENT_ID,
-      title: TITLE,
-      status: "warn",
-      summary: "Board is linked; Agent Session enrollment is not verified",
-      details: [
-        `Board ${boardId} has no Agent Session enrollment record`,
-        `Agent sessions targeting this board may need the owner's key or get 403`,
-        `Enroll the Agent Session user with: px identity enroll --all-boards (not automated yet, PJAN-250)`,
-      ],
-      fixable: false,
-    };
-  }
-
-  // Board is planned (not yet created) - enrollment will happen during create phase
-  return {
-    id: BOARD_AGENT_SESSION_ENROLLMENT_ID,
-    title: TITLE,
-    status: "pass",
-    summary: "Board enrollment not yet applicable (board is planned, not linked)",
-    details: [
-      `.project.json ticket_provider.state is "${project.ticket_provider.state}", so the enrollment will be applied during the board creation phase of pj init`,
-    ],
-    fixable: false,
-  };
 }
 
-function migrate(ctx: Context): MigrationRuleResult {
-  const projectPath = join(ctx.repoRoot, ".project.json");
-  if (!existsSync(projectPath)) {
-    return {
-      id: BOARD_AGENT_SESSION_ENROLLMENT_ID,
-      title: TITLE,
-      status: "noop",
-      summary: "No enrollment needed (no .project.json)",
-      changedFiles: [],
-      details: ["Project not yet initialized"],
-    };
-  }
+function recordPath(board: Binding): string {
+  const stateHome = process.env.XDG_STATE_HOME || join(homedir(), ".local", "state");
+  return join(stateHome, "pjangler", "agent-session-enrollment", `${board.board_id}.json`);
+}
 
-  const projectText = readFileSync(projectPath, "utf8");
-  let project: { ticket_provider?: { board_id?: string; workspace?: string; identifier?: string; state?: string } } | null;
+/** The confirmation record for this exact binding, or null. */
+function readRecord(board: Binding): { enrolled_at: string; role: unknown } | null {
   try {
-    project = JSON.parse(projectText);
+    const record = JSON.parse(readFileSync(recordPath(board), "utf8"));
+    const matches = record.board_id === board.board_id && record.workspace === board.workspace && record.identifier === board.identifier;
+    if (!matches || !MEMBER_ROLES.includes(record.role) || typeof record.enrolled_at !== "string" || !record.enrolled_at) return null;
+    return record;
   } catch {
-    return {
-      id: BOARD_AGENT_SESSION_ENROLLMENT_ID,
-      title: TITLE,
-      status: "noop",
-      summary: "No enrollment needed (.project.json not valid)",
-      changedFiles: [],
-      details: [],
-    };
+    return null;
   }
+}
 
-  if (!project?.ticket_provider?.board_id) {
-    return {
-      id: BOARD_AGENT_SESSION_ENROLLMENT_ID,
-      title: TITLE,
-      status: "noop",
-      summary: "No enrollment needed (no board linked)",
-      changedFiles: [],
-      details: ["ticket_provider.board_id not present"],
-    };
+/** px confirmed and verified membership of exactly this board. */
+function confirmed(result: any, board: Binding): { role: unknown; action: string } | null {
+  if (result?.ok !== true || result.applied !== true) return null;
+  const entry = Array.isArray(result.boards) ? result.boards.find((item: any) => item?.identifier === board.identifier) : undefined;
+  if (!entry || entry.project_id !== board.board_id || !MEMBER_ROLES.includes(entry.role) || !CONFIRMED_ACTIONS.includes(entry.action)) return null;
+  const verified = Array.isArray(result.verified?.boards)
+    && result.verified.boards.some((item: any) => item?.identifier === board.identifier && item?.project_id === board.board_id);
+  return verified ? { role: entry.role, action: entry.action } : null;
+}
+
+function writeRecord(board: Binding, userId: unknown, role: unknown, action: string): string | null {
+  const path = recordPath(board);
+  const tmp = `${path}.${randomUUID()}.tmp`;
+  try {
+    mkdirSync(dirname(path), { recursive: true });
+    const body = { ...board, user_id: userId ?? null, role, enrolled_at: new Date().toISOString(), px_action: action };
+    writeFileSync(tmp, `${JSON.stringify(body)}\n`, { mode: 0o600 });
+    renameSync(tmp, path);
+    return null;
+  } catch (error) {
+    try { rmSync(tmp, { force: true }); } catch { /* best effort */ }
+    return error instanceof Error ? error.message : String(error);
   }
+}
 
-  const boardId = project.ticket_provider.board_id;
-  if (project.ticket_provider.state === "skipped" || project.ticket_provider.state === undefined || project.ticket_provider.state === null) {
-    return {
-      id: BOARD_AGENT_SESSION_ENROLLMENT_ID,
-      title: TITLE,
-      status: "noop",
-      summary: "Board creation skipped",
-      changedFiles: [],
-      details: ["ticket_provider.state is 'skipped' or undefined, no enrollment required"],
-    };
+/**
+ * Enrol the Agent Session user on the linked board through px, and record it
+ * once px confirms. Never throws. A dry run runs nothing.
+ */
+export function ensureAgentSessionEnrollment(ctx: Pick<Context, "repoRoot" | "dryRun">): AgentSessionEnrollmentOutcome {
+  const board = binding(ctx.repoRoot);
+  if (typeof board === "string") return outcome("skipped", board);
+  const bin = process.env.PX_BIN?.trim() || "px";
+  const args = ["identity", "enroll", "--agent-session", "--workspace", board.workspace, "--board", board.identifier, "--apply", "--json"];
+  if (ctx.dryRun) return outcome("applied", `would run ${bin} ${args.join(" ")}`, ["dry run: nothing was run"]);
+
+  const run = spawnSync(bin, args, { cwd: ctx.repoRoot, encoding: "utf8", shell: false, timeout: PX_TIMEOUT_MS, maxBuffer: 4 * 1024 * 1024 });
+  const tail = [run.error?.message, run.stderr, run.stdout].filter(Boolean).join("\n").slice(-1200);
+  if (run.error || run.status !== 0) return outcome("blocked", `px enrollment failed (exit ${run.status ?? "?"})`, [tail]);
+  let result: any;
+  try {
+    result = JSON.parse(run.stdout);
+  } catch {
+    return outcome("blocked", "px enrollment returned invalid JSON", [tail]);
   }
+  if (result?.ok === true && result.applicable === false) return outcome("skipped", String(result.reason || "Agent Session enrollment not applicable"));
 
-  // PJAN-249: the old body wrote a marker and reported "Enrolled Agent Session
-  // user" without calling Plane, so the record claimed an enrollment that never
-  // happened. Until pj performs it for real (PJAN-250), migrate says what to run.
-  return {
-    id: BOARD_AGENT_SESSION_ENROLLMENT_ID,
-    title: TITLE,
-    status: "noop",
-    summary: "Agent Session enrollment is not automated yet; run px identity enroll",
-    changedFiles: [],
-    details: [
-      `Board ${boardId} (${project.ticket_provider.identifier || "unknown identifier"}): run px identity enroll --all-boards`,
-      "Real enrollment from pj init is tracked as PJAN-250",
-    ],
-  };
+  const membership = confirmed(result, board);
+  if (!membership) return outcome("blocked", "px did not confirm Agent Session membership", [tail]);
+  const failure = writeRecord(board, result.user?.id, membership.role, membership.action);
+  if (failure) return outcome("blocked", `Could not save enrollment record: ${failure}`);
+  return outcome(membership.action === "unchanged" ? "noop" : "applied", `Agent Session membership ${membership.action} for ${board.identifier}`);
 }
 
 export function createBoardAgentSessionEnrollmentChecks(): RecipeOwnedCheck[] {
-  return [{ id: BOARD_AGENT_SESSION_ENROLLMENT_ID, title: TITLE, audit, migrate }];
+  const base = { id: BOARD_AGENT_SESSION_ENROLLMENT_ID, title: TITLE, scope: "host" as const };
+  return [{
+    ...base,
+    audit(ctx) {
+      const board = binding(ctx.repoRoot);
+      if (typeof board === "string") return { ...base, status: "skip", summary: board, details: [], fixable: false };
+      // The record is px's confirmation, kept so the audit stays offline and fast.
+      // It can go stale (membership removed later); migrate always re-asks px.
+      const record = readRecord(board);
+      if (record) {
+        return {
+          ...base,
+          status: "pass",
+          summary: `Agent Session membership of ${board.identifier} confirmed by px on ${record.enrolled_at}`,
+          details: [`pj migrate ${BOARD_AGENT_SESSION_ENROLLMENT_ID} re-checks it against Plane`],
+          fixable: false,
+        };
+      }
+      return {
+        ...base,
+        status: "warn",
+        summary: `Agent Session membership of ${board.identifier} is not confirmed`,
+        details: [`run pj migrate ${BOARD_AGENT_SESSION_ENROLLMENT_ID}`, "it enrols the user through px (identity enroll, Agent Session preset)"],
+        fixable: true,
+      };
+    },
+    migrate(ctx) {
+      return { ...base, ...ensureAgentSessionEnrollment(ctx) };
+    },
+  }];
 }

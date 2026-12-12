@@ -158,6 +158,7 @@ const SUITES = [
   "tests/pjan-17-canonical-binding-regressions.mjs",
   "tests/board-schema-regressions.mjs",
   "tests/pjan-krebs-scope-regressions.mjs",
+  "tests/pjan-250-agent-session-enrollment-regressions.mjs",
   "tests/lifecycle-declaration-regressions.mjs",
   "tests/pjan-126-gitignore-policy-regressions.mjs",
   "tests/skillex-init-regressions.mjs",
