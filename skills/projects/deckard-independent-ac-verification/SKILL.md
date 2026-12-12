@@ -1,0 +1,14 @@
+---
+name: deckard-independent-ac-verification
+description: Use when auditing Deckard ACs. Isolate live mux probes.
+---
+
+# Independent Deckard acceptance verification
+
+- Read the sanitized criteria before any prior findings; distinguish the historical revision from current HEAD. Do not let an accepted ADR substitute for a new execution.
+- Pin `CARGO`, `RUSTC`, `RUSTDOC`, and prepend the selected toolchain `bin` to `PATH`; give every verifier a unique scratch `CARGO_TARGET_DIR`. Run `cargo test -p deckard-core` and `bash scripts/check-core-purity.sh` independently, retaining full logs.
+- Inspect actual property generators and table assertions, not just green test counts. Keep the `libc` ban intact: prefer dependency-free enumeration and fixed-seed synthetic timelines, with rationale adjacent to guard or test.
+- Never run the historical `spikes/m0-pipe/run-spike.sh` against the operator environment: it edits the shared permissions cache and has broad process cleanup. For a live mux reproduction, use a unique zellij session, private `XDG_CONFIG_HOME`, `XDG_CACHE_HOME`, `XDG_DATA_HOME`, `ZELLIJ_CONFIG_DIR`, and unique `tmux -L` socket; grant only the private absolute wasm path in the private permissions cache; clean up only exact unique names. Do not specify a nonexistent `ZELLIJ_CONFIG_FILE` (startup can fail) or a long `TMUX_TMPDIR` (Unix socket path overflow).
+- **Never run `deckard run` with an attached HID device for an audit.** A private `HOME` does not isolate USB access or the host's agent registry. Exercise a hardware-free library seam instead. If a resolver is needed, give it a prevalidated fake **absolute executable** path so lookup cannot silently fall back to a real operator binary; verify the fake is invoked before interpreting output. Do not touch the operator's device, registry, or services.
+- The spike harness records `Line.at` when stdout arrives; returning that timestamp after JSON parsing is **not** parsed-event latency. For a verifier-only scratch copy, timestamp after successful decode and active-tab match, fail on every missed switch and enforce a distinct target. Drain pre-switch events and causally correlate each measured event with its switch: a queued matching event from before the switch cannot prove latency. Report actual per-switch logs, timestamps, and exit codes, not aggregate counts alone; label any measurement lacking causal attribution inconclusive. Preserve the checked-in harness and historical ADR while recording private run samples explicitly as new evidence.
+- Write one JSON row per enumerated AC containing the complete criterion, verdict, concrete file/line or log evidence, observed result, and existing ticket owner. Classify blocking/material/cosmetic findings and explicitly mark inaccessible handback or review evidence UNVERIFIABLE instead of inferring it.

@@ -1,0 +1,23 @@
+---
+name: plane-provenance-contract
+description: Use when scoping provenance. Separate capture and cause.
+---
+
+# Plane provenance contract coordination
+
+Use for cross-owner Plane command/activity/history interface work, especially Candystore, Bloodbank and Pilot. This is a read-only coordination workflow, not an approved wire schema or implementation authority.
+
+1. Load `krebs`, `pilot` and `project-lifecycle`. Read named live tickets and the owning repos' committed proposals first. Check `lifecycle:human`: never edit or comment on those tickets. Krebs alone dispatches implementation; a peer contract proposal is not dispatch.
+2. Read original evidence rather than relying on summaries. Candystore history session IDs may be canonical correlation UUIDs rather than native Hermes session IDs. If `session_search` cannot resolve one, use the supplied event handle with `GET /events/<event-id>/raw` and extract only needed prompt/reply fields. Do not repeatedly search a nonexistent session or dump the whole telemetry envelope with repeated conversation history.
+3. Verify live `/dapr/subscribe` and one raw capture fact. An events-only consumer does not retain original commands merely because it stores invocation IDs, prompt text or command digests. Never add a command-stream consumer without owner agreement; a workqueue consumer can interfere with command execution.
+4. Separate command capture from provider causation. A complete original command plus an integrity-bound retrieval reference can prove retention, not that it caused a particular Plane activity. Require a proved native request/write-to-signed-activity carrier. Actor, ticket correlation, timestamps, arbitrary unproven headers and desired-state readback are not causal witnesses.
+5. Reuse existing trusted capture/outbox and immutable history boundaries. Name producer, durable owner, exact retrieval surface, separate envelope ID and command ID, digest algorithm/canonicalization and content pointer. Any additive field or schema revision is a proposal until the owning producer agrees. Never invent event types or revive retired managed receipts.
+6. Keep durability stages separate: journal commit, stream publish acknowledgment, history-store commit and downstream projection. HTTP 200 may mean poison DROP. Confirm full-content retrieval and digest before claiming retention; a digest alone is not an archive or issuer authentication. Changing confirmation state does not belong inside an immutable capture fact.
+7. Preserve historical raw facts. Do not enrich an already-used envelope ID and expect idempotent ingestion to update it. Inspect duplicate behavior: `ON CONFLICT DO NOTHING` does not detect divergent content. Identical replay, conflicting same-ID payloads and compatible late evidence need separate semantics.
+8. Define exactness and privacy before publishing full commands. JSONB raw is semantic JSON, not original wire bytes. NUL sanitation, truncation, redaction and unsupported numbers must not be described as full capture. Never send secret-bearing content into an unauthenticated history endpoint; host publication remains loopback-only and remote access authenticated.
+9. Inventory each actual writer/capture boundary. Gateway invocation capture does not cover direct tick, repair, PM or Pickup Chip writes automatically. Preserve direct versus ancestor causation; never fabricate commands or infer manual origin from missing links.
+10. Preserve one-to-many activity fanout, webhook-before-response, uncertain/partial outcomes, restart and replay. Late evidence changes derived history, not raw facts. Frozen traversal must freeze evidence revisions as well as membership, with late/provenance-only changes discoverable independently of occurrence timestamps.
+11. Do not reserve or exercise TEST fixtures before contract and isolation agreement. Never reuse production durable `candystore-events` against a second database. Human-held means zero automatic edits/comments; unassigned remains normal.
+12. Send a concrete owner decision request through the registered `bloodbank.agent.invocation.start` route with explicit target, agent attribution and proposal-only scope. Avoid acknowledgment loops. Verify publication through a gateway queued fact/command handle when available; do not claim acceptance or execution from publish success. Record consequential recommendations with pillars and retain project memory as attributed proposals, not deployed facts.
+
+A specific candidate may extend an existing queued capture fact, but this skill establishes no chosen schema, native carrier, retention policy or live change.

@@ -6,7 +6,7 @@ pipeline-status:
 
 mise is the mandatory, uniform tooling/env layer. Every repo carries the same contract:
 a `mise.toml` and a `.mise/scripts/` directory, AGENTS.md→CLAUDE.md/GEMINI.md linking, and
-DeLoSecrets-injected env on directory enter.
+op/DeLoSecrets-injected env on directory enter.
 
 ## The standard `mise.toml`
 
@@ -20,7 +20,7 @@ _.file = [".env"]                                 # load .env (produced by op in
 [hooks]
 enter = [
   "{{config_root}}/.mise/scripts/link-agentfiles.sh",   # refresh AGENTS.md symlinks
-  "op inject -i .env.op > .env",                        # materialize secrets from DeLoSecrets
+  "op inject -i .env.op > .env",                        # materialize secrets from DeLoSecrets (op)
 ]
 
 [[watch_files]]
@@ -61,7 +61,7 @@ Runs on `enter` and whenever `AGENTS.md` changes (the `watch_files` trigger). Ed
 
 ## Secrets: `.env.op` → `op inject` → `.env`
 
-- `.env.op` is committed and holds **only DeLoSecrets references**, e.g.
+- `.env.op` is committed and holds **only op:// DeLoSecrets references**, e.g.
   `PLANE_33GOD_API_KEY=op://DeLoSecrets/Plane33God/api_key`.
 - On directory enter, mise runs `op inject -i .env.op > .env`, materializing real values into
   `.env` (gitignored). `_.file = [".env"]` then loads them into the environment.
@@ -69,7 +69,14 @@ Runs on `enter` and whenever `AGENTS.md` changes (the `watch_files` trigger). Ed
 - **Never commit `.env`.** Ensure `.gitignore` excludes `.env`, `.env.*` (but keep `.env.op`).
   See [[shell-snapshot-secret-leak-recurrence]] for the burn procedure if a secret leaks.
 
-## Agent-hooks / skill fan-out additions (adopted layer, not yet in base template)
+## Historical agent-layer recipe — skill portions retired
+
+> **User policy, 2026-10-10:** do not install the skill tasks, enter hooks, or
+> manifest watchers shown in the historical example below. Remove existing ones
+> with `skillex integrations retire-mise` (preview, then `--apply`); use `skillex`
+> directly. Never repin `skills-sync`/`skills:sync` or recreate wrapper tasks.
+> Hook dialect generation is separate; preserve unrelated hook tasks. The
+> template owner must stop regenerating skill-operation tasks during migration.
 
 A repo that adopts the project-scoped agent layer (see
 [project-scoped-hooks.md](project-scoped-hooks.md)) extends the mise contract — these are

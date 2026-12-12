@@ -44,13 +44,18 @@ The **PM** that works the repo is a separate concern with its own tool. `flume h
   Machine-wide backup, editor, and client-CLI patterns stay in the effective
   global ignore; `.agents/` is the only canonical agent-config tree in Git.
 - **Agents are memory- and event-wired by default.** Hindsight recall/retain + Bloodbank emit/consume are part of provisioning. Machine-global Hindsight scripts live in one folder (`~/.agents/hooks/hindsight`), and machine-global Bloodbank lifecycle hooks invoke one publisher (`~/.agents/hooks/bloodbank/publish.py --client <agent> --hook <event>`).
-- **Hooks and skills fan out from the repo, per-dev.** A repo that adopts the project-scoped agent layer commits one hooks SSOT + one skill manifest (`.agents/skills.json`, declaring `packs[]` and/or `skills[]`) and lets `mise enter` run `provision-packs.py` then `sync-skills.py` to securely install them into each dev's six supported local CLIs (see [references/project-scoped-hooks.md](references/project-scoped-hooks.md); pack mechanics → **agent-config-fanout** `references/skill-packs.md`).
+- **Resume from the shared event trail.** Existing startup bindings use the
+  Bloodbank hub's `candystore-context` handler. For a manual handoff, run
+  `candystore context latest` in the registered project; a newly registered
+  project may have no history yet. Read `candystore-context` for scope and coverage.
+- **Skills use Skillex directly, not mise tasks or enter hooks.** Keep `.agents/skills.json` as the selection source and route skill operations to `skillex-skill-registry`. Remove existing skill-operation mise tasks and their call edges with `skillex integrations retire-mise` (preview, then `--apply`); never repin or recreate the wrappers. `provision-packs.py` / `sync-skills.py` are retired writers. Hook dialect generation is separate and still belongs to `agent-config-fanout`. Fix template generation within the authorized rollout scope so skill tasks cannot return.
 - **Templates are version-locked.** pjangler runs its vendored `templates/commonproject` submodule; the employee template is version-locked inside Flume.
 
 ## Route by intent
 
 | You want to… | Read |
 |---|---|
+| Recover recent project work when resuming or switching agent CLIs (`candystore context latest`) | [candystore-context](../candystore-context/SKILL.md) |
 | Create a new project / bootstrap CommonProject | [references/project-creation.md](references/project-creation.md) |
 | Set up or fix mise (mise.toml, .mise/scripts, AGENTS.md linking, `op inject .env.op`) | [references/mise-conventions.md](references/mise-conventions.md) |
 | Install / re-install BMAD with the standard modules + tools | [references/bmad-init.md](references/bmad-init.md) |
@@ -75,7 +80,7 @@ Two commands, two tools. pjangler owns the repo; Flume owns who works in it.
 ## Cross-cutting rules
 
 - `AGENTS.md` is the source of truth; `CLAUDE.md` and `GEMINI.md` are symlinks to it.
-- Secrets live in `.env.op` (DeLoSecrets references); `mise enter` runs `op inject -i .env.op > .env`. Never commit `.env`.
+- Secrets live in `.env.op` (op:// DeLoSecrets references); `mise enter` runs `op inject -i .env.op > .env`. Never commit `.env`.
 - Client-specific roots such as `.claude/` and `.codex/` are generated local
   projections, not canonical project state. Never add repo unignore rules for
   them; edit `.agents/` and regenerate.
