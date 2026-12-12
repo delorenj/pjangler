@@ -120,7 +120,7 @@ function audit(ctx: Context): AuditFinding {
       details: [
         `Board ${boardId} has no Agent Session enrollment record`,
         `Agent sessions targeting this board may need the owner's key or get 403`,
-        `Enroll the Agent Session user with: px identity enroll --all-boards (pj does not do it yet, PJAN-250)`,
+        `Enroll the Agent Session user with: px identity enroll --all-boards (not automated yet, PJAN-250)`,
       ],
       fixable: false,
     };
@@ -197,7 +197,7 @@ function migrate(ctx: Context): MigrationRuleResult {
     id: BOARD_AGENT_SESSION_ENROLLMENT_ID,
     title: TITLE,
     status: "noop",
-    summary: "pj does not enrol the Agent Session user yet; run px identity enroll",
+    summary: "Agent Session enrollment is not automated yet; run px identity enroll",
     changedFiles: [],
     details: [
       `Board ${boardId} (${project.ticket_provider.identifier || "unknown identifier"}): run px identity enroll --all-boards`,
