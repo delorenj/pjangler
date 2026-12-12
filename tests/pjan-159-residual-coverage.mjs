@@ -25,16 +25,19 @@ import "./helpers/hermetic-suite.mjs";
 // core against a real temp catalog, real rule objects and the real NotebookModule
 // against an in-memory OpenNotebook client (the established clientFactory seam).
 import assert from "node:assert/strict";
-import { bundleSrc } from "./helpers/bundle-src.mjs";
+import { bundleDir, bundleSrc } from "./helpers/bundle-src.mjs";
 import { spawnSync } from "node:child_process";
 import { HERMETIC_TMP_BASE, hermeticEnv, hermeticScratch } from "./helpers/hermetic-env.mjs";
-import { chmodSync, existsSync, lstatSync, mkdirSync, readFileSync, readlinkSync, realpathSync, readdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, cpSync, existsSync, lstatSync, mkdirSync, readFileSync, readlinkSync, realpathSync, readdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { test } from "node:test";
 
 const root = resolve(import.meta.dirname, "..");
-const bundle = join(root, "node_modules", ".cache", `pjan-159-${process.pid}.mjs`);
+const bundleRoot = bundleDir("pjan-159-");
+const bundle = join(bundleRoot, "bundle.mjs");
+// The bundled notebook code discovers its verified packed asset beside itself.
+cpSync(join(root, "dist", "assets", "project-notebook-skill"), join(bundleRoot, "assets", "project-notebook-skill"), { recursive: true });
 bundleSrc({
   stdin: {
     contents: [

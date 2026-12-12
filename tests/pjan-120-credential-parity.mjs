@@ -9,7 +9,8 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { spawnSync } from "node:child_process";
-import { resolvePlaneApiKey } from "../../src/project/boardQuery.ts";
+import { resolvePlaneApiKey } from "../src/project/boardQuery.ts";
+import { hermeticEnv } from "./helpers/hermetic-env.mjs";
 
 const root = resolve(import.meta.dirname, "..");
 const workspace = mkdtempSync(join(tmpdir(), "pjan-120-credential-parity-"));
@@ -42,7 +43,7 @@ const shellResult = spawnSync(
     'HERMES_FLEET_ENV="${WT_DIR}/generic-credentials.env" sh agents/hermes/pm/.scripts/providers/plane.sh describe_board "test-workspace" "18a79832-00fb-4146-b054-d88528f9fef3"',
   ],
   {
-    // hermetic-env: inherits -- must carry WT_DIR for workspace-relative paths
+    env: hermeticEnv({ WT_DIR: workspace }),
     stdio: "pipe",
     encoding: "utf8",
   }

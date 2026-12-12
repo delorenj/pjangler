@@ -31,6 +31,8 @@
     "version": "node scripts/export-usage.mjs",
     "build": "esbuild src/index.ts src/mcp-server.ts src/prompt.ts src/prompt-refresh.ts src/project-registry-service.ts src/notebook/journal-service-main.ts --bundle --packages=external --platform=node --format=esm --sourcemap --outbase=src --outdir=dist && cp pj.usage.kdl dist/pj.usage.kdl && esbuild src/crank/tui.tsx --bundle --packages=external --platform=node --format=esm --sourcemap --outbase=src --outdir=dist && node scripts/export-project-notebook-skill.mjs",
     "check:audit:prod": "npm audit --omit=dev",
+    "check:hermetic-test-env": "node scripts/check-hermetic-test-env.mjs",
+    "check:bundle-sourcemaps": "node scripts/check-bundle-sourcemaps.mjs",
     "check:lock": "node scripts/check-package-lock-parity.mjs",
     "check:submodules": "node scripts/check-submodule-contract.mjs",
     "check:tracked-secrets": "node scripts/check-tracked-secrets.mjs",

@@ -233,7 +233,7 @@ export function planeApiKeyNames(workspace: string | undefined): string[] {
 }
 
 /**
- * The API key for a workspace: workspace environment first, then scoped dotenv, then generic dotenv, with `op://` references resolved at the end.
+ * The API key for a workspace: scoped env var first, then scoped dotenv, then generic env var, then generic dotenv, with `op://` references resolved at the end.
 
 `providers/plane.sh` and the shell adapter (`describe_board`) obey the same precedence: scoped env var first, then scoped dotenv, then generic dotenv. This matches `planeApiKeyNames(workspace)` which lists the recognized env var and names the fleet dotenv key for error messages. */
 export function resolvePlaneApiKey(
@@ -246,6 +246,10 @@ export function resolvePlaneApiKey(
   const candidates = [
     env[scoped],
     dotenvValue(fleetEnv, scoped),
+    // PJAN-249: 6737df2 dropped the generic env var, so `pj project link` and
+    // every consumer told the caller "set PLANE_API_KEY" and then ignored it.
+    // plane.sh honours it too; planeApiKeyNames() still lists it.
+    env.PLANE_API_KEY,
     dotenvValue(fleetEnv, "PLANE_API_KEY"),
   ];
   for (const candidate of candidates) {

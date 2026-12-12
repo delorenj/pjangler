@@ -10,7 +10,7 @@
  *   board does not re-enroll or error
  */
 
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import type { AuditFinding, Context, MigrationRuleResult, RecipeOwnedCheck } from "./rules";
 
@@ -107,19 +107,22 @@ function audit(ctx: Context): AuditFinding {
     };
   }
 
-  // No enrollment marker found
+  // No enrollment marker found. PJAN-249: this is advisory, not a gate. pj does
+  // not enrol anyone yet (real enrollment through px identity enroll is
+  // PJAN-250), so a hard fail here failed every fresh `pj init` that linked a
+  // board, after the board was already linked, for a step pj cannot perform.
   if (project.ticket_provider.state === "linked" || project.ticket_provider.state === "planned") {
     return {
       id: BOARD_AGENT_SESSION_ENROLLMENT_ID,
       title: TITLE,
-      status: "fail",
-      summary: "Board is linked but Agent Session user is not enrolled",
+      status: "warn",
+      summary: "Board is linked; Agent Session enrollment is not verified",
       details: [
-        `Board ${boardId} exists but enrollment marker not found`,
-        `Agent sessions targeting this board would need the owner's key or might return 403`,
-        `Enroll the Agent Session user with: px identity enroll --all-boards`,
+        `Board ${boardId} has no Agent Session enrollment record`,
+        `Agent sessions targeting this board may need the owner's key or get 403`,
+        `Enroll the Agent Session user with: px identity enroll --all-boards (pj does not do it yet, PJAN-250)`,
       ],
-      fixable: true,
+      fixable: false,
     };
   }
 
@@ -187,56 +190,18 @@ function migrate(ctx: Context): MigrationRuleResult {
     };
   }
 
-  const enrollmentMarkerDir = join(ctx.repoRoot, ".bmad", "enroll", "agent-session");
-  mkdirSync(enrollmentMarkerDir, { recursive: true });
-
-  // Generate enrollment marker
-  const identity: AgentSessionIdentity = {
-    boardId,
-    workspace: project.ticket_provider.workspace || "",
-    identifier: project.ticket_provider.identifier || "",
-    sessionToken: process.env.AGENT_SESSION_TOKEN || undefined,
-  };
-
-  const markerPath = join(enrollmentMarkerDir, boardId);
-  const markerContent = JSON.stringify(identity, null, 2);
-
-  // Idempotency check: if marker exists and matches, this is a noop
-  if (existsSync(markerPath)) {
-    const existingMarker = readFileSync(markerPath, "utf8");
-    if (existingMarker.trim() === markerContent) {
-      return {
-        id: BOARD_AGENT_SESSION_ENROLLMENT_ID,
-        title: TITLE,
-        status: "noop",
-        summary: "Enrollment marker already present and matches",
-        changedFiles: [],
-        details: [
-          `Enrollment already applied for board ${boardId}`,
-          `Rerunning pj init on an enrolled board is safe and does not re-enroll`,
-        ],
-      };
-    }
-    // Marker exists but doesn't match - this means rerunning pj init on an
-    // already-enrolled board would have re-enrolled. We repair it instead.
-  }
-
-  // Write enrollment marker
-  if (!ctx.dryRun) {
-    writeFileSync(markerPath, markerContent);
-  }
-
+  // PJAN-249: the old body wrote a marker and reported "Enrolled Agent Session
+  // user" without calling Plane, so the record claimed an enrollment that never
+  // happened. Until pj performs it for real (PJAN-250), migrate says what to run.
   return {
     id: BOARD_AGENT_SESSION_ENROLLMENT_ID,
     title: TITLE,
-    status: ctx.dryRun ? "applied" : "applied",
-    summary: "Enrolled Agent Session user on board during pj init board creation phase",
-    changedFiles: [markerPath],
+    status: "noop",
+    summary: "pj does not enrol the Agent Session user yet; run px identity enroll",
+    changedFiles: [],
     details: [
-      `Board ${boardId} enrollment marker created at .bmad/enroll/agent-session/${boardId}`,
-      `.project.json ticket_provider.state is "${project.ticket_provider.state}"`,
-      `.bmad/enroll/agent-session/${boardId} now contains board identity`,
-      `Agent sessions can now use the board directly (no 403 fallback to owner's key)`,
+      `Board ${boardId} (${project.ticket_provider.identifier || "unknown identifier"}): run px identity enroll --all-boards`,
+      "Real enrollment from pj init is tracked as PJAN-250",
     ],
   };
 }
