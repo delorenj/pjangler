@@ -26,11 +26,27 @@ function fixture(name) {
 }
 test("verified creation reconciles again rather than trusting a stale record", () => {
   const f=fixture("create"); assert.equal(f.run().status,"applied");
-  assert.deepEqual(JSON.parse(readFileSync(f.log,"utf8").trim()),["identity","enroll","--agent-session","--workspace","33god","--board","TEST","--apply","--json"]);
+  assert.deepEqual(JSON.parse(readFileSync(f.log,"utf8").trim()),["identity","enroll","--agent-session","--workspace","33god","--board","board-1","--apply","--json"]);
   assert.equal(JSON.parse(readFileSync(f.record,"utf8")).user_id,"user"); assert.equal(f.run({MODE:"unchanged",PX_AGENT_KEY_REF:"different-ref"}).status,"noop"); assert.equal(f.run().status,"applied", "removed membership is restored"); assert.equal(f.run({MODE:"inapplicable",PX_AGENT_KEY_REF:"none"}).status,"skipped"); assert.equal(f.run({DRY:"1"}).status,"applied"); assert.equal(readFileSync(f.log,"utf8").trim().split("\n").length,4); assert.equal(f.run({AUDIT:"1"}).status,"pass", "a confirmed record passes the offline audit"); rmSync(f.record); assert.equal(f.run({AUDIT:"1"}).status,"warn", "no record: membership is not confirmed");
 });
 test("unchanged membership records noop",()=>{const f=fixture("unchanged"); assert.equal(f.run({MODE:"unchanged"}).status,"noop"); assert.ok(existsSync(f.record));});
 for (const mode of ["exit","false","bad","missing"]) test(`${mode} blocks without record`,()=>{const f=fixture(mode); assert.equal(f.run(mode === "missing" ? {PX_BIN:join(dir,"missing-px")} : {MODE:mode}).status,"blocked"); assert.equal(existsSync(f.record),false);});
+test("the board is addressed by UUID, and a renamed identifier still confirms by UUID", () => {
+  const f = fixture("renamed");
+  const fake = join(dir, "renamed.cjs");
+  const data = { ok:true, applied:true, user:{id:"user"}, boards:[{identifier:"RENAMED",project_id:"board-1",role:15,action:"created"}], verified:{boards:[{identifier:"RENAMED",project_id:"board-1"}]} };
+  writeFileSync(fake, `#!${process.execPath}\nrequire('node:fs').appendFileSync(process.env.LOG, JSON.stringify(process.argv.slice(2))+'\\n'); console.log(${JSON.stringify(JSON.stringify(data))});\n`); chmodSync(fake, 0o755);
+  assert.equal(f.run({PX_BIN:fake}).status, "applied");
+  const argv = JSON.parse(readFileSync(f.log, "utf8").trim());
+  assert.equal(argv[argv.indexOf("--board") + 1], "board-1", "never the mutable identifier");
+  assert.ok(existsSync(f.record));
+});
+test("an inapplicable workspace is reported as not enrolled", () => {
+  const f = fixture("not-applicable");
+  const r = f.run({MODE:"inapplicable"});
+  assert.equal(r.status, "skipped"); assert.equal(r.notApplicable, true); assert.match(r.summary, /not enrolled on TEST: outside workspace/);
+  assert.equal(existsSync(f.record), false);
+});
 test("wrong board and missing verification never produce records", () => {
   for (const mode of ["wrong-board", "no-verification"]) {
     const f = fixture(mode);

@@ -769,7 +769,9 @@ export class ProjectRecipe extends Recipe<ProjectRecipeInput | ProjectInitPlan> 
         } else {
           const enrollment = ensureAgentSessionEnrollment({ repoRoot: targetDir, dryRun: false });
           logs.push(`Agent Session enrollment (${enrollment.status}): ${enrollment.summary}`, ...enrollment.details);
-          if (enrollment.status === "blocked") warnings.push(`${BOARD_AGENT_SESSION_ENROLLMENT_ID}: ${enrollment.summary}`);
+          // Blocked, or a workspace px has no Agent Session identity for: the board
+          // stays unenrolled, so say so instead of passing it off as a quiet skip.
+          if (enrollment.status === "blocked" || enrollment.notApplicable) warnings.push(`${BOARD_AGENT_SESSION_ENROLLMENT_ID}: ${enrollment.summary}`);
           phases.push({ id: "project.optional:agent-session-enrollment", status: enrollment.status === "applied" ? "changed" : enrollment.status === "noop" ? "unchanged" : "skipped", changedFiles: [], message: enrollment.summary });
         }
       }

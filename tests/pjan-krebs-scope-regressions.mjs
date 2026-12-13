@@ -390,6 +390,16 @@ test("Agent Session init is off by default and opted-in failure is advisory", ()
   }
 });
 
+test("Agent Session init warns when px has no Agent Session identity for the workspace", () => {
+  const f = fakes("enroll-na", { before: UNCOVERED, after: COVERED });
+  const px = join(f.dir, "fake-px");
+  writeFileSync(px, `#!${process.execPath}\nconsole.log(JSON.stringify({ok:true,applicable:false,reason:'no Agent Session identity for workspace other'}));\n`);
+  chmodSync(px, 0o755);
+  const result = init("enroll-na", f, { env: { PJ_SKIP_AGENT_ENROLLMENT: undefined, PJ_SKIP_KREBS_SCOPE: "1", PJ_AGENT_SESSION_ENROLL: "1", PX_BIN: px } });
+  assert.equal(result.result.status, 0, result.result.stdout + result.result.stderr);
+  assert.match(result.result.stdout, /board\.agent-session-enrollment: Agent Session not enrolled on FIX: no Agent Session identity for workspace other/);
+});
+
 test("Agent Session init reconciles a newly linked board and a rerun, but not a dry run", () => {
   const f = fakes("enroll-success", { before: UNCOVERED, after: COVERED });
   const log = join(f.dir, "px.log"), px = join(f.dir, "fake-px");
@@ -399,7 +409,7 @@ test("Agent Session init reconciles a newly linked board and a rerun, but not a 
   const first = init("enroll-success", f, { env });
   assert.equal(first.result.status, 0, first.result.stdout + first.result.stderr);
   const calls = () => readFileSync(log, "utf8").trim().split("\n").map(JSON.parse);
-  assert.deepEqual(calls()[0].argv, ["identity", "enroll", "--agent-session", "--workspace", "33god", "--board", "FIX", "--apply", "--json"]);
+  assert.deepEqual(calls()[0].argv, ["identity", "enroll", "--agent-session", "--workspace", "33god", "--board", BOARD, "--apply", "--json"]);
   assert.equal(calls()[0].binding.board_id, BOARD);
   assert.equal(calls()[0].binding.state, "linked");
   const second = init("enroll-success", f, { env });

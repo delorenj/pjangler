@@ -43,6 +43,8 @@ export interface AgentSessionEnrollmentOutcome {
   details: string[];
   changedFiles: string[];
   wroteNothing: boolean;
+  /** px said this board's workspace has no Agent Session identity, so nothing was enrolled. */
+  notApplicable?: boolean;
 }
 
 const outcome = (status: AgentSessionEnrollmentOutcome["status"], summary: string, details: string[] = []): AgentSessionEnrollmentOutcome =>
@@ -86,10 +88,12 @@ function readRecord(board: Binding): { enrolled_at: string; role: unknown } | nu
 /** px confirmed and verified membership of exactly this board. */
 function confirmed(result: any, board: Binding): { role: unknown; action: string } | null {
   if (result?.ok !== true || result.applied !== true) return null;
-  const entry = Array.isArray(result.boards) ? result.boards.find((item: any) => item?.identifier === board.identifier) : undefined;
-  if (!entry || entry.project_id !== board.board_id || !MEMBER_ROLES.includes(entry.role) || !CONFIRMED_ACTIONS.includes(entry.action)) return null;
+  // Matched by board UUID: px reports the board's current identifier, which may
+  // differ from the manifest's after a rename.
+  const entry = Array.isArray(result.boards) ? result.boards.find((item: any) => item?.project_id === board.board_id) : undefined;
+  if (!entry || !MEMBER_ROLES.includes(entry.role) || !CONFIRMED_ACTIONS.includes(entry.action)) return null;
   const verified = Array.isArray(result.verified?.boards)
-    && result.verified.boards.some((item: any) => item?.identifier === board.identifier && item?.project_id === board.board_id);
+    && result.verified.boards.some((item: any) => item?.project_id === board.board_id);
   return verified ? { role: entry.role, action: entry.action } : null;
 }
 
@@ -116,7 +120,10 @@ export function ensureAgentSessionEnrollment(ctx: Pick<Context, "repoRoot" | "dr
   const board = binding(ctx.repoRoot);
   if (typeof board === "string") return outcome("skipped", board);
   const bin = process.env.PX_BIN?.trim() || "px";
-  const args = ["identity", "enroll", "--agent-session", "--workspace", board.workspace, "--board", board.identifier, "--apply", "--json"];
+  // Address the board by its UUID, never the mutable identifier: a renamed or
+  // reassigned identifier would otherwise enrol the user on a different board
+  // before pj could notice (review finding on d1e47dc).
+  const args = ["identity", "enroll", "--agent-session", "--workspace", board.workspace, "--board", board.board_id, "--apply", "--json"];
   if (ctx.dryRun) return outcome("applied", `would run ${bin} ${args.join(" ")}`, ["dry run: nothing was run"]);
 
   const run = spawnSync(bin, args, { cwd: ctx.repoRoot, encoding: "utf8", shell: false, timeout: PX_TIMEOUT_MS, maxBuffer: 4 * 1024 * 1024 });
@@ -128,7 +135,9 @@ export function ensureAgentSessionEnrollment(ctx: Pick<Context, "repoRoot" | "dr
   } catch {
     return outcome("blocked", "px enrollment returned invalid JSON", [tail]);
   }
-  if (result?.ok === true && result.applicable === false) return outcome("skipped", String(result.reason || "Agent Session enrollment not applicable"));
+  if (result?.ok === true && result.applicable === false) {
+    return { ...outcome("skipped", `Agent Session not enrolled on ${board.identifier}: ${String(result.reason || "px reports no Agent Session identity for this workspace")}`), notApplicable: true };
+  }
 
   const membership = confirmed(result, board);
   if (!membership) return outcome("blocked", "px did not confirm Agent Session membership", [tail]);
@@ -167,7 +176,8 @@ export function createBoardAgentSessionEnrollmentChecks(): RecipeOwnedCheck[] {
       };
     },
     migrate(ctx) {
-      return { ...base, ...ensureAgentSessionEnrollment(ctx) };
+      const { notApplicable: _notApplicable, ...result } = ensureAgentSessionEnrollment(ctx);
+      return { ...base, ...result };
     },
   }];
 }
