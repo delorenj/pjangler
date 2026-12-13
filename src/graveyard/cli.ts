@@ -7,24 +7,55 @@ import { git } from "./autopsy";
 import { runGraveyard, type RegistryProject } from "./report";
 import { statePath } from "./state";
 
-// Byte-compatible with upstream json.dump(obj, f, indent=1): ASCII-only
-// escapes (ensure_ascii), no trailing newline, and Python float repr for the
-// fields upstream computes as floats (0.0, not 0; 1e-05, not 0.00001), so
-// --include-automated stays byte-for-byte with graveyard.py.
+// Byte-compatible with upstream json.dump(obj, f, indent=1), so
+// --include-automated stays byte-for-byte with graveyard.py: a direct emitter
+// (no placeholder strings that a real value could collide with) with Python's
+// separators, ensure_ascii escapes, no trailing newline, and Python float repr
+// for the fields upstream computes as floats (0.0, not 0; 1e-05, not 0.00001).
 const PY_FLOAT_KEYS = new Set(["config_ratio"]);
-const PY_FLOAT = "\u0001pyfloat:";
 
-function pyFloatRepr(n: number): string {
-  if (Number.isInteger(n)) return `${n}.0`;
+function pyFloat(n: number): string {
+  if (Number.isInteger(n) && Math.abs(n) < 1e16) return `${n}.0`;
   const abs = Math.abs(n);
-  if (abs < 1e-4 || abs >= 1e16) return n.toExponential().replace(/e([+-])(\d)$/, "e$10$2");
+  if (abs !== 0 && (abs < 1e-4 || abs >= 1e16)) return n.toExponential().replace(/e([+-])(\d)$/, "e$10$2");
   return String(n);
 }
 
+function pyString(s: string): string {
+  return `"${s.replace(/[\\"\u0000-\u001f\u007f-\uffff]/g, (c) => {
+    switch (c) {
+      case "\\": return "\\\\";
+      case '"': return '\\"';
+      case "\n": return "\\n";
+      case "\r": return "\\r";
+      case "\t": return "\\t";
+      case "\b": return "\\b";
+      case "\f": return "\\f";
+      default: return `\\u${c.charCodeAt(0).toString(16).padStart(4, "0")}`;
+    }
+  })}"`;
+}
+
+function pyValue(value: unknown, depth: number, float: boolean): string {
+  if (value === null || value === undefined) return "null";
+  if (typeof value === "boolean") return value ? "true" : "false";
+  if (typeof value === "number") {
+    if (!Number.isFinite(value)) return Number.isNaN(value) ? "NaN" : value > 0 ? "Infinity" : "-Infinity";
+    return float || !Number.isInteger(value) ? pyFloat(value) : String(value);
+  }
+  if (typeof value === "string") return pyString(value);
+  const inner = " ".repeat(depth + 1), outer = " ".repeat(depth);
+  if (Array.isArray(value)) {
+    if (!value.length) return "[]";
+    return `[\n${value.map((v) => inner + pyValue(v, depth + 1, false)).join(",\n")}\n${outer}]`;
+  }
+  const entries = Object.entries(value as Record<string, unknown>).filter(([, v]) => v !== undefined && typeof v !== "function");
+  if (!entries.length) return "{}";
+  return `{\n${entries.map(([k, v]) => `${inner}${pyString(k)}: ${pyValue(v, depth + 1, PY_FLOAT_KEYS.has(k))}`).join(",\n")}\n${outer}}`;
+}
+
 export function pythonJson(value: unknown): string {
-  return JSON.stringify(value, (key, v) => (PY_FLOAT_KEYS.has(key) && typeof v === "number" && Number.isFinite(v) ? PY_FLOAT + pyFloatRepr(v) : v), 1)
-    .replace(/"\\u0001pyfloat:([^"]+)"/g, "$1")
-    .replace(/[\u007f-\uffff]/g, (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, "0")}`);
+  return pyValue(value, 0, false);
 }
 
 function collect(value: string, previous: string[]): string[] {

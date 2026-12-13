@@ -53,6 +53,9 @@ export interface Corpse extends RepoFacts {
 }
 
 const pad = (n: number): string => String(n).padStart(2, "0");
+// Python's "%-30s" % name[:30]: slice and pad by code point, not UTF-16 unit,
+// so an astral character (emoji) in a name lines up like upstream.
+const col30 = (name: string): string => { const cps = [...name].slice(0, 30); return cps.join("") + " ".repeat(30 - cps.length); };
 function isoDay(ts: number): string {
   const d = new Date(ts * 1000);
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
@@ -329,7 +332,7 @@ export function runGraveyard(options: GraveyardOptions, io: GraveyardIO): number
     out("-".repeat(60));
     for (const r of dead) {
       const cause = r.causes![0]![0].replace(/_/g, " ");
-      out(`${r.name.slice(0, 30).padEnd(30)} ${String(r.lifespan_days).padStart(4)}d ${String(r.commits).padStart(9)}   ${cause}`);
+      out(`${col30(r.name)} ${String(r.lifespan_days).padStart(4)}d ${String(r.commits).padStart(9)}   ${cause}`);
     }
 
     // ---- patterns ----
@@ -388,7 +391,7 @@ export function runGraveyard(options: GraveyardOptions, io: GraveyardIO): number
     out("\nSTRONGEST PULSE --------/\\_/\\-------- (most resurrectable)");
     out("-".repeat(60));
     for (const r of [...dead].sort((a, b) => b.pulse! - a.pulse!).slice(0, 3)) {
-      out(`${r.name.slice(0, 30).padEnd(30)} pulse ${r.pulse}/100`);
+      out(`${col30(r.name)} pulse ${r.pulse}/100`);
       out(`   evidence: ${r.pulse_why!.join("; ") || "not much"}`);
       out(`   cause:    ${r.causes![0]![1]}`);
       if (r.missing!.length) out(`   to ship:  needs ${r.missing!.join(", ")}`);

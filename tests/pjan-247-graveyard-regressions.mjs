@@ -234,15 +234,25 @@ try {
   // --include-automated JSON is written like upstream json.dump(indent=1):
   // ASCII-only escapes and no trailing newline (byte-for-byte parity).
   commit("café", 100, "naïve début", ["work"]);
+  // Reverify findings on 2a5a035: a name that looks like an internal
+  // placeholder must stay a string, and an astral name pads like Python.
+  const sneaky = "\u0001pyfloat:123";
+  commit(sneaky, 100, "control \u0001 char", ["work"]);
+  commit("🦄zombie", 100, "unicorn", ["work"]);
   r = pj(["graveyard", fx, "--no-state", "--no-art", "--include-automated", "--json", report]);
   const raw = readFileSync(report, "utf8");
+  assert.ok(JSON.parse(raw).dead.some((d) => d.name === sneaky), "a placeholder-shaped name round-trips as a string");
+  assert.match(raw, /"\\u0001pyfloat:123"/);
+  const unicorn = r.stdout.split("\n").find((line) => line.startsWith("🦄zombie"));
+  assert.ok(unicorn, r.stdout);
+  assert.equal([...unicorn][35], "d", "lifespan column lines up by code point, like Python %-30s");
   assert.ok(!raw.endsWith("\n"), "upstream json.dump writes no trailing newline");
   assert.match(raw, /^[\x00-\x7e]*$/, "upstream json.dump escapes every non-ASCII character");
   assert.match(raw, /"caf\\u00e9"/);
   assert.match(raw, /"config_ratio": \d+\.\d+/, "config_ratio keeps Python float repr (0.0, not 0)");
   assert.doesNotMatch(raw, /"config_ratio": \d+,/);
   assert.ok(JSON.parse(raw).dead.some((d) => d.name === "café"));
-  rmSync(join(fx, "café"), { recursive: true, force: true });
+  for (const name of ["café", sneaky, "🦄zombie"]) rmSync(join(fx, name), { recursive: true, force: true });
   ok("compatibility JSON matches upstream bytes: ASCII escapes, no trailing newline");
 
   r = pj(["graveyard", "--registry", registry, "--no-state", "--include-automated", "--json", report]);
