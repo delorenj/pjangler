@@ -2,6 +2,7 @@
 // licensed under the Apache License, Version 2.0.
 import { spawnSync } from "node:child_process";
 import { basename } from "node:path";
+import { codePointCompare } from "./scan";
 
 export interface GraveyardCommit { at: number; email: string; author: string; msg: string }
 export interface RepoFacts {
@@ -20,7 +21,10 @@ export const git: GitRunner = (args, cwd) => {
 };
 const configFiles = new Set(["package.json", "package-lock.json", "yarn.lock", "pnpm-lock.yaml", "tsconfig.json", "webpack.config.js", "vite.config.js", "vite.config.ts", "babel.config.js", ".eslintrc", ".eslintrc.js", ".eslintrc.json", ".prettierrc", "jest.config.js", "requirements.txt", "pyproject.toml", "setup.py", "setup.cfg", "Pipfile", "Dockerfile", "docker-compose.yml", ".gitignore", "Makefile", ".env.example", "tailwind.config.js", "postcss.config.js", "next.config.js", "next.config.mjs"]);
 const deployMarkers = ["vercel.json", "netlify.toml", "fly.toml", "render.yaml", "Procfile", "app.yaml", "wrangler.toml", "railway.json", ".github/workflows"];
-const lines = (s: string): string[] => s ? s.split(/\r?\n/).filter(Boolean) : [];
+// Python str.splitlines() boundaries, so a subject carrying U+2028/U+2029 (or
+// another separator Python splits on) parses like upstream instead of dropping
+// the commit.
+const lines = (s: string): string[] => s ? s.split(/\r\n|[\n\r\x0b\x0c\x1c\x1d\x1e\x85\u2028\u2029]/).filter(Boolean) : [];
 
 export function readRepo(path: string, emails: Set<string>, run: GitRunner = git): RepoFacts | null {
   const commits = lines(run(["log", "--format=%at%x00%ae%x00%an%x00%s", "--no-merges"], path)).flatMap(line => {
@@ -53,7 +57,7 @@ export type Cause = [string, string];
 export function autopsy(repo: RepoFacts, all: RepoFacts[]): Cause[] {
   const findings: Cause[] = [];
   const killer = repo.noHuman ? undefined : all.filter(r => r !== repo && !r.noHuman && r.first >= repo.last && r.first - repo.last <= 14 * 86400)
-    .sort((a, b) => a.first - b.first || (a.name < b.name ? -1 : a.name > b.name ? 1 : 0))[0];
+    .sort((a, b) => a.first - b.first || codePointCompare(a.name, b.name))[0];
   if (killer) findings.push(["shiny_object", `killed by \`${killer.name}\`, whose first commit came ${Math.max(1, Math.floor((killer.first - repo.last) / 86400))} day(s) after this repo's last`]);
   if (["stripe", "billing", "payment", "checkout", "subscription", "paddle", "lemonsqueezy", "paywall"].some(h => repo.last_touched.includes(h)))
     findings.push(["payments_wall", "the final commits touch payment code — died at the checkout"]);

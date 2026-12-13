@@ -239,8 +239,17 @@ try {
   const sneaky = "\u0001pyfloat:123";
   commit(sneaky, 100, "control \u0001 char", ["work"]);
   commit("🦄zombie", 100, "unicorn", ["work"]);
+  // Python orders by code point (U+E000 before an astral emoji) and sorts
+  // Paths by parts (x/b before x-c); ties keep that order. A U+2028 subject
+  // is split like str.splitlines(), not dropped.
+  for (const name of ["\ue000", "😀", "x/b", "x-c"]) commit(name, 90, `tie ${name}`, ["work"]);
+  commit("linesep", 90, "hello\u2028world", ["work"]);
   r = pj(["graveyard", fx, "--no-state", "--no-art", "--include-automated", "--json", report]);
   const raw = readFileSync(report, "utf8");
+  const order = JSON.parse(raw).dead.map((d) => d.name);
+  assert.ok(order.indexOf("\ue000") >= 0 && order.indexOf("\ue000") < order.indexOf("😀"), `code point order: ${order}`);
+  assert.ok(order.indexOf("b") >= 0 && order.indexOf("b") < order.indexOf("x-c"), `path-parts order: ${order}`);
+  assert.ok(order.includes("linesep"), "a U+2028 subject does not drop the repo");
   assert.ok(JSON.parse(raw).dead.some((d) => d.name === sneaky), "a placeholder-shaped name round-trips as a string");
   assert.match(raw, /"\\u0001pyfloat:123"/);
   const unicorn = r.stdout.split("\n").find((line) => line.startsWith("🦄zombie"));
@@ -252,7 +261,7 @@ try {
   assert.match(raw, /"config_ratio": \d+\.\d+/, "config_ratio keeps Python float repr (0.0, not 0)");
   assert.doesNotMatch(raw, /"config_ratio": \d+,/);
   assert.ok(JSON.parse(raw).dead.some((d) => d.name === "café"));
-  for (const name of ["café", sneaky, "🦄zombie"]) rmSync(join(fx, name), { recursive: true, force: true });
+  for (const name of ["café", sneaky, "🦄zombie", "\ue000", "😀", "x", "x-c", "linesep"]) rmSync(join(fx, name), { recursive: true, force: true });
   ok("compatibility JSON matches upstream bytes: ASCII escapes, no trailing newline");
 
   r = pj(["graveyard", "--registry", registry, "--no-state", "--include-automated", "--json", report]);

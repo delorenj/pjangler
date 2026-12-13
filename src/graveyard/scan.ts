@@ -24,13 +24,31 @@ function walk(root: string, visit: (path: string, names: string[]) => boolean): 
   }
   try { if (statSync(root).isDirectory()) descend(root, 0); } catch { /* missing root */ }
 }
+/** Python str ordering: by code point, not UTF-16 unit (they differ for astral vs U+E000-U+FFFF). */
+export function codePointCompare(a: string, b: string): number {
+  const A = [...a], B = [...b];
+  for (let i = 0; i < Math.min(A.length, B.length); i++) {
+    const d = A[i]!.codePointAt(0)! - B[i]!.codePointAt(0)!;
+    if (d) return d;
+  }
+  return A.length - B.length;
+}
+/** Python sorted(Path): compares the path's parts list, each part by code point. */
+export function pathCompare(a: string, b: string): number {
+  const A = a.split(sep), B = b.split(sep);
+  for (let i = 0; i < Math.min(A.length, B.length); i++) {
+    const d = codePointCompare(A[i]!, B[i]!);
+    if (d) return d;
+  }
+  return A.length - B.length;
+}
 export function findRepos(roots: string[]): string[] {
   const result = new Set<string>();
   for (const input of roots) walk(canonical(input), path => {
     if (existsSync(join(path, ".git"))) result.add(canonical(path));
     return true;
   });
-  return [...result].sort();
+  return [...result].sort(pathCompare);
 }
 export function findUnversioned(roots: string[], repos: string[]): string[] {
   const found = new Set<string>();
@@ -45,6 +63,6 @@ export function findUnversioned(roots: string[], repos: string[]): string[] {
       return true;
     });
   }
-  return [...found].sort();
+  return [...found].sort(pathCompare);
 }
 export const pathName = basename;
