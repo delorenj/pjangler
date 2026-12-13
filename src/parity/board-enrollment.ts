@@ -138,7 +138,9 @@ export function ensureAgentSessionEnrollment(ctx: Pick<Context, "repoRoot" | "dr
 }
 
 export function createBoardAgentSessionEnrollmentChecks(): RecipeOwnedCheck[] {
-  const base = { id: BOARD_AGENT_SESSION_ENROLLMENT_ID, title: TITLE, scope: "host" as const };
+  // Project-scoped: it is about this project's board, not $HOME (pjan-84 holds
+  // host scope to the $HOME rules). It never fails, so it can never gate a project.
+  const base = { id: BOARD_AGENT_SESSION_ENROLLMENT_ID, title: TITLE, scope: "project" as const };
   return [{
     ...base,
     audit(ctx) {
