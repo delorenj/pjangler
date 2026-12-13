@@ -197,7 +197,7 @@ export function runGraveyard(options: GraveyardOptions, io: GraveyardIO): number
   const scanned: Corpse[] = [];
   const skipped: string[] = [];
   for (const path of paths) {
-    const facts = readRepo(path, myEmails, io.git) as Corpse | null;
+    const facts = readRepo(path, myEmails, io.git, options.includeAutomated) as Corpse | null;
     if (!facts) continue;
     scanned.push(facts);
     if (!options.includeForeign && myEmails.size && facts.mine / facts.commits < 0.2) {
@@ -217,7 +217,7 @@ export function runGraveyard(options: GraveyardOptions, io: GraveyardIO): number
     for (const repo of scanned) for (const commit of repo.history ?? []) {
       // Exact subject (criterion 1a). Sweeps whose subject carries a varying sha,
       // like "sync template <sha>", are caught by the built-in patterns instead.
-      const key = commit.msg.trim();
+      const key = commit.msg;
       const group = groups.get(key) ?? []; group.push({ repo, commit }); groups.set(key, group);
     }
     const sweep = new Set<NonNullable<Corpse["history"]>[number]>();
@@ -238,7 +238,7 @@ export function runGraveyard(options: GraveyardOptions, io: GraveyardIO): number
       for (let i = 0; i < group.length; i++) { active += delta[i]!; if (active) sweep.add(group[i]!.commit); }
     }
     for (const repo of repos) {
-      repo.last_any = repo.last;
+      repo.last_any ??= repo.last;
       const human = (repo.history ?? []).filter((commit) => {
         const automated = sweep.has(commit) || /\[bot\]\s*$/i.test(commit.author) || patterns.some((p) => p.test(commit.msg));
         if (automated) ignored.set(commit.msg, (ignored.get(commit.msg) ?? 0) + 1);
@@ -322,6 +322,9 @@ export function runGraveyard(options: GraveyardOptions, io: GraveyardIO): number
   }
   if (!dead.length) {
     out("\nNo corpses. Either you finish everything or you delete the evidence.");
+    // Retain the historical upstream early return requested by PJAN-248.
+    // Current upstream now writes empty reports; this is intentional compatibility drift.
+    if (options.includeAutomated) return 0;
   } else {
     out(`combined lifespan of the dead: ~${totalDays} days of your life`);
     const oldest = dead.reduce((a, b) => (b.last < a.last ? b : a));

@@ -302,6 +302,60 @@ try {
   assert.ok(!sweepData.dead.some((d) => d.name === "cross-owner-1"));
   ok("sweep detection includes skipped foreign repositories");
 
+  // Distinct complete subjects containing Python line separators are human work,
+  // in both discovery modes; identical complete subjects still form a sweep.
+  for (let i = 0; i < 3; i++) {
+    commit(`unicode-${i}`, 1, `same prefix\u2028different ${i}`, ["work"]);
+    commit(`unicode-sweep-${i}`, 100, `old unicode ${i}`, ["work"]);
+    commit(`unicode-sweep-${i}`, 1, "same prefix\u2028same suffix", ["work"]);
+  }
+  const unicodeRegistry = join(work, "unicode-registry.yaml");
+  writeFileSync(unicodeRegistry, `schema_version: 1\nprojects:\n${Array.from({ length: 3 }, (_, i) => project(`unicode-${i}`, "active") + project(`unicode-sweep-${i}`, "active")).join("")}`);
+  for (const source of [[fx], ["--registry", unicodeRegistry]]) {
+    r = pj(["graveyard", ...source, "--no-state", "--no-art", "--json", report]);
+    assert.equal(r.status, 0, r.stderr);
+    sweepData = JSON.parse(readFileSync(report, "utf8"));
+    assert.equal(sweepData.alive.filter((d) => /^unicode-\d$/.test(d.name)).length, 3);
+    assert.equal(sweepData.dead.filter((d) => d.name.startsWith("unicode-sweep-")).length, 3);
+    assert.ok(sweepData.dead.filter((d) => d.name.startsWith("unicode-sweep-")).every((d) => d.last_any > d.last));
+    assert.match(r.stdout, /same prefix\u2028same suffix \(3\)/);
+    assert.doesNotMatch(r.stdout, /same prefix \(3\)/);
+    if (source[0] === "--registry") assert.equal(sweepData.registry_drift.length, 3);
+  }
+  ok("complete Unicode subjects distinguish human activity from identical sweeps in roots and registry modes");
+
+  // Merge commits are not liveness inputs but are still the raw last activity.
+  commit("merge-activity", 100, "old merge base", ["work"]);
+  const mergeRepo = join(fx, "merge-activity");
+  git(mergeRepo, ["checkout", "-qb", "side"]);
+  commit("merge-activity", 90, "side work", ["side"]);
+  git(mergeRepo, ["checkout", "-q", "main"]);
+  commit("merge-activity", 95, "main work", ["main"]);
+  const mergeDate = `@${NOW - DAY}`;
+  git(mergeRepo, ["merge", "-q", "--no-ff", "side", "-m", "recent merge"], { GIT_AUTHOR_DATE: mergeDate, GIT_COMMITTER_DATE: mergeDate });
+  r = pj(["graveyard", mergeRepo, "--no-state", "--no-art", "--json", report]);
+  const mergeFact = JSON.parse(readFileSync(report, "utf8")).dead[0];
+  assert.equal(mergeFact.last, NOW - 90 * DAY);
+  assert.equal(mergeFact.last_any, NOW - DAY);
+  ok("raw last activity includes a recent merge without changing non-merge human liveness");
+
+  // The historical upstream no-corpses return omitted JSON; scan real roots.
+  const aliveRoots = Array.from({ length: 3 }, (_, i) => join(fx, `unicode-${i}`));
+  for (const redact of [false, true]) {
+    const target = join(work, `all-alive-${redact}.json`);
+    r = pj(["graveyard", ...aliveRoots, "--no-state", "--no-art", "--include-automated", ...(redact ? ["--redact"] : []), "--json", target]);
+    assert.equal(r.status, 0, r.stderr);
+    assert.equal(existsSync(target), false);
+    assert.doesNotMatch(r.stdout, /full report:/);
+    assert.match(r.stdout, /repos scanned: 3   alive: 3   finished: 0   dead: 0/);
+    assert.ok(r.stdout.endsWith("\nNo corpses. Either you finish everything or you delete the evidence.\n"));
+  }
+  const normalAlive = join(work, "normal-alive.json");
+  r = pj(["graveyard", ...aliveRoots, "--no-state", "--no-art", "--json", normalAlive]);
+  assert.equal(JSON.parse(readFileSync(normalAlive, "utf8")).automated_commits_ignored, 0);
+  assert.equal(JSON.parse(readFileSync(normalAlive, "utf8")).alive.length, 3);
+  ok("all-alive compatibility suppresses JSON and report line, while normal mode writes census");
+
   // ---- 8. pj init hint -----------------------------------------------------
   const initArgs = ["init", "fear-tracker", "--registry", registry, "--skip-board", "--no-tui"];
   const withState = pj(initArgs);
