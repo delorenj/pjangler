@@ -7,6 +7,26 @@ import { git } from "./autopsy";
 import { runGraveyard, type RegistryProject } from "./report";
 import { statePath } from "./state";
 
+// Byte-compatible with upstream json.dump(obj, f, indent=1): ASCII-only
+// escapes (ensure_ascii), no trailing newline, and Python float repr for the
+// fields upstream computes as floats (0.0, not 0; 1e-05, not 0.00001), so
+// --include-automated stays byte-for-byte with graveyard.py.
+const PY_FLOAT_KEYS = new Set(["config_ratio"]);
+const PY_FLOAT = "\u0001pyfloat:";
+
+function pyFloatRepr(n: number): string {
+  if (Number.isInteger(n)) return `${n}.0`;
+  const abs = Math.abs(n);
+  if (abs < 1e-4 || abs >= 1e16) return n.toExponential().replace(/e([+-])(\d)$/, "e$10$2");
+  return String(n);
+}
+
+export function pythonJson(value: unknown): string {
+  return JSON.stringify(value, (key, v) => (PY_FLOAT_KEYS.has(key) && typeof v === "number" && Number.isFinite(v) ? PY_FLOAT + pyFloatRepr(v) : v), 1)
+    .replace(/"\\u0001pyfloat:([^"]+)"/g, "$1")
+    .replace(/[\u007f-\uffff]/g, (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, "0")}`);
+}
+
 function collect(value: string, previous: string[]): string[] {
   return [...previous, value];
 }
@@ -66,7 +86,7 @@ export function registerGraveyardCli(program: Command): void {
           registry: () => Object.values(loadProjectRegistry(location).projects).map((p): RegistryProject => ({
             slug: p.slug, name: p.name, repo_path: p.repo_path, status: p.status, description: p.description,
           })),
-          writeJson: (path, value) => writeFileSync(path, JSON.stringify(value, null, 1) + "\n"),
+          writeJson: (path, value) => writeFileSync(path, pythonJson(value)),
         });
       } catch (err) {
         const error = err instanceof Error ? err.message : String(err);

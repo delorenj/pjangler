@@ -212,7 +212,9 @@ export function runGraveyard(options: GraveyardOptions, io: GraveyardIO): number
     const patterns = [/pj migrate/i, /sync template/i, /\(gitmark\)/i, /checkpoint:/i, ...(options.ignoreSubject ?? []).map((s) => new RegExp(s, "i"))];
     const groups = new Map<string, Array<{ repo: Corpse; commit: NonNullable<Corpse["history"]>[number] }>>();
     for (const repo of scanned) for (const commit of repo.history ?? []) {
-      const key = commit.msg.trim().replace(/\s+(?=[0-9a-f]{7,40}$)(?=[0-9a-f]*[a-f])[0-9a-f]+$/i, "");
+      // Exact subject (criterion 1a). Sweeps whose subject carries a varying sha,
+      // like "sync template <sha>", are caught by the built-in patterns instead.
+      const key = commit.msg.trim();
       const group = groups.get(key) ?? []; group.push({ repo, commit }); groups.set(key, group);
     }
     const sweep = new Set<NonNullable<Corpse["history"]>[number]>();
