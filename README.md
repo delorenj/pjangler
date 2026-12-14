@@ -147,10 +147,11 @@ pjangler describe --interactive  # tick off fixable findings, press A to apply
 
 `board.agent-session-enrollment` (PJAN-250) makes the Agent Session Plane user a
 member of the board a repo links, through `px identity enroll --agent-session`.
-Granting membership is a permission change, so `pj init` does it only with
-`PJ_AGENT_SESSION_ENROLL=1`; `PJ_SKIP_AGENT_ENROLLMENT=1` always turns it off.
-`pj migrate board.agent-session-enrollment` enrols explicitly, without the opt-in,
-and always asks px to reconcile current membership. Once px confirms, pj records it
+`pj init` does it for every board it links; `PJ_SKIP_AGENT_ENROLLMENT=1` turns it
+off. Only the 33god workspace has an Agent Session identity: a board in another
+workspace stays unenrolled and `pj init` warns.
+`pj migrate board.agent-session-enrollment` enrols explicitly and always asks px
+to reconcile current membership. Once px confirms, pj records it
 outside the repo under `$XDG_STATE_HOME/pjangler/agent-session-enrollment/` (or
 `~/.local/state`). The audit passes on that record and warns without one; the
 record can go stale if membership is removed later, which a migrate re-checks.

@@ -376,17 +376,17 @@ test("pj init: a hire that fails is an advisory, never an init failure or a roll
   assert.match(result.stdout, /fleet\.krebs-scope/, "the advisory is reported");
 });
 
-test("Agent Session init is off by default and opted-in failure is advisory", () => {
-  for (const [name, optedIn] of [["enroll-off", false], ["enroll-fail", true]]) {
+test("Agent Session init enrols by default, the skip switch turns it off, and a failure is advisory", () => {
+  for (const [name, skipped] of [["enroll-skip", true], ["enroll-fail", false]]) {
     const f = fakes(name, { before: UNCOVERED, after: COVERED });
     const marker = join(f.dir, "px-called");
     const px = join(f.dir, "fake-px");
     writeFileSync(px, `#!${process.execPath}\nrequire('node:fs').writeFileSync(${JSON.stringify(marker)}, 'called'); process.exit(1);\n`);
     chmodSync(px, 0o755);
-    const result = init(name, f, { env: { PJ_SKIP_AGENT_ENROLLMENT: undefined, PJ_SKIP_KREBS_SCOPE: "1", PJ_AGENT_SESSION_ENROLL: optedIn ? "1" : undefined, PX_BIN: px } });
+    const result = init(name, f, { env: { PJ_SKIP_AGENT_ENROLLMENT: skipped ? "1" : undefined, PJ_SKIP_KREBS_SCOPE: "1", PX_BIN: px } });
     assert.equal(result.result.status, 0, result.result.stdout + result.result.stderr);
-    assert.equal(existsSync(marker), optedIn);
-    assert.match(result.result.stdout, optedIn ? /board\.agent-session-enrollment/ : /automatic Agent Session enrollment is off/);
+    assert.equal(existsSync(marker), !skipped);
+    assert.match(result.result.stdout, skipped ? /Agent Session enrollment disabled by PJ_SKIP_AGENT_ENROLLMENT/ : /board\.agent-session-enrollment/);
   }
 });
 
@@ -395,7 +395,7 @@ test("Agent Session init warns when px has no Agent Session identity for the wor
   const px = join(f.dir, "fake-px");
   writeFileSync(px, `#!${process.execPath}\nconsole.log(JSON.stringify({ok:true,applicable:false,reason:'no Agent Session identity for workspace other'}));\n`);
   chmodSync(px, 0o755);
-  const result = init("enroll-na", f, { env: { PJ_SKIP_AGENT_ENROLLMENT: undefined, PJ_SKIP_KREBS_SCOPE: "1", PJ_AGENT_SESSION_ENROLL: "1", PX_BIN: px } });
+  const result = init("enroll-na", f, { env: { PJ_SKIP_AGENT_ENROLLMENT: undefined, PJ_SKIP_KREBS_SCOPE: "1", PX_BIN: px } });
   assert.equal(result.result.status, 0, result.result.stdout + result.result.stderr);
   assert.match(result.result.stdout, /board\.agent-session-enrollment: Agent Session not enrolled on FIX: no Agent Session identity for workspace other/);
 });
@@ -405,7 +405,7 @@ test("Agent Session init reconciles a newly linked board and a rerun, but not a 
   const log = join(f.dir, "px.log"), px = join(f.dir, "fake-px");
   writeFileSync(px, `#!${process.execPath}\nconst fs=require('node:fs'); const log=${JSON.stringify(log)}; const manifest=JSON.parse(fs.readFileSync('.project.json','utf8')); fs.appendFileSync(log, JSON.stringify({argv:process.argv.slice(2),binding:manifest.ticket_provider})+'\\n'); console.log(JSON.stringify({ok:true,applied:true,user:{id:'agent'},boards:[{identifier:'FIX',project_id:${JSON.stringify(BOARD)},role:15,action:fs.readFileSync(log,'utf8').trim().split('\\n').length===1?'created':'unchanged'}],verified:{boards:[{identifier:'FIX',project_id:${JSON.stringify(BOARD)}}]}}));\n`);
   chmodSync(px, 0o755);
-  const env = { PJ_SKIP_AGENT_ENROLLMENT: undefined, PJ_SKIP_KREBS_SCOPE: "1", PJ_AGENT_SESSION_ENROLL: "1", PX_BIN: px };
+  const env = { PJ_SKIP_AGENT_ENROLLMENT: undefined, PJ_SKIP_KREBS_SCOPE: "1", PX_BIN: px };
   const first = init("enroll-success", f, { env });
   assert.equal(first.result.status, 0, first.result.stdout + first.result.stderr);
   const calls = () => readFileSync(log, "utf8").trim().split("\n").map(JSON.parse);

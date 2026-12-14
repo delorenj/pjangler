@@ -20,16 +20,17 @@ import type { Context, RecipeOwnedCheck } from "./rules";
  * `$XDG_STATE_HOME/pjangler/agent-session-enrollment/<board_id>.json`. It is
  * written only after px confirms and verifies membership.
  *
- * Granting membership is a permission change, so `pj init` does it only when the
- * owner opts in with PJ_AGENT_SESSION_ENROLL=1 (ProjectRecipe). An explicit
- * `pj migrate board.agent-session-enrollment` is a deliberate act and always
- * asks px to reconcile current membership; it never trusts the record.
- * PJ_SKIP_AGENT_ENROLLMENT=1 turns everything off; the test harness pins it.
+ * Granting membership is a permission change. The owner approved it as the
+ * default on 2026-12-14, so `pj init` enrols every board it links (ProjectRecipe),
+ * and `pj migrate board.agent-session-enrollment` always asks px to reconcile
+ * current membership; it never trusts the record. Only the 33god workspace has an
+ * Agent Session identity (owner decision, same day); px reports any other
+ * workspace as not applicable and init warns. PJ_SKIP_AGENT_ENROLLMENT=1 turns
+ * everything off; the test harness pins it.
  */
 export const BOARD_AGENT_SESSION_ENROLLMENT_ID = "board.agent-session-enrollment";
 export const TITLE = "Agent Session user enrolled on board";
 export const AGENT_ENROLLMENT_SKIP_ENV = "PJ_SKIP_AGENT_ENROLLMENT";
-export const AGENT_ENROLLMENT_OPT_IN_ENV = "PJ_AGENT_SESSION_ENROLL";
 
 const PX_TIMEOUT_MS = 180_000;
 const MEMBER_ROLES: unknown[] = [15, 20, "member", "admin"];
@@ -51,7 +52,6 @@ const outcome = (status: AgentSessionEnrollmentOutcome["status"], summary: strin
   ({ status, summary, details, changedFiles: [], wroteNothing: true });
 
 export const agentEnrollmentDisabled = (): boolean => process.env[AGENT_ENROLLMENT_SKIP_ENV]?.trim() === "1";
-export const agentEnrollmentOptedIn = (): boolean => process.env[AGENT_ENROLLMENT_OPT_IN_ENV]?.trim() === "1";
 
 /** The linked Plane board this repo binds, or why there is nothing to enrol. */
 function binding(repoRoot: string): Binding | string {
