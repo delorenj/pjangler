@@ -149,7 +149,9 @@ pjangler describe --interactive  # tick off fixable findings, press A to apply
 member of the board a repo links, through `px identity enroll --agent-session`.
 `pj init` does it for every board it links; `PJ_SKIP_AGENT_ENROLLMENT=1` turns it
 off. Only the 33god workspace has an Agent Session identity: a board in another
-workspace stays unenrolled and `pj init` warns.
+workspace stays unenrolled and `pj init` warns. px's own `PX_AGENT_KEY_REF=none`,
+which turns the Agent Session identity off in px, reads the same way: no
+enrollment, and a warning.
 `pj migrate board.agent-session-enrollment` enrols explicitly and always asks px
 to reconcile current membership. Once px confirms, pj records it
 outside the repo under `$XDG_STATE_HOME/pjangler/agent-session-enrollment/` (or

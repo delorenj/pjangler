@@ -26,7 +26,10 @@ import type { Context, RecipeOwnedCheck } from "./rules";
  * current membership; it never trusts the record. Only the 33god workspace has an
  * Agent Session identity (owner decision, same day); px reports any other
  * workspace as not applicable and init warns. PJ_SKIP_AGENT_ENROLLMENT=1 turns
- * everything off; the test harness pins it.
+ * everything off; the test harness pins it. The child px inherits pj's
+ * environment on purpose: px's PX_AGENT_KEY_REF=none turns the Agent Session
+ * identity off in px, so px answers not applicable and init warns rather than
+ * enrolling a user px will not write as.
  */
 export const BOARD_AGENT_SESSION_ENROLLMENT_ID = "board.agent-session-enrollment";
 export const TITLE = "Agent Session user enrolled on board";
