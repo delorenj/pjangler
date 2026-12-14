@@ -59,7 +59,11 @@ function binding(repoRoot: string): Binding | string {
   try {
     const project = JSON.parse(readFileSync(join(repoRoot, ".project.json"), "utf8"));
     const provider = project?.ticket_provider;
-    if (project?.status !== "active" || provider?.type !== "plane" || provider?.state !== "linked") return "No active project with a linked Plane board";
+    // Only an archived project is out. A manifest's "planned" is the default every
+    // registered repo was written with and a missing status means active (the
+    // registry index reads it that way), so neither says agents stay off the board.
+    if (project?.status === "archived") return "Project is archived";
+    if (provider?.type !== "plane" || provider?.state !== "linked") return "No linked Plane board";
     if (![provider.board_id, provider.workspace, provider.identifier].every((value) => typeof value === "string" && value.trim())) return "Linked board binding is incomplete";
     if (!/^[a-zA-Z0-9_-]+$/.test(provider.board_id)) return "Invalid board id";
     return { board_id: provider.board_id, workspace: provider.workspace, identifier: provider.identifier };

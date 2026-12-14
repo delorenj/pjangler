@@ -17,9 +17,9 @@ writeFileSync(runner, `import { ensureAgentSessionEnrollment, createBoardAgentSe
 const px = join(dir, "px.cjs");
 writeFileSync(px, `#!${process.execPath}\nconst fs=require('node:fs'); fs.appendFileSync(process.env.LOG,JSON.stringify(process.argv.slice(2))+'\\n'); if(process.env.MODE==='exit') process.exit(1); if(process.env.MODE==='bad') { console.log('bad'); process.exit(0); } if(process.env.MODE==='false') { console.log(JSON.stringify({ok:false})); process.exit(0); } if(process.env.MODE==='inapplicable') { console.log(JSON.stringify({ok:true,applicable:false,reason:'outside workspace'})); process.exit(0); } console.log(JSON.stringify({ok:true,applied:true,user:{id:'user'},boards:[{identifier:'TEST',project_id:'board-1',role:15,action:process.env.MODE==='unchanged'?'unchanged':'created'}],verified:{boards:[{identifier:'TEST',project_id:'board-1'}]}}));`);
 chmodSync(px, 0o755);
-function fixture(name) {
+function fixture(name, manifest = {status:"active"}) {
   const repo = join(dir, name); mkdirSync(repo);
-  writeFileSync(join(repo, ".project.json"), JSON.stringify({status:"active",ticket_provider:{type:"plane",state:"linked",board_id:"board-1",workspace:"33god",identifier:"TEST"}}));
+  writeFileSync(join(repo, ".project.json"), JSON.stringify({...manifest,ticket_provider:{type:"plane",state:"linked",board_id:"board-1",workspace:"33god",identifier:"TEST"}}));
   const state = join(repo, "state"), log = join(repo, "calls");
   const run = (extra = {}) => { const r = spawnSync(process.execPath, [runner], {encoding:"utf8",env:hermeticEnv({REPO:repo,LOG:log,PX_BIN:px,XDG_STATE_HOME:state,PJ_SKIP_AGENT_ENROLLMENT:undefined,...extra})}); assert.equal(r.status,0,r.stderr); return JSON.parse(r.stdout); };
   return {run, log, record:join(state,"pjangler/agent-session-enrollment/board-1.json")};
@@ -57,3 +57,7 @@ test("wrong board and missing verification never produce records", () => {
   }
 });
 test("inapplicable, dry-run, gate and audit",()=>{const f=fixture("gates"); assert.equal(f.run({AUDIT:"1"}).status,"warn"); assert.equal(f.run({DRY:"1"}).status,"applied"); assert.equal(existsSync(f.log),false); assert.equal(f.run({PJ_SKIP_AGENT_ENROLLMENT:"1"}).status,"skipped"); assert.equal(f.run({PJ_SKIP_AGENT_ENROLLMENT:"1",AUDIT:"1"}).status,"skip"); assert.equal(f.run({MODE:"inapplicable"}).status,"skipped"); assert.equal(existsSync(f.record),false);});
+test("a planned or status-less manifest still enrols; an archived project does not", () => {
+  for (const [name, manifest] of [["planned", {status:"planned"}], ["no-status", {}]]) { const f = fixture(name, manifest); assert.equal(f.run().status, "applied", name); assert.ok(existsSync(f.record), name); }
+  const f = fixture("archived", {status:"archived"}); const r = f.run(); assert.equal(r.status, "skipped"); assert.equal(r.summary, "Project is archived"); assert.equal(existsSync(f.log), false);
+});
