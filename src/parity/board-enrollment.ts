@@ -132,7 +132,15 @@ export function ensureAgentSessionEnrollment(ctx: Pick<Context, "repoRoot" | "dr
 
   const run = spawnSync(bin, args, { cwd: ctx.repoRoot, encoding: "utf8", shell: false, timeout: PX_TIMEOUT_MS, maxBuffer: 4 * 1024 * 1024 });
   const tail = [run.error?.message, run.stderr, run.stdout].filter(Boolean).join("\n").slice(-1200);
-  if (run.error || run.status !== 0) return outcome("blocked", `px enrollment failed (exit ${run.status ?? "?"})`, [tail]);
+  if (run.error || run.status !== 0) {
+    let refusal: any;
+    try { refusal = JSON.parse(run.stdout); } catch { refusal = undefined; }
+    // An archived Plane board is nothing to enrol on: the repo's link is stale,
+    // which is the link's finding, not a failed permission grant.
+    if (refusal?.code === "board_archived") return outcome("skipped", `Plane board ${board.identifier} is archived; nothing to enrol`);
+    const reason = typeof refusal?.error === "string" && refusal.error.trim() ? `: ${refusal.error.trim()}` : "";
+    return outcome("blocked", `px enrollment failed (exit ${run.status ?? "?"})${reason}`, [tail]);
+  }
   let result: any;
   try {
     result = JSON.parse(run.stdout);
