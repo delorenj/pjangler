@@ -764,12 +764,18 @@ export class ProjectRecipe extends Recipe<ProjectRecipeInput | ProjectInitPlan> 
             message: `Agent Session enrollment disabled by ${AGENT_ENROLLMENT_SKIP_ENV}`,
           });
         } else {
-          const enrollment = ensureAgentSessionEnrollment({ repoRoot: targetDir, dryRun: false });
-          logs.push(`Agent Session enrollment (${enrollment.status}): ${enrollment.summary}`, ...enrollment.details);
-          // Blocked, or a workspace px has no Agent Session identity for: the board
-          // stays unenrolled, so say so instead of passing it off as a quiet skip.
-          if (enrollment.status === "blocked" || enrollment.notApplicable) warnings.push(`${BOARD_AGENT_SESSION_ENROLLMENT_ID}: ${enrollment.summary}`);
-          phases.push({ id: "project.optional:agent-session-enrollment", status: enrollment.status === "applied" ? "changed" : enrollment.status === "noop" ? "unchanged" : "skipped", changedFiles: [], message: enrollment.summary });
+          try {
+            const enrollment = ensureAgentSessionEnrollment({ repoRoot: targetDir, dryRun: false });
+            logs.push(`Agent Session enrollment (${enrollment.status}): ${enrollment.summary}`, ...enrollment.details);
+            // Blocked, or a workspace px has no Agent Session identity for: the board
+            // stays unenrolled, so say so instead of passing it off as a quiet skip.
+            if (enrollment.status === "blocked" || enrollment.notApplicable) warnings.push(`${BOARD_AGENT_SESSION_ENROLLMENT_ID}: ${enrollment.summary}`);
+            phases.push({ id: "project.optional:agent-session-enrollment", status: enrollment.status === "applied" ? "changed" : enrollment.status === "noop" ? "unchanged" : "skipped", changedFiles: [], message: enrollment.summary });
+          } catch (error) {
+            const message = `Agent Session enrollment failed: ${error instanceof Error ? error.message : String(error)}`;
+            warnings.push(`${BOARD_AGENT_SESSION_ENROLLMENT_ID}: ${message}`);
+            phases.push({ id: "project.optional:agent-session-enrollment", status: "skipped", changedFiles: [], message });
+          }
         }
       }
 

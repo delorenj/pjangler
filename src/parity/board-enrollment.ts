@@ -124,6 +124,14 @@ function writeRecord(board: Binding, userId: unknown, role: unknown, action: str
  * once px confirms. Never throws. A dry run runs nothing.
  */
 export function ensureAgentSessionEnrollment(ctx: Pick<Context, "repoRoot" | "dryRun">): AgentSessionEnrollmentOutcome {
+  try {
+    return enrollAgentSession(ctx);
+  } catch (error) {
+    return outcome("blocked", `Agent Session enrollment failed: ${error instanceof Error ? error.message : String(error)}`);
+  }
+}
+
+function enrollAgentSession(ctx: Pick<Context, "repoRoot" | "dryRun">): AgentSessionEnrollmentOutcome {
   const board = binding(ctx.repoRoot);
   if (typeof board === "string") return outcome("skipped", board);
   const bin = process.env.PX_BIN?.trim() || "px";

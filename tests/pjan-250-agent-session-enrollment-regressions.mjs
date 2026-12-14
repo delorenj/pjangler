@@ -1,11 +1,11 @@
 import "./helpers/hermetic-suite.mjs";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { after, test } from "node:test";
 import { hermeticEnv, hermeticScratch } from "./helpers/hermetic-env.mjs";
-import { bundleSrc } from "./helpers/bundle-src.mjs";
+import { bundleDir, bundleSrc } from "./helpers/bundle-src.mjs";
 
 const root = resolve(import.meta.dirname, "..");
 const dir = hermeticScratch("pjan-250-");
@@ -22,7 +22,7 @@ function fixture(name, manifest = {status:"active"}) {
   writeFileSync(join(repo, ".project.json"), JSON.stringify({...manifest,ticket_provider:{type:"plane",state:"linked",board_id:"board-1",workspace:"33god",identifier:"TEST"}}));
   const state = join(repo, "state"), log = join(repo, "calls");
   const run = (extra = {}) => { const r = spawnSync(process.execPath, [runner], {encoding:"utf8",env:hermeticEnv({REPO:repo,LOG:log,PX_BIN:px,XDG_STATE_HOME:state,PJ_SKIP_AGENT_ENROLLMENT:undefined,...extra})}); assert.equal(r.status,0,r.stderr); return JSON.parse(r.stdout); };
-  return {run, log, record:join(state,"pjangler/agent-session-enrollment/board-1.json")};
+  return {run, repo, log, record:join(state,"pjangler/agent-session-enrollment/board-1.json")};
 }
 test("verified creation reconciles again rather than trusting a stale record", () => {
   const f=fixture("create"); assert.equal(f.run().status,"applied");
@@ -61,6 +61,104 @@ test("a planned or status-less manifest still enrols; an archived project does n
   for (const [name, manifest] of [["planned", {status:"planned"}], ["no-status", {}]]) { const f = fixture(name, manifest); assert.equal(f.run().status, "applied", name); assert.ok(existsSync(f.record), name); }
   const f = fixture("archived", {status:"archived"}); const r = f.run(); assert.equal(r.status, "skipped"); assert.equal(r.summary, "Project is archived"); assert.equal(existsSync(f.log), false);
 });
+test("synchronous spawn exception is blocked and never records membership", () => {
+  const f = fixture("sync-exception");
+  const manifest = JSON.parse(readFileSync(join(f.repo, ".project.json"), "utf8"));
+  manifest.ticket_provider.workspace = "33god\u0000bad";
+  writeFileSync(join(f.repo, ".project.json"), JSON.stringify(manifest));
+  const result = f.run();
+  assert.equal(result.status, "blocked");
+  assert.match(result.summary, /enrollment failed/i);
+  assert.equal(existsSync(f.log), false);
+  assert.equal(existsSync(f.record), false);
+});
+
+test("unexpected enrollment exceptions are reported as blocked", async () => {
+  const { ensureAgentSessionEnrollment } = await import(bundle);
+  const result = ensureAgentSessionEnrollment({ get repoRoot() { throw new Error("fixture failure"); }, dryRun:false });
+  assert.equal(result.status, "blocked");
+  assert.match(result.summary, /fixture failure/);
+  assert.deepEqual(result.changedFiles, []);
+  assert.equal(result.wroteNothing, true);
+});
+
+test("real init links before enrolling, reruns idempotently, and keeps exceptions advisory", async () => {
+  const bundleHome = bundleDir("pjan-250-recipe-");
+  try {
+    const recipeBundle = join(bundleHome, "recipe.mjs");
+    bundleSrc({ stdin: { contents: `export { ProjectRecipe } from './src/recipes/ProjectRecipe.ts'; export { NotebookRecipe } from './src/recipes/NotebookRecipe.ts';`, resolveDir: root }, outfile: recipeBundle });
+    const { ProjectRecipe, NotebookRecipe } = await import(recipeBundle);
+    const base = join(dir, "real-init"), repo = join(base, "repo"), state = join(base, "state"), log = join(base, "calls");
+    mkdirSync(repo, { recursive: true });
+    const linked = {type:"plane",state:"linked",workspace:"33god",identifier:"TEST",identifier_source:"provider",board_id:"board-1",board_confirmed_at:"2026-01-01"};
+    const planned = {...linked, state:"planned"};
+    const manifest = {project_id:"fixture",status:"active",ticket_provider:planned,agents:{}};
+    const manifestPath = join(repo, ".project.json");
+    writeFileSync(manifestPath, JSON.stringify(manifest));
+    const fake = join(base, "px.cjs");
+    writeFileSync(fake, `#!${process.execPath}\nconst fs=require('node:fs'); const m=JSON.parse(fs.readFileSync('.project.json')); fs.appendFileSync(process.env.LOG,JSON.stringify({argv:process.argv.slice(2),state:m.ticket_provider.state})+'\\n'); if(process.env.MODE==='exit')process.exit(1); console.log(JSON.stringify({ok:true,applied:true,user:{id:'user'},boards:[{project_id:'board-1',role:15,action:process.env.MODE==='unchanged'?'unchanged':'created'}],verified:{boards:[{project_id:'board-1'}]}}));\n`);
+    chmodSync(fake, 0o755);
+    const calls = [];
+    const runtime = {
+      preflightBmad() { throw Error("unexpected preflight"); },
+      runGit() { return {status:1,stdout:"",stderr:"fake git"}; },
+      async executePlan(plan) {
+        calls.push(plan.actions.map((action) => action.kind));
+        if (plan.actions.some((action) => action.kind === "ticket-provider.create-or-link")) {
+          manifest.ticket_provider = linked;
+          plan.project.ticket_provider = linked;
+          writeFileSync(manifestPath, JSON.stringify(manifest));
+        }
+        return {ok:true,logs:[],errors:[],changedFiles:[]};
+      },
+    };
+    const recipe = new ProjectRecipe(runtime), notebook = new NotebookRecipe();
+    notebook.applyLocal = async () => ({ok:true,logs:[],errors:[],changedFiles:[],phases:[]});
+    recipe.attachRegistry({get() { return notebook; }, async initRecipe() { return {ok:true,errors:[],notebookPlan:{remote_effect:"none",reason:"fake"}}; }, async auditRecipes() { return {ok:true,rules:[]}; }});
+    const ctx = {targetDir:repo,repoRoot:repo,dryRun:false,force:false,pjanglerRoot:repo,homeDir:base};
+    const envKeys = ["PX_BIN", "XDG_STATE_HOME", "LOG", "PJ_SKIP_KREBS_SCOPE", "PJ_SKIP_AGENT_ENROLLMENT", "MODE"];
+    const saved = envKeys.map((key) => [key, process.env[key]]);
+    try {
+      Object.assign(process.env, {PX_BIN:fake, XDG_STATE_HOME:state, LOG:log, PJ_SKIP_KREBS_SCOPE:"1"});
+      delete process.env.PJ_SKIP_AGENT_ENROLLMENT;
+      async function run(provider, external, mode) {
+        process.env.MODE = mode;
+        const plan = {project:{repo_path:repo,ticket_provider:provider},manifest,actions:[...(external ? [{kind:"ticket-provider.create-or-link",enabled:true}] : []),{kind:"registry.upsert"}],apply:true};
+        return recipe.init(ctx, {plan,mode:"sync"});
+      }
+      const first = await run(planned, true, "ok");
+      const second = await run(linked, false, "unchanged");
+      const failure = await run(linked, false, "exit");
+      for (const result of [first, second, failure]) assert.equal(result.ok, true, JSON.stringify(result.errors));
+      assert.ok(failure.warnings.some((warning) => warning.includes("board.agent-session-enrollment")));
+      const invocations = readFileSync(log,"utf8").trim().split("\n").map(JSON.parse);
+      assert.equal(invocations.length, 3);
+      assert.ok(invocations.every((call) => call.state === "linked"));
+      assert.deepEqual(invocations[0].argv.slice(0,3), ["identity","enroll","--agent-session"]);
+      assert.equal(JSON.parse(readFileSync(join(state,"pjangler/agent-session-enrollment/board-1.json"),"utf8")).px_action, "unchanged");
+      assert.deepEqual(readdirSync(join(state,"pjangler/agent-session-enrollment")), ["board-1.json"]);
+      assert.equal(second.phases.find((phase) => phase.id === "project.optional:agent-session-enrollment").status, "unchanged");
+      const invalid = {...linked, workspace:"33god\u0000bad"};
+      manifest.ticket_provider = invalid;
+      writeFileSync(manifestPath, JSON.stringify(manifest));
+      const finalizersBefore = calls.filter((actions) => actions.includes("registry.upsert")).length;
+      const exceptional = await run(invalid, false, "ok");
+      assert.equal(exceptional.ok, true, JSON.stringify(exceptional.errors));
+      assert.ok(exceptional.warnings.some((warning) => /board\.agent-session-enrollment:.*failed/i.test(warning)));
+      assert.equal(existsSync(manifestPath), true);
+      assert.equal(JSON.parse(readFileSync(manifestPath,"utf8")).ticket_provider.workspace, invalid.workspace);
+      assert.equal(calls.filter((actions) => actions.includes("registry.upsert")).length, finalizersBefore + 1);
+      assert.equal(exceptional.phases.find((phase) => phase.id === "project.registry:finalizer").status, "unchanged");
+      assert.equal(readFileSync(log,"utf8").trim().split("\n").length, 3, "exception cannot execute px");
+    } finally {
+      for (const [key, value] of saved) {
+        if (value === undefined) delete process.env[key];
+        else process.env[key] = value;
+      }
+    }
+  } finally { rmSync(bundleHome, {recursive:true,force:true}); }
+});
+
 test("an archived Plane board is skipped by name; another px refusal says why", () => {
   const a = fixture("board-archived"); const r = a.run({MODE:"archived"}); assert.equal(r.status, "skipped"); assert.equal(r.summary, "Plane board TEST is archived; nothing to enrol"); assert.equal(existsSync(a.record), false);
   const b = fixture("refused"); const s = b.run({MODE:"refused"}); assert.equal(s.status, "blocked"); assert.equal(s.summary, "px enrollment failed (exit 1): token rejected"); assert.equal(existsSync(b.record), false);
