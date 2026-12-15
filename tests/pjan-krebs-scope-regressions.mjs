@@ -10,7 +10,7 @@ import "./helpers/hermetic-suite.mjs";
 // What it holds:
 //   1. audit: covered passes, exempt skips with Krebs's reason, uncovered is a
 //      fixable warn, krebs missing or failing is a NON-fixable warn.
-//   2. a project that is not "active", or binds no board, never asks Krebs.
+//   2. a project that binds no board never asks Krebs; legacy status never gates it.
 //   3. migrate hires exactly once and applies only when Krebs then says covered,
 //      whatever Flume's exit code (its closing machine-wide audit can be red).
 //   4. a hire that does not produce coverage is blocked, with Flume's output.
@@ -208,11 +208,12 @@ test("a project that binds no board never asks Krebs", () => {
 });
 
 test("PJAN-251: a legacy lifecycle status never exempts a linked board", () => {
-  for (const status of ["planned", "archived", "retired"]) {
-    repoWith(`legacy-${status}`, { status });
-    const f = fakes(`legacy-${status}`, { before: UNCOVERED, after: COVERED });
-    assert.notEqual(audit(`legacy-${status}`, f).status, "skip", status);
-    assert.equal(f.krebsCalls().length, 1, `${status}: krebs is asked`);
+  for (const status of [undefined, "planned", "active", "archived", "retired"]) {
+    const name = `legacy-${status ?? "absent"}`;
+    repoWith(name, { status });
+    const f = fakes(name, { before: UNCOVERED, after: COVERED });
+    assert.equal(audit(name, f).status, "warn", name);
+    assert.equal(f.krebsCalls().length, 1, `${name}: krebs is asked`);
   }
 });
 

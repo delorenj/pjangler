@@ -58,7 +58,7 @@ test("wrong board and missing verification never produce records", () => {
 });
 test("inapplicable, dry-run, gate and audit",()=>{const f=fixture("gates"); assert.equal(f.run({AUDIT:"1"}).status,"warn"); assert.equal(f.run({DRY:"1"}).status,"applied"); assert.equal(existsSync(f.log),false); assert.equal(f.run({PJ_SKIP_AGENT_ENROLLMENT:"1"}).status,"skipped"); assert.equal(f.run({PJ_SKIP_AGENT_ENROLLMENT:"1",AUDIT:"1"}).status,"skip"); assert.equal(f.run({MODE:"inapplicable"}).status,"skipped"); assert.equal(existsSync(f.record),false);});
 test("PJAN-251: a legacy lifecycle status never gates enrollment", () => {
-  for (const [name, manifest] of [["planned", {status:"planned"}], ["archived", {status:"archived"}], ["no-status", {}]]) { const f = fixture(name, manifest); assert.equal(f.run().status, "applied", name); assert.ok(existsSync(f.record), name); }
+  for (const [name, manifest] of [["planned", {status:"planned"}], ["active", {status:"active"}], ["archived", {status:"archived"}], ["no-status", {}]]) { const f = fixture(name, manifest); assert.equal(f.run().status, "applied", name); assert.ok(existsSync(f.record), name); }
 });
 test("synchronous spawn exception is blocked and never records membership", () => {
   const f = fixture("sync-exception");

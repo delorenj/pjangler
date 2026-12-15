@@ -463,6 +463,11 @@ try {
   legacyStatusManifest.status = "planned";
   writeFileSync(legacyStatusManifestPath, JSON.stringify(legacyStatusManifest, null, 2));
 
+  // A read projects the legacy field away but mutates neither the manifest nor the registry.
+  assert.equal(Object.hasOwn(JSON.parse(run(["project", "show", "legacy-status", "--json"], legacyStatusEnv)).manifest, "status"), false, "read projection omits the legacy field");
+  assert.equal(JSON.parse(readFileSync(legacyStatusManifestPath, "utf8")).status, "planned", "a read leaves the legacy manifest bytes alone");
+  assert.equal(YAML.parse(readFileSync(legacyStatusRegistry, "utf8")).projects["legacy-status"].status, "planned", "a read does not rewrite the registry");
+
   const legacyStatusUpdate = JSON.parse(run([
     "project", "init", "--yes", "--apply", "--skip-board", "--description", "Updated description", "--json",
   ], legacyStatusEnv, legacyStatusRepo));

@@ -113,6 +113,17 @@ test("dry run reports the change and writes nothing", () => {
   assert.equal(audit(dir).status, "fail");
 });
 
+test("the retired registry status command is rejected without contacting a registry", () => {
+  const result = spawnSync(process.execPath, [cli, "migrate-project-status", "--registry", "http://127.0.0.1:9", "--apply"], {
+    cwd: work,
+    env: hermeticEnv({ HOME: work, GIT_CEILING_DIRECTORIES: work, NO_COLOR: "1" }),
+    encoding: "utf8",
+  });
+  assert.equal(result.error, undefined);
+  assert.notEqual(result.status, 0);
+  assert.match(result.stderr, /unknown command.*migrate-project-status/i);
+});
+
 test("a missing or unparseable manifest is skipped and never rewritten", () => {
   assert.equal(audit(repo()).status, "skip");
   const dir = repo("{ not json");
