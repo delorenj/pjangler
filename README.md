@@ -30,6 +30,15 @@ Postgres-backed suites read the standard `PG*` variables; point them at a
 disposable server (CI uses a `postgres:16` service). `PJANGLER_REQUIRE_DISPOSABLE_POSTGRES=1`
 makes a missing postgres/psql/bun fail instead of skip, as CI does.
 
+The Linux lifecycle-status migration requires GNU `cp` (coreutils) and
+`getfattr` (attr) on PATH; its regression tests also require `setfattr`,
+`getfacl`, and `setfacl` (attr and acl). On Debian/Ubuntu, install
+`coreutils attr acl`. A missing metadata verifier refuses the migration before
+moving the manifest; install the tools and retry. Non-Linux platforms are not
+currently supported for this migration; do not assume native `cp` preserves
+Linux metadata. See the shipped [lifecycle-status recovery guide](docs/lifecycle-status-recovery.md)
+for the mandatory reconciliation and crash-recovery procedure.
+
 ## CLI usage
 
 ```bash

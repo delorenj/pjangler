@@ -272,12 +272,15 @@ jobs:
 
       # pjan-182 starts a throwaway redis-server on a free port and drives it
       # with redis-cli; a hosted runner ships neither (PJAN-183).
-      - name: Install Redis for the crank suites
+      # These tools are required by lifecycle-status handoff and its metadata tests.
+      - name: Install Redis and lifecycle migration prerequisites
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y -qq redis-server
+          sudo apt-get install -y -qq redis-server coreutils attr acl
           sudo systemctl stop redis-server || true
           redis-server --version && redis-cli --version
+          cp --version | grep -q 'GNU coreutils'
+          for tool in getfattr setfattr getfacl setfacl; do command -v "$tool"; done
 
       - run: npm ci
       - run: npm run typecheck

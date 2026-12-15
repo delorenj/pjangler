@@ -1,7 +1,7 @@
 import './helpers/hermetic-suite.mjs';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { chmodSync, closeSync, existsSync, ftruncateSync, mkdirSync, openSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { chmodSync, closeSync, existsSync, ftruncateSync, mkdirSync, openSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
 import { bundleSrc } from './helpers/bundle-src.mjs';
 import { join, resolve } from 'node:path';
 import { test, after } from 'node:test';
@@ -87,13 +87,40 @@ test('metadata mode, ownership, ACL and xattr survive restrictive umask', () => 
   assert.equal(get('getfacl', ['-cp', path]), acl); assert.equal(get('getfattr', ['--only-values', '-n', 'user.pjan251', path]), attrs);
 });
 
-test('missing metadata verifier refuses before moving manifest', () => {
+test('all metadata tools missing also refuses before moving manifest', () => {
   const dir = join(work, 'no-tools'), home = join(work, 'home-no-tools'); mkdirSync(dir); mkdirSync(home);
   assert.equal(spawnSync('git', ['init', '-q', dir], { env: hermeticEnv() }).status, 0);
   const path = join(dir, '.project.json'); writeFileSync(path, original); const before = statSync(path);
   const r = spawnSync(process.execPath, [join(root, 'dist/index.js'), 'migrate', 'project.no-lifecycle-status', dir, '--json'], { cwd: work, encoding: 'utf8', env: hermeticEnv({ HOME: home, PATH: '/nonexistent', GIT_CEILING_DIRECTORIES: work }) });
   const item = JSON.parse(r.stdout).results[0];
   assert.equal(item.status, 'blocked'); assert.deepEqual(item.changedFiles, []); assert.equal(readFileSync(path, 'utf8'), original); assert.equal(statSync(path).ino, before.ino);
+});
+
+test('missing attr refuses before moving manifest with other tools available', () => {
+  const dir = join(work, 'no-attr'), home = join(work, 'home-no-attr'), bin = join(work, 'bin-no-attr'); mkdirSync(dir); mkdirSync(home); mkdirSync(bin);
+  assert.equal(spawnSync('git', ['init', '-q', dir], { env: hermeticEnv() }).status, 0);
+  for (const command of ['git', 'cp']) {
+    const located = spawnSync('which', [command], { env: hermeticEnv(), encoding: 'utf8' });
+    assert.equal(located.status, 0, `missing test prerequisite ${command}`);
+    symlinkSync(located.stdout.trim(), join(bin, command));
+  }
+  assert.equal(spawnSync('cp', ['--version'], { env: hermeticEnv({ PATH: bin }), encoding: 'utf8' }).status, 0);
+  const path = join(dir, '.project.json'); writeFileSync(path, original); const before = statSync(path);
+  const r = spawnSync(process.execPath, [join(root, 'dist/index.js'), 'migrate', 'project.no-lifecycle-status', dir, '--json'], { cwd: work, encoding: 'utf8', env: hermeticEnv({ HOME: home, PATH: bin, GIT_CEILING_DIRECTORIES: work }) });
+  assert.notEqual(r.status, 0, r.stdout + r.stderr);
+  const item = JSON.parse(r.stdout).results[0];
+  assert.equal(item.status, 'blocked'); assert.deepEqual(item.changedFiles, []);
+  assert.match(item.summary + item.details.join(' '), /cannot verify extended attributes: spawnSync getfattr ENOENT/);
+  assert.equal(readFileSync(path, 'utf8'), original); assert.equal(statSync(path).ino, before.ino);
+  assert.equal(existsSync(join(home, '.local', 'state', 'pjangler', 'status-recovery')), false);
+});
+
+test('npm dry-run package ships the linked recovery guide', () => {
+  const packed = spawnSync('npm', ['pack', '--dry-run', '--ignore-scripts', '--json'], { cwd: root, encoding: 'utf8', env: hermeticEnv(), timeout: 120000 });
+  assert.equal(packed.status, 0, packed.stderr);
+  const files = JSON.parse(packed.stdout)[0].files.map(file => file.path);
+  assert.ok(files.includes('docs/lifecycle-status-recovery.md'));
+  assert.match(readFileSync(join(root, 'README.md'), 'utf8'), /\]\(docs\/lifecycle-status-recovery\.md\)/);
 });
 
 test('generic init retains success warning and partial changed paths', async () => {
