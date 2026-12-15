@@ -16,7 +16,9 @@ export type GitRunner = (args: string[], cwd?: string) => string;
 export const git: GitRunner = (args, cwd) => {
   try {
     const result = spawnSync("git", args, { cwd, encoding: "utf8", timeout: 30_000 });
-    return result.status === 0 ? result.stdout.trim() : "";
+    if (result.status !== 0) return "";
+    // Do not trim a subject's Unicode or whitespace when reading commit records.
+    return args.includes("--format=%at%x00%ae%x00%an%x00%s") ? result.stdout.replace(/\n$/, "") : result.stdout.trim();
   } catch { return ""; }
 };
 const configFiles = new Set(["package.json", "package-lock.json", "yarn.lock", "pnpm-lock.yaml", "tsconfig.json", "webpack.config.js", "vite.config.js", "vite.config.ts", "babel.config.js", ".eslintrc", ".eslintrc.js", ".eslintrc.json", ".prettierrc", "jest.config.js", "requirements.txt", "pyproject.toml", "setup.py", "setup.cfg", "Pipfile", "Dockerfile", "docker-compose.yml", ".gitignore", "Makefile", ".env.example", "tailwind.config.js", "postcss.config.js", "next.config.js", "next.config.mjs"]);
@@ -26,16 +28,21 @@ const deployMarkers = ["vercel.json", "netlify.toml", "fly.toml", "render.yaml",
 // the commit.
 const lines = (s: string): string[] => s ? s.split(/\r\n|[\n\r\x0b\x0c\x1c\x1d\x1e\x85\u2028\u2029]/).filter(Boolean) : [];
 
-export function readRepo(path: string, emails: Set<string>, run: GitRunner = git): RepoFacts | null {
-  const commits = lines(run(["log", "--format=%at%x00%ae%x00%an%x00%s", "--no-merges"], path)).flatMap(line => {
-    const match = /^(\d+)\0([^\0]*)\0([^\0]*)\0(.*)$/.exec(line);
+export function readRepo(path: string, emails: Set<string>, run: GitRunner = git, compatibility = false): RepoFacts | null {
+  const log = run(["log", "--format=%at%x00%ae%x00%an%x00%s", "--no-merges"], path);
+  // Git separates records with LF; other Unicode line separators belong to the subject.
+  // Upstream deliberately uses Python splitlines(), retained only for compatibility.
+  const records = compatibility ? lines(log.trim()) : log.split("\n").filter(Boolean);
+  const commits = records.flatMap(line => {
+    const match = /^(\d+)\0([^\0]*)\0([^\0]*)\0([\s\S]*)$/.exec(line);
     return match ? [{ at: Number(match[1]), email: match[2]!, author: match[3]!, msg: match[4]! }] : [];
   }).sort((a, b) => a.at - b.at);
   if (!commits.length) return null;
   const files = lines(run(["ls-files"], path));
   const touches = lines(run(["log", "--name-only", "--format=", "--no-merges"], path));
+  const rawLast = compatibility ? undefined : Number(run(["log", "-1", "--format=%at"], path)) || undefined;
   return {
-    path, history: commits, name: basename(path), first: commits[0]!.at, last: commits[commits.length - 1]!.at,
+    path, history: commits, ...(rawLast !== undefined ? { last_any: rawLast } : {}), name: basename(path), first: commits[0]!.at, last: commits[commits.length - 1]!.at,
     commits: commits.length, mine: emails.size ? commits.filter(c => emails.has(c.email.toLowerCase())).length : commits.length,
     messages: commits.map(c => c.msg), remote: run(["remote", "get-url", "origin"], path),
     files: files.length, top_dirs: new Set(files.filter(f => f.includes("/")).map(f => f.split("/")[0])).size,

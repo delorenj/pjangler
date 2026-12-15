@@ -42,8 +42,10 @@ error when no roots were supplied.
 
 - `--registry <location>` selects the registry; `--days <n>` sets the silence
   threshold (default 45); `--max <n>` caps how many repos are read (default 60).
-- `--json <path>` writes the machine-readable report; `--redact` replaces
-  project names with `project-1..n`; `--no-art` suppresses artwork.
+- `--json <path>` writes the machine-readable report; in `--include-automated`
+  mode no JSON file is written if there are no dead repos, matching the historical
+  upstream behavior (upstream changed this in December 2026).
+  `--redact` replaces project names with `project-1..n`; `--no-art` suppresses artwork.
 - `--me <email>` claims an additional git identity (repeatable); the global
   and local git user emails are also used. `--include-foreign` includes repos
   otherwise skipped when fewer than 20% of commits are yours.
