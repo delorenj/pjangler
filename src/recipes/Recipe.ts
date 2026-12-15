@@ -139,7 +139,7 @@ export abstract class Recipe<TInput = unknown> implements LifecycleRecipe<TInput
           : migrated.status === "skipped"
             ? "skipped"
             : "failed";
-      const actualChanges = status === "changed" ? migrated.changedFiles : [];
+      const actualChanges = status === "changed" || (!ctx.dryRun && migrated.status === "partial") ? migrated.changedFiles : [];
       phases.push({ id: check.id, status, changedFiles: actualChanges, message: phaseMessage(migrated.summary) });
       log(`${check.id}: ${migrated.summary}`);
       changedFiles.push(...actualChanges);

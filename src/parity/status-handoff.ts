@@ -1,4 +1,5 @@
-import { closeSync, fsyncSync, linkSync, lstatSync, mkdirSync, mkdtempSync, openSync, readFileSync, renameSync, statSync, unlinkSync, writeFileSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import { closeSync, fsyncSync, ftruncateSync, linkSync, lstatSync, mkdirSync, mkdtempSync, openSync, readFileSync, renameSync, statSync, unlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 /** Validate JSON, then remove only top-level member spans without serializing values. */
@@ -51,23 +52,35 @@ export function stripLifecycleStatus(text: string): string {
 }
 function syncDirectory(path: string): void { const fd = openSync(path, "r"); try { fsyncSync(fd); } finally { closeSync(fd); } }
 
+function metadata(path: string): string {
+  const stat = lstatSync(path);
+  const attrs = spawnSync("getfattr", ["--absolute-names", "--dump", "--match=-", "--encoding=hex", "--", path], { encoding: "utf8", timeout: 5000 });
+  if (attrs.error || attrs.status !== 0) throw new Error(`cannot verify extended attributes: ${attrs.error?.message ?? attrs.stderr}`);
+  const values = attrs.stdout.split("\n").filter(line => line && !line.startsWith("# file:")).sort();
+  return JSON.stringify({ uid: stat.uid, gid: stat.gid, mode: stat.mode & 0o7777, values });
+}
+
 /** Handoff preserves the displaced inode, including writes from open descriptors.
  * Publication uses hard-link no-replace. Recovery persists even on success: a
  * late fd write cannot otherwise be detected after return. This is not CAS. */
-export function migrateStatusFile(repo: string, home: string): { ok: boolean; recovery: string; problem?: string } {
+export function migrateStatusFile(repo: string, home: string): { ok: boolean; recovery: string; moved: boolean; published: boolean; changed: boolean; problem?: string } {
   const path = join(repo, ".project.json");
   let recovery = "";
   let moved = false;
   let published = false;
+  let resultFd: number | undefined;
+  let initial: ReturnType<typeof lstatSync> | undefined;
   try {
     const before = lstatSync(path);
+    initial = before;
     if (!before.isFile() || before.isSymbolicLink()) throw new Error("manifest is not a regular file");
+    const sourceMetadata = metadata(path);
     const root = join(home, ".local", "state", "pjangler", "status-recovery");
     mkdirSync(root, { recursive: true, mode: 0o700 });
     recovery = mkdtempSync(join(root, "operation-"));
     const original = join(recovery, "original");
     const receipt = join(recovery, "receipt.json");
-    writeFileSync(receipt, JSON.stringify({ manifest: path, original, note: "Original inode retained indefinitely, including on success. Open-descriptor writers can still modify it; reconcile before manual cleanup." }, null, 2) + "\n", { flag: "wx", mode: 0o600 });
+    writeFileSync(receipt, JSON.stringify({ manifest: path, original, reconciliationRequired: true, note: "Original inode retained indefinitely, including on success. Open-descriptor writers can still modify it; reconcile before manual cleanup." }, null, 2) + "\n", { flag: "wx", mode: 0o600 });
     const receiptFd = openSync(receipt, "r"); try { fsyncSync(receiptFd); } finally { closeSync(receiptFd); }
     syncDirectory(recovery); syncDirectory(root);
     const anchor = join(recovery, "anchor");
@@ -75,6 +88,16 @@ export function migrateStatusFile(repo: string, home: string): { ok: boolean; re
     const anchored = lstatSync(anchor);
     if (!anchored.isFile() || anchored.isSymbolicLink() || anchored.ino !== before.ino || anchored.dev !== before.dev) throw new Error("manifest replaced while anchoring");
     syncDirectory(recovery);
+    // Build and verify an exact metadata copy before removing the source path.
+    // GNU cp's explicit preserve list makes inability to copy xattrs fatal.
+    const temp = join(recovery, "result");
+    // Preallocate privately so the metadata copier cannot expose its temporary
+    // umask-filtered inode, even when the source is world-readable.
+    const reserve = openSync(temp, "wx", 0o600); closeSync(reserve);
+    const copied = spawnSync("cp", ["--preserve=mode,ownership,xattr", "--reflink=never", "--", anchor, temp], { encoding: "utf8", timeout: 5000 });
+    if (copied.error || copied.status !== 0) throw new Error(`cannot preserve manifest metadata: ${copied.error?.message ?? copied.stderr}`);
+    resultFd = openSync(temp, "r+");
+    if (metadata(anchor) !== sourceMetadata || metadata(temp) !== sourceMetadata) throw new Error("cannot preserve manifest metadata exactly");
     renameSync(path, original);
     moved = true;
     syncDirectory(repo); syncDirectory(recovery);
@@ -84,10 +107,13 @@ export function migrateStatusFile(repo: string, home: string): { ok: boolean; re
     const input = inputBytes.toString("utf8");
     if (!Buffer.from(input, "utf8").equals(inputBytes)) throw new Error("manifest is not valid UTF-8");
     const originalFd = openSync(original, "r"); try { fsyncSync(originalFd); } finally { closeSync(originalFd); }
+    if (metadata(original) !== sourceMetadata) throw new Error("manifest metadata changed during handoff");
     const output = stripLifecycleStatus(input);
-    const temp = join(recovery, "result");
-    const fd = openSync(temp, "wx", displaced.mode & 0o777);
-    try { writeFileSync(fd, output); fsyncSync(fd); } finally { closeSync(fd); }
+    ftruncateSync(resultFd, 0);
+    writeFileSync(resultFd, output);
+    fsyncSync(resultFd);
+    if (metadata(temp) !== sourceMetadata || metadata(original) !== sourceMetadata) throw new Error("manifest metadata changed before publication");
+    closeSync(resultFd); resultFd = undefined;
     if (!readFileSync(original).equals(inputBytes)) throw new Error("displaced manifest changed before publication");
     linkSync(temp, path);
     published = true;
@@ -97,11 +123,17 @@ export function migrateStatusFile(repo: string, home: string): { ok: boolean; re
     if (current.dev !== result.dev || current.ino !== result.ino || readFileSync(path, "utf8") !== output) throw new Error("published manifest changed during migration");
     unlinkSync(temp);
     syncDirectory(recovery);
-    return { ok: true, recovery };
+    return { ok: true, recovery, moved, published, changed: true };
   } catch (error) {
+    if (resultFd !== undefined) { try { closeSync(resultFd); } catch { /* already closed */ } }
     if (moved && !published) {
       try { linkSync(join(recovery, "original"), path); syncDirectory(repo); } catch { /* never overwrite a writer */ }
     }
-    return { ok: false, recovery, problem: (error as Error).message };
+    let changed = published;
+    if (moved && !published) {
+      try { const current = lstatSync(path); changed = !initial || current.dev !== initial.dev || current.ino !== initial.ino; }
+      catch { changed = true; }
+    }
+    return { ok: false, recovery, moved, published, changed, problem: (error as Error).message };
   }
 }

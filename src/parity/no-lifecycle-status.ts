@@ -63,9 +63,9 @@ function migrate(ctx: Context, _finding: AuditFinding): MigrationRuleResult {
   const path = join(ctx.repoRoot, MANIFEST);
   if (ctx.dryRun) return { ...base, status: "applied", summary: `Would remove the lifecycle status from ${MANIFEST}`, changedFiles: [path], details: [] };
   const result = migrateStatusFile(ctx.repoRoot, ctx.homeDir);
-  const recovery = result.recovery ? [`Recovery receipt and original: ${result.recovery}`] : [];
-  if (!result.ok) return { ...base, status: "blocked", summary: `Could not safely migrate ${MANIFEST}: ${result.problem}`, changedFiles: [], details: recovery };
-  return { ...base, status: "applied", summary: `Removed the lifecycle status from ${MANIFEST}`, changedFiles: [path], details: recovery };
+  const recovery = result.recovery ? [`Recovery receipt and original: ${result.recovery}`, `moved=${result.moved}; published=${result.published}; changed=${result.changed}`] : [];
+  if (!result.ok) return { ...base, status: result.changed ? "partial" : "blocked", summary: `Could not safely migrate ${MANIFEST}: ${result.problem}${result.recovery ? `; reconciliation required at ${result.recovery}` : ""}`, changedFiles: result.changed ? [path] : [], details: recovery };
+  return { ...base, status: "applied", summary: `Removed status; RECONCILIATION REQUIRED: late writes may be in ${result.recovery}/original; stop writers and compare with ${path} before cleanup`, changedFiles: [path], details: recovery };
 }
 
 export function createNoLifecycleStatusChecks(): RecipeOwnedCheck[] {
