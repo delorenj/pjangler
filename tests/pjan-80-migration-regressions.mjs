@@ -72,6 +72,8 @@ try {
   const path = manifest("canonical", { project_slug: "PX", project_name: "Manifest wins", ticket_provider: { type: "plane", board_id: "current-board", board_url: "https://metadata.example/current", nested: { live: true } }, custom: { local: true }, agents: {} });
   const old = { px: { repo_path: dirname(path), name: "Old name", ticket_provider: { board_id: "old-board", workspace: "old-workspace", nested: { live: false, missing: "fill" } }, custom: { local: false, missing: true } } };
   old.px.agents = { removed: { role: "pm" } };
+  old.px.status = "active";
+  old.px.custom.status = "nested-retained";
   const emptyUrl = manifest("empty-url", { project_id: "empty-url", ticket_provider: { type: "none" } });
   old["empty-url"] = { repo_path: dirname(emptyUrl), ticket_provider: { board_url: "" } };
   const oldNotebook = { base_url: "https://old.example", defaults: { enabled: true, session_capture_enabled: false }, limits: { note_max_bytes: 4096 } };
@@ -88,7 +90,8 @@ try {
   assert.equal(current.ticket_provider.board_url, "https://metadata.example/current");
   assert.equal(JSON.parse(readFileSync(emptyUrl, "utf8")).ticket_provider.board_url, undefined, "empty legacy URL placeholders stay absent");
   assert.deepEqual(current.ticket_provider.nested, { live: true, missing: "fill" });
-  assert.deepEqual(current.custom, { local: true, missing: true });
+  assert.equal(Object.hasOwn(current, "status"), false, "legacy lifecycle status is never imported");
+  assert.deepEqual(current.custom, { local: true, missing: true, status: "nested-retained" });
   assert.equal(registry.notebook.base_url, "https://new.example");
   assert.equal(registry.notebook.defaults.enabled, false);
   assert.equal(registry.notebook.defaults.session_capture_enabled, false);

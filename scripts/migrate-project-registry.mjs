@@ -50,7 +50,7 @@ for (const [repo, { id: legacyId, record }] of projects) {
   if (manifest.project_id && manifest.project_slug && legacySlugProjectId(manifest.project_slug) !== id) throw new Error(`Conflicting identities in ${path}`);
   if (ids.has(id) && ids.get(id) !== path) throw new Error(`Duplicate project_id ${id}: ${path} and ${ids.get(id)}`);
   ids.set(id, path);
-  const { name, description, slug: _slug, project_id: _id, repo_path: _repo, notebook, ...extensions } = record;
+  const { name, description, slug: _slug, status: _retired, project_id: _id, repo_path: _repo, notebook, ...extensions } = record;
   const fallback = { ...extensions, project_name: name, project_description: description,
     ...(notebook ? { notebook: { binding: notebook } } : {}) };
   // Empty legacy URL placeholders carry no metadata and canonical writers omit them.
