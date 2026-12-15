@@ -116,7 +116,7 @@ try {
     scaffold: false,
     pjanglerRoot: root,
   });
-  assert.equal(generatedSafePlan.project.status, 'active', 'new project plans default to active');
+  assert.equal(Object.hasOwn(generatedSafePlan.project, 'status'), false, 'PJAN-251: a new project plan carries no lifecycle status');
   assert.equal(generatedSafePlan.project.repo_path, join(directSafetyRoot, "project"), "generated targets must use the safe generated slug");
   assert.equal(existsSync(directRegistry), false, "a direct dry plan must remain side-effect free");
 
@@ -141,15 +141,15 @@ try {
     assert.equal(Object.getPrototypeOf(specialPlan.project.agents), null, "planned agent maps must have no inherited keys");
     const applied = await directExecuteProjectInitPlan(specialPlan);
     assert.equal(applied.ok, true, JSON.stringify(applied.errors));
-    assert.equal(specialPlan.project.status, 'active');
-    assert.equal(JSON.parse(readFileSync(join(directSafetyRoot, specialKey, '.project.json'), 'utf8')).status, 'active');
+    assert.equal(Object.hasOwn(specialPlan.project, 'status'), false);
+    assert.equal(Object.hasOwn(JSON.parse(readFileSync(join(directSafetyRoot, specialKey, '.project.json'), 'utf8')), 'status'), false);
   }
   const specialRegistry = directLoadProjectRegistry(prototypeRegistry);
   assert.equal(Object.getPrototypeOf(specialRegistry.projects), null, "loaded project maps must have no prototype");
   for (const specialKey of ["constructor", "prototype"]) {
     const project = directGetProject(specialRegistry, specialKey);
     assert.equal(project.slug, specialKey);
-    assert.equal(project.status, 'active', 'persisted registry records for new projects are active');
+    assert.equal(Object.hasOwn(project, 'status'), false, 'persisted registry records carry no lifecycle status');
     assert.equal(Object.getPrototypeOf(project.agents), null, "loaded agent maps must have no prototype");
   }
 
@@ -224,8 +224,8 @@ try {
   assert.equal(dryRun.project.slug, "slowburns");
   assert.equal(dryRun.project.ticket_provider.identifier, "SLOW");
   assert.equal(dryRun.project.source_artifacts[0].path, sourceSkill);
-  // PJAN-26: a newly created project record is "active", not "planned".
-  assert.equal(dryRun.project.status, "active", "a new project record must default to status active");
+  // PJAN-251: the project lifecycle status is retired; a new record has none.
+  assert.equal(Object.hasOwn(dryRun.project, "status"), false, "a new project record carries no lifecycle status");
   assert.deepEqual(dryRun.project.agents, {}, "default dry-run must not record a planned agent");
   assert.ok(dryRun.actions.some((action) => action.kind === "registry.upsert"));
   assert.ok(dryRun.actions.some((action) => action.kind === "copier.copy.commonproject"));
@@ -296,8 +296,8 @@ try {
   assert.equal(registry.schema_version, 1);
   assert.equal(registry.projects.slowburns.name, "SlowBurns");
   assert.equal(registry.projects.slowburns.repo_path, targetDir);
-  // PJAN-26: the persisted record for a new project is "active" …
-  assert.equal(registry.projects.slowburns.status, "active", "apply must persist status active for a new project");
+  // PJAN-251: the persisted record carries no lifecycle status …
+  assert.equal(Object.hasOwn(registry.projects.slowburns, "status"), false, "apply must not persist a lifecycle status");
   // … but ticket_provider.state is a DIFFERENT lifecycle (planned -> linked)
   // and must still default to "planned" when no board is linked.
   assert.equal(registry.projects.slowburns.ticket_provider.state, "planned");
@@ -441,9 +441,8 @@ try {
   const secondSyncManifest = JSON.parse(readFileSync(join(syncUpdateRepo, ".project.json"), "utf8"));
   assert.equal(secondSyncManifest.project_description, "Updated description");
 
-  // PJAN-26: "active" is a default for NEW records, never a migration.
-  // A project already recorded as "planned" keeps that status through a load
-  // and through an unrelated update (sync re-init with a new description).
+  // PJAN-251: the lifecycle status is retired. A legacy "planned" left in a YAML
+  // registry and a manifest is dropped on read and never written back.
   const legacyStatusRepo = join(tmp, "LegacyStatus");
   mkdirSync(legacyStatusRepo, { recursive: true });
   git(["init"], legacyStatusRepo);
@@ -454,36 +453,23 @@ try {
     "project", "init", "--yes", "--apply", "--skip-board", "--json",
   ], legacyStatusEnv, legacyStatusRepo));
   assert.equal(legacyStatusFirst.ok, true, JSON.stringify(legacyStatusFirst.errors));
-  assert.equal(YAML.parse(readFileSync(legacyStatusRegistry, "utf8")).projects["legacy-status"].status, "active");
+  assert.equal(Object.hasOwn(YAML.parse(readFileSync(legacyStatusRegistry, "utf8")).projects["legacy-status"], "status"), false);
 
-  // Simulate a pre-PJAN-26 row that was recorded as "planned".
   const legacyStatusData = YAML.parse(readFileSync(legacyStatusRegistry, "utf8"));
   legacyStatusData.projects["legacy-status"].status = "planned";
   writeFileSync(legacyStatusRegistry, YAML.stringify(legacyStatusData, { lineWidth: 0 }), "utf8");
-
   const legacyStatusManifestPath = join(legacyStatusRepo, ".project.json");
   const legacyStatusManifest = JSON.parse(readFileSync(legacyStatusManifestPath, "utf8"));
   legacyStatusManifest.status = "planned";
   writeFileSync(legacyStatusManifestPath, JSON.stringify(legacyStatusManifest, null, 2));
 
-  // Reading it back must not rewrite it.
-  assert.equal(JSON.parse(run(["project", "show", "legacy-status", "--json"], legacyStatusEnv)).manifest.status, "planned", "loading an existing record must not flip status to active");
-  assert.equal(YAML.parse(readFileSync(legacyStatusRegistry, "utf8")).projects["legacy-status"].status, "planned", "a read must not rewrite the stored status");
-
-  // An unrelated update (new description) must not flip it either.
   const legacyStatusUpdate = JSON.parse(run([
     "project", "init", "--yes", "--apply", "--skip-board", "--description", "Updated description", "--json",
   ], legacyStatusEnv, legacyStatusRepo));
   assert.equal(legacyStatusUpdate.ok, true, JSON.stringify(legacyStatusUpdate.errors));
-  assert.equal(legacyStatusUpdate.plan.project.status, "planned", "an unrelated update must preserve the existing planned status");
-  const legacyStatusAfter = YAML.parse(readFileSync(legacyStatusRegistry, "utf8")).projects["legacy-status"];
-  assert.equal(legacyStatusAfter.status, "planned", "an unrelated update must not retroactively rewrite status");
-  assert.equal(JSON.parse(readFileSync(join(legacyStatusRepo, ".project.json"), "utf8")).project_description, "Updated description", "the unrelated update must still have been applied");
-
-  // PJAN-26 guard: the read-time fallback for a status-less record must stay
-  // "planned" — it is a legacy-row fallback, not the new-project default.
-  const registryStoreSource = readFileSync(join(root, "src", "project", "RegistryStore.ts"), "utf8");
-  assert.match(registryStoreSource, /status: row\.status \?\? "planned"/, "PgRegistryStore.load() must keep the legacy read-time fallback at planned");
+  assert.equal(Object.hasOwn(legacyStatusUpdate.plan.project, "status"), false, "a legacy status never carries into the plan");
+  assert.equal(Object.hasOwn(YAML.parse(readFileSync(legacyStatusRegistry, "utf8")).projects["legacy-status"], "status"), false, "the next registry write drops the legacy key");
+  assert.equal(JSON.parse(readFileSync(legacyStatusManifestPath, "utf8")).project_description, "Updated description", "the unrelated update must still have been applied");
 
   // Regression: --ticket-provider trello yields a Trello-shaped provider block
   const trelloPlan = JSON.parse(run([
