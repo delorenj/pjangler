@@ -122,11 +122,8 @@ export interface DescribeIdentity {
   slug?: string;
   name?: string;
   description?: string;
-  // No `status` here on purpose. The registry carries one, but it reads
-  // "planned" for every project ever registered — a repo in the registry is by
-  // definition past planning — so it was a field that never varied and never
-  // informed. `ProjectDescription.activity` answers the question it pretended
-  // to, and answers it from git rather than from a value nobody updates.
+  // No lifecycle `status`: the field is retired (PJAN-251). `ProjectDescription.activity`
+  // answers "is this alive?" from git.
   ticketProvider?: {
     type: string;
     workspace?: string;

@@ -18,7 +18,7 @@ scaffolded on their own.
 | `agent-hooks` | `mise` | `CopyAgentHooksTree`, `WireMiseAgentHooks` | `skills.project-manifest`, `sot.agent-symlinks` |
 | `bmad` | `agent-hooks` | — | `bmad.scaffold`, `bmad.version`, `bmad.cli-roots` |
 | `notebook` | — | — | the seven `notebook.*` rules |
-| `project` | `mise`, `agent-hooks`, `bmad`, `notebook` | — | `sot.project-json`, `provenance.copier`, `momo-lifecycle-plane`, `board.schema`, `lifecycle.declaration`, `scripts.legacy-setup-plane` |
+| `project` | `mise`, `agent-hooks`, `bmad`, `notebook` | — | `sot.project-json`, `project.no-lifecycle-status`, `provenance.copier`, `momo-lifecycle-plane`, `board.schema`, `lifecycle.declaration`, `scripts.legacy-setup-plane` |
 | `docker` | — | `AddDockerfile`, `AddDockerCompose`, `AddDockerignore` | none |
 | `node` | — | `NodeCommands` | none |
 
@@ -73,6 +73,7 @@ blocked | skipped | partial`. 26 rules are registered:
 | `board.schema` | Board schema | The Plane board's own schema (states, labels, modules). pjangler owns board *identity*; Pilot (`px`) owns board *schema*, and this rule is the seam — audit is `px --dry-run --json`, a pure read |
 | `lifecycle.declaration` | Lifecycle declaration (.launch.yaml) | A committed `.launch.yaml` (regular file, `mode:` develop\|launch\|polish\|live\|steady) so no project's lifecycle is unknown. Migrate only ever creates the explicit default (`mode: develop`); an existing file is never rewritten, and a symlink or unknown mode fails non-fixable. `pj init` seeds it through its migrate-all step; purely local, never gates on a remote service |
 | `scripts.legacy-setup-plane` | Legacy setup-plane.py retired | A project's `.mise/scripts/setup-plane.py` / `.scripts/setup-plane.py` is not a byte-identical copy of the old placeholder-writing script (PJAN-240). Migrate replaces a known legacy copy in place with the PJAN-226 read-only reporter (pjangler's own `.mise/scripts/setup-plane.py`, shipped in the tarball); the reporter is a noop; a locally modified, unknown, symlinked or non-regular copy fails non-fixable and is never touched. A `project_id: PLACEHOLDER` `.plane.json` is named in the finding but left to `sot.project-json`, which moves it aside |
+| `project.no-lifecycle-status` | No project lifecycle status in .project.json | The manifest has no top-level `status` key (PJAN-251). The planned/active/archived field is retired; a leftover key fails fixable, and migrate removes only that key, rewriting the file as 2-space JSON. Missing or unreadable manifests skip (sot.project-json owns them) |
 
 Every `notebook.*` rule `skip`s when the repo declares no notebook, and
 `sot.agent-symlinks` skips without an `AGENTS.md`. A rule carries `scope`:

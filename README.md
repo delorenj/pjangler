@@ -165,8 +165,10 @@ subsystem that was never installed reads `absent`, not `broken`.
 ### Last activity, not lifecycle status
 
 Projects report **when work last happened**, not a lifecycle word. The old
-`status` field said `planned` for 22 of 27 registered projects — including ones
-with commits the same day — so it never varied and never informed.
+`status` field (planned/active/archived) said `planned` for busy projects and
+gated real work on a value nobody kept current, so it is retired (PJAN-251):
+nothing reads, writes or defaults it, and `pj migrate project.no-lifecycle-status`
+removes a leftover key from `.project.json`.
 
 Activity is computed from git at read time, so it cannot go stale and no cron
 has to walk the registry. It spans more than the checked-out branch:

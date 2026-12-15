@@ -135,7 +135,7 @@ try {
     }
     return result;
   }
-  const record = (slug, description = "") => ({ name: slug, slug, repo_path: join(temp, slug), description, status: "active", source_artifacts: [], template: { commonproject: { enabled: true, primary_language: "typescript" } }, ticket_provider: { type: "plane" }, agents: {}, created_at: "", updated_at: "" });
+  const record = (slug, description = "") => ({ name: slug, slug, repo_path: join(temp, slug), description, source_artifacts: [], template: { commonproject: { enabled: true, primary_language: "typescript" } }, ticket_provider: { type: "plane" }, agents: {}, created_at: "", updated_at: "" });
   const registryPath = join(temp, "projects.yaml");
   const records = Object.fromEntries(Array.from({ length: 510 }, (_, i) => {
     const slug = `p${String(509 - i).padStart(4, "0")}`;

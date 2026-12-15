@@ -35,7 +35,6 @@ try {
     slug: "legacy",
     repo_path: repo,
     description: "",
-    status: "active",
     source_artifacts: [],
     template: { commonproject: { enabled: true, primary_language: "typescript" } },
     ticket_provider: { type: "plane", workspace: "33god", identifier: "LEG", board_id: "", state: "planned" },

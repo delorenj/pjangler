@@ -21,6 +21,8 @@ import {
   validateProjectRegistry,
 } from "./index";
 
+// "status" is the retired project lifecycle field (PJAN-251); it stays listed so a
+// legacy value never lands in pjangler_extensions.
 const PROJECT_OWNED_KEYS = new Set([
   "name", "slug", "repo_path", "description", "status", "source_artifacts", "template",
   "ticket_provider", "agents", "automation", "notebook", "created_at", "updated_at",
@@ -132,7 +134,6 @@ export class PgRegistryStore implements RegistryStore {
         name: string | null;
         description: string | null;
         slug: string | null;
-        status: string | null;
         source_artifacts: SourceArtifact[] | null;
         template: ProjectRecord["template"] | null;
         automation: ProjectAutomation | null;
@@ -143,7 +144,7 @@ export class PgRegistryStore implements RegistryStore {
         repo_id: string | null;
         local_path: string | null;
       }>(
-        `SELECT p.id, p.name, p.description, p.slug, p.status,
+        `SELECT p.id, p.name, p.description, p.slug,
                 p.source_artifacts, p.template, p.automation, p.notebook, p.pjangler_extensions,
                 p.created_at, p.updated_at,
                 r.id AS repo_id, r.local_path
@@ -163,12 +164,6 @@ export class PgRegistryStore implements RegistryStore {
           slug,
           repo_path: row.local_path ?? "",
           description: row.description ?? "",
-          // Read-time fallback for legacy rows whose status column is NULL.
-          // Deliberately NOT the new-project default (PJAN-26 = "active"):
-          // load() feeds save()/upsert(), so flipping this would retroactively
-          // rewrite every pre-existing NULL-status row to "active" on the next
-          // write. New records get their status from planProjectInit().
-          status: row.status ?? "planned",
           source_artifacts: row.source_artifacts ?? [],
           template: row.template ?? {
             commonproject: { enabled: false, primary_language: "python" },
@@ -275,13 +270,12 @@ export class PgRegistryStore implements RegistryStore {
 
     // 1. Upsert project row
     const projectResult = await client.query<{ id: string }>(
-      `INSERT INTO public.projects (name, description, slug, status, source_artifacts, template, automation, notebook, pjangler_extensions)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+      `INSERT INTO public.projects (name, description, slug, source_artifacts, template, automation, notebook, pjangler_extensions)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
        ON CONFLICT (slug) WHERE slug IS NOT NULL
        DO UPDATE SET
          name = EXCLUDED.name,
          description = EXCLUDED.description,
-         status = EXCLUDED.status,
          source_artifacts = EXCLUDED.source_artifacts,
          template = EXCLUDED.template,
          automation = EXCLUDED.automation,
@@ -292,7 +286,6 @@ export class PgRegistryStore implements RegistryStore {
         record.name,
         record.description,
         slug,
-        record.status,
         JSON.stringify(record.source_artifacts),
         JSON.stringify(record.template),
         record.automation ? JSON.stringify(record.automation) : null,

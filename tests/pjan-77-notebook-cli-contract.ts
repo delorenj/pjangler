@@ -14,7 +14,7 @@ import { saveProjectRegistry, type ProjectRecord, type ProjectRegistry } from ".
 
 function record(repo: string, binding: ProjectNotebookBindingV1): ProjectRecord {
   return {
-    name: "Alpha", slug: "alpha", repo_path: repo, description: "CLI fixture", status: "active", source_artifacts: [],
+    name: "Alpha", slug: "alpha", repo_path: repo, description: "CLI fixture", source_artifacts: [],
     template: { commonproject: { enabled: true, primary_language: "typescript" } },
     ticket_provider: { type: "plane", workspace: "33god", identifier: "ALPHA", identifier_source: "provider", identifier_fetched_at: "2026-08-28T00:00:00.000Z", board_id: "board", board_confirmed_at: "2026-08-28T00:00:00.000Z", state: "linked" },
     agents: {}, notebook: binding, created_at: "2026-08-19T00:00:00.000Z", updated_at: "2026-08-19T00:00:00.000Z",

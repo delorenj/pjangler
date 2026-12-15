@@ -154,7 +154,7 @@ const MANIFEST = z.object({
 }).passthrough();
 const PROJECT = z.object({
   name: z.string(), slug: z.string(), repo_path: z.string(), description: z.string(),
-  status: z.string(), source_artifacts: z.array(z.object({ kind: z.string(), path: z.string() }).passthrough()),
+  source_artifacts: z.array(z.object({ kind: z.string(), path: z.string() }).passthrough()),
   template: z.object({ commonproject: z.object({ enabled: z.boolean(), primary_language: z.string() }).passthrough() }).passthrough(),
   ticket_provider: TICKET, agents: z.record(z.string(), AGENT.extend({ provisioning_state: z.string() })),
   created_at: z.string(), updated_at: z.string(),

@@ -63,7 +63,7 @@ function repoWith(agents, slug = "bb") {
 
 function projectRecord(slug, repo, agents) {
   return {
-    slug, project_id: slug, name: slug, description: "", repo_path: repo, status: "active", source_artifacts: [],
+    slug, project_id: slug, name: slug, description: "", repo_path: repo, source_artifacts: [],
     template: { commonproject: { enabled: true, primary_language: "typescript" } },
     ticket_provider: ticket, agents, created_at: "", updated_at: "",
   };

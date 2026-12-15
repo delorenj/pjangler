@@ -4,7 +4,7 @@ description: >-
   Autopsy abandoned, unfinished, or old side projects from git history, find
   patterns, and decide what to finish, revive, resurrect, or finally ship. Use
   when asked to run the graveyard, why projects never finish, which registered
-  projects are dead, why the registry says active but nobody touches it, or
+  projects are dead, why a registered project sees no activity, or
   before pj init of something new that may have been started already.
 license: Apache-2.0
 metadata:
@@ -22,8 +22,7 @@ inside a scanned repository. A world-check, if requested, uses external sources.
 ## When to use
 
 - Abandoned, unfinished, or old side projects; what to finish or finally ship.
-- Why projects never finish; which registered projects are dead; registry says
-  active but nobody touches it.
+- Why projects never finish; which registered projects are dead or untouched.
 - Before `pj init` for a new idea, check for a prior attempt.
 
 Not for disk cleanup, remote GitHub archive administration, or a deep history
@@ -58,10 +57,8 @@ error when no roots were supplied.
   `XDG_CONFIG_HOME`; `PJ_GRAVEYARD_STATE` overrides the path. Use `--state
   <file>` to select a file or `--no-state` to disable state.
 
-Archived registry projects are counted separately, not autopsied as dead or
-chosen for resurrection; planned projects are skipped as not started. Active
-projects classified dead are registry drift: raise them in the census/patterns.
-The JSON report includes `registry_drift`; redact names when sharing.
+Analyze every registered project using the same git evidence and thresholds.
+Redact names when sharing the JSON report.
 
 ## Reading and interviewing
 
@@ -74,7 +71,7 @@ testimony beats inference, so update the tombstone too.
 
 ## Tombstone report
 
-1. **Census:** deaths, combined lifespan, oldest corpse, and registry drift.
+1. **Census:** deaths, combined lifespan, and oldest corpse.
 2. **Tombstones:** worst-to-best pulse, with name, lifespan, commits, cause,
    evidence, and a one-line epitaph. Above about ten corpses, give full entries
    to the six to eight most interesting and group the rest in one line.
@@ -135,7 +132,7 @@ report on a scan, not an automatic follow-up or schedule.
 
 Before scaffolding a new idea, run `pj graveyard --match <text>`. This read-only
 lookup uses the last state scan and registry names/descriptions; it does not
-scan. Mention a matching dead or archived project once, with its cause and
+scan. Mention a matching dead project once, with its cause and
 pulse, and let the user choose; do not block or prompt uninvited. `pj init`
 provides a brief hint for matching dead projects when a usable prior scan exists.
 Do not claim a percentage completed or reusable code without examining it.
@@ -143,9 +140,7 @@ Do not claim a percentage completed or reusable code without examining it.
 ## In 33GOD
 
 Turn agreed resurrection steps into tickets on the project's own board via
-`px`, not a parallel todo list. To bury a project honestly, set `"status":
-"archived"` in its `.project.json` and run `pj reindex <id>`. Raise an
-active-but-dead registry drift explicitly for a decision.
+`px`, not a parallel todo list.
 
 ## Gotchas
 

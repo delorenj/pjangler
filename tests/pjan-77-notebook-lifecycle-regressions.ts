@@ -54,7 +54,6 @@ projects:
     slug: alpha
     repo_path: ${join(workspace, "alpha")}
     description: old
-    status: active
     source_artifacts: []
     template: *tpl
     ticket_provider: { type: plane, workspace: 33god, identifier: ALPHA, board_id: "", state: planned }
@@ -72,7 +71,6 @@ projects:
     slug: beta
     repo_path: ${join(workspace, "beta")}
     description: remove
-    status: active
     source_artifacts: []
     template: *tpl
     ticket_provider: { type: plane, workspace: 33god, identifier: BETA, board_id: "", state: planned }
@@ -137,7 +135,7 @@ projects:
   mkdirSync(legacyRepo, { recursive: true });
   const legacyRegistry = emptyProjectRegistry();
   legacyRegistry.projects.legacy = {
-    name: "Legacy Display", slug: "legacy", repo_path: legacyRepo, description: "legacy", status: "active", source_artifacts: [],
+    name: "Legacy Display", slug: "legacy", repo_path: legacyRepo, description: "legacy", source_artifacts: [],
     template: { commonproject: { enabled: true, primary_language: "typescript" } },
     ticket_provider: { type: "plane", workspace: "33god", identifier: "LEGACY", board_id: "", state: "planned" },
     agents: {}, x_project: { preserve: true }, created_at: "2026-08-19T00:00:00.000Z", updated_at: "2026-08-19T00:00:00.000Z",
@@ -228,7 +226,7 @@ projects:
 
   function plan(repo: string): ProjectInitPlan {
     const project = {
-      name: "Alpha", slug: "alpha", repo_path: repo, description: "transaction", status: "active", source_artifacts: [],
+      name: "Alpha", slug: "alpha", repo_path: repo, description: "transaction", source_artifacts: [],
       template: { commonproject: { enabled: true, primary_language: "typescript" } },
       ticket_provider: { type: "plane", workspace: "33god", identifier: "ALPHA", identifier_source: "provider", identifier_fetched_at: "2026-08-28T00:00:00.000Z", board_id: "board", board_confirmed_at: "2026-08-28T00:00:00.000Z", state: "linked" }, agents: {},
       notebook: { state: "planned", notebook_name: "Alpha" }, created_at: "2026-08-19T00:00:00.000Z", updated_at: "2026-08-19T00:00:00.000Z",

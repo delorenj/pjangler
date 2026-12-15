@@ -112,6 +112,7 @@ Representative checks — 26 rules are registered; use `pjangler audit --json` /
 | `board.schema` | The Plane board's own schema (states, labels, modules). pjangler owns board *identity*; Pilot (`px`) owns board *schema*, and this rule is the seam — audit is `px --dry-run --json`, a pure read |
 | `lifecycle.declaration` | A committed `.launch.yaml` (`mode:` develop\|launch\|polish\|live\|steady). Migrate only creates the explicit default (`mode: develop`) and never rewrites an existing file; `pj init` seeds it via migrate-all |
 | `scripts.legacy-setup-plane` | A project's `setup-plane.py` (`.mise/scripts/` or `.scripts/`) is not the old placeholder-writing script. Migrate replaces a byte-identical legacy copy with the read-only reporter (preview-first, idempotent, mode kept); a modified copy is refused and named, never overwritten (PJAN-240) |
+| `project.no-lifecycle-status` | `.project.json` carries no top-level `status`. The project lifecycle field (planned/active/archived) is retired: nothing reads, writes or gates on it. Migrate removes a leftover key and leaves `ticket_provider.state`, notebook and agent states alone (PJAN-251) |
 
 TOML normalization operates on complete hook array-of-table records. It replaces/deduplicates only positively owned records and preserves foreign enter hooks, all leave hooks, comments, blank lines, `condition`, `shell`, and additional keys. Secret materialization is delegated to `.mise/scripts/materialize-env.sh`, avoiding nested mise interpolation.
 

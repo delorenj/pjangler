@@ -80,7 +80,7 @@ function git(repo: string, args: string[]): void {
 
 function project(repo: string, notebook?: ProjectRecord["notebook"]): ProjectRecord {
   return {
-    name: "Alpha", slug: "alpha", repo_path: repo, description: "fixture", status: "active", source_artifacts: [],
+    name: "Alpha", slug: "alpha", repo_path: repo, description: "fixture", source_artifacts: [],
     template: { commonproject: { enabled: true, primary_language: "typescript" } },
     ticket_provider: { type: "plane", workspace: "33god", identifier: "ALPHA", board_id: "", state: "planned" },
     agents: {}, created_at: "2026-08-19T00:00:00.000Z", updated_at: "2026-08-19T00:00:00.000Z", ...(notebook ? { notebook } : {}),

@@ -111,7 +111,7 @@ const PLANNED = { state: "planned" as const, notebook_name: "Alpha" };
 
 function projectRecord(repo: string, notebook: ProjectRecord["notebook"]): ProjectRecord {
   return {
-    name: "Alpha", slug: "alpha", repo_path: repo, description: "PJAN-159 fixture", status: "active", source_artifacts: [],
+    name: "Alpha", slug: "alpha", repo_path: repo, description: "PJAN-159 fixture", source_artifacts: [],
     template: { commonproject: { enabled: true, primary_language: "typescript" } },
     ticket_provider: { type: "plane", workspace: "33god", identifier: "ALPHA", identifier_source: "provider", identifier_fetched_at: "2026-08-28T00:00:00.000Z", board_id: "board", board_confirmed_at: "2026-08-28T00:00:00.000Z", state: "linked" },
     agents: {}, ...(notebook ? { notebook } : {}), created_at: "2026-08-19T00:00:00.000Z", updated_at: "2026-08-19T00:00:00.000Z",

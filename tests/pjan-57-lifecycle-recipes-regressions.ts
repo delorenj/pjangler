@@ -261,7 +261,6 @@ function projectFixture(): { dir: string; plan: ProjectInitPlan } {
     slug: "boundary-test",
     repo_path: dir,
     description: "ProjectRecipe boundary",
-    status: "active",
     source_artifacts: [],
     template: { commonproject: { enabled: true, primary_language: "typescript" } },
     ticket_provider: { type: "plane", workspace: "33god", identifier: "BOUN", board_id: "", state: "planned" },

@@ -24,13 +24,6 @@ export const PROJECT_SOURCE_SKILL_ROOTS_ENV = "PJ_SOURCE_SKILL_ROOTS";
 /** Override the directory holding the `tp` provider adapters (`<provider>.sh`). */
 export const TICKET_PROVIDER_ADAPTERS_ENV = "PJ_TICKET_PROVIDER_ADAPTERS";
 export const PROJECT_REGISTRY_SCHEMA_VERSION = 1;
-/**
- * Lifecycle status stamped on a NEWLY created project record (PJAN-26).
- * The project lifecycle is planned -> active -> archived; bootstrapping a
- * project means work has started, so new records begin "active".
- * Applies to new records only — existing records keep their recorded status.
- */
-export const DEFAULT_NEW_PROJECT_STATUS = "active";
 
 /**
  * What the CommonProject template renders (PJAN-169), recorded as
@@ -217,7 +210,6 @@ export interface ProjectRecord {
   slug: string;
   repo_path: string;
   description: string;
-  status: "planned" | "active" | "archived" | string;
   source_artifacts: SourceArtifact[];
   template: {
     commonproject: {
@@ -455,8 +447,10 @@ export function loadProjectRegistry(path = projectRegistryPath()): ProjectRegist
         projects[slug] = rawProject as ProjectRecord;
         continue;
       }
+      // PJAN-251: the project lifecycle status is retired; a legacy value is dropped on read.
+      const { status: _retiredStatus, ...project } = rawProject;
       projects[slug] = {
-        ...rawProject,
+        ...project,
         agents: isRecord(rawProject.agents)
           ? createSafeRecord(Object.entries(rawProject.agents) as Array<[string, ProjectAgentRecord]>)
           : rawProject.agents,
@@ -472,6 +466,8 @@ export function loadProjectRegistry(path = projectRegistryPath()): ProjectRegist
   return normalized;
 }
 
+// "status" is the retired project lifecycle field (PJAN-251). It stays listed as
+// owned so a legacy value left in a YAML registry is removed on the next write.
 const PROJECT_REGISTRY_OWNED_KEYS = [
   "name", "slug", "repo_path", "description", "status", "source_artifacts", "template",
   "ticket_provider", "agents", "automation", "notebook", "created_at", "updated_at",
@@ -1486,23 +1482,15 @@ export function planProjectInit(input: ProjectInitInput): ProjectInitPlan {
     ?? typeLanguages?.[0]
     ?? "python";
 
+  // PJAN-251: the retired lifecycle status never carries forward, even from an older registry service.
+  const { status: _retiredStatus, ...existingFields } = (existing ?? {}) as Partial<ProjectRecord>;
   const candidateProject: ProjectRecord = {
-    ...(existing ?? {}),
+    ...existingFields,
     name: input.name,
     project_id: slug,
     slug,
     repo_path: targetDir,
     description: input.description ?? existing?.description ?? "",
-    // A project the CLI is bootstrapping is being worked on right now, so a
-    // NEW record starts "active" (PJAN-26). This is a default for new records,
-    // NOT a migration: an already-registered project keeps whatever lifecycle
-    // status it has ("planned"/"active"/"archived"), so re-running init (or the
-    // sync path) never rewrites it.
-    // NOTE: unrelated to `ticket_provider.state` and `agents.*.provisioning_state`,
-    // which are different lifecycles and still default to "planned".
-    status: localManifest && isRegistryServiceLocation(registryPath) && (registry as ProjectRegistry & { __registry_manifest_status?: Record<string, unknown> }).__registry_manifest_status?.[slug]
-      ? indexed?.status ?? existing?.status ?? DEFAULT_NEW_PROJECT_STATUS
-      : existing?.status ?? DEFAULT_NEW_PROJECT_STATUS,
     source_artifacts: sourceSkillPath
       ? [{ kind: "skill", path: sourceSkillPath, package_name: input.packageName ?? slug }]
       : existing?.source_artifacts ?? [],
@@ -1545,10 +1533,6 @@ export function planProjectInit(input: ProjectInitInput): ProjectInitPlan {
 
   const pjanglerRoot = resolve(input.pjanglerRoot ?? resolvePjanglerRoot());
   const manifest = projectManifestFromRegistryProject(project);
-  if (localManifest && isRegistryServiceLocation(registryPath) && (registry as ProjectRegistry & { __registry_manifest_status?: Record<string, unknown> }).__registry_manifest_status?.[slug]) {
-    if (Object.hasOwn(localManifest, "status")) manifest.status = localManifest.status;
-    else delete manifest.status;
-  }
   // The manifest this plan will WRITE must also be one the registry accepts (a
   // new project's is wholly planned here, an adopted one's is merged from the
   // repo's own).
@@ -1917,7 +1901,6 @@ export function projectManifestFromRegistryProject(project: ProjectRecord): Proj
     project_description: project.description,
     project_id: normalizeProjectId(project.project_id ?? project.slug),
     repo_path: project.repo_path,
-    status: project.status,
     source_artifacts: project.source_artifacts,
     template: project.template,
     created_at: project.created_at,

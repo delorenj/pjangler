@@ -106,7 +106,6 @@ function scenario(options = {}) {
           ...(options.recordProjectId ? { project_id: regId } : {}),
           repo_path: dir,
           description: "",
-          status: "active",
           source_artifacts: [],
           template: { commonproject: { enabled: true, primary_language: "python" } },
           ticket_provider: { ...provider },

@@ -89,7 +89,7 @@ export function registerGraveyardCli(program: Command): void {
     .option("--state <file>", "State file for relapse watch and necromancer mode (default: $PJ_GRAVEYARD_STATE, else $XDG_CONFIG_HOME/pjangler/graveyard.json)")
     .option("--no-state", "Do not read or write any state file")
     .option("--mark-resurrected <path-or-project-id>", "Record that a project was resurrected today; later scans hold it to that")
-    .option("--match <text>", "Necromancer mode: list dead, archived or registered projects that overlap TEXT (no scan)")
+    .option("--match <text>", "Necromancer mode: list dead or registered projects that overlap TEXT (no scan)")
     .action((roots: string[], options) => {
       const location = options.registry ?? projectRegistryPath();
       const state = options.state === false ? null : typeof options.state === "string" ? options.state : statePath();
@@ -115,7 +115,7 @@ export function registerGraveyardCli(program: Command): void {
           now: Date.now() / 1000,
           git,
           registry: () => Object.values(loadProjectRegistry(location).projects).map((p): RegistryProject => ({
-            slug: p.slug, name: p.name, repo_path: p.repo_path, status: p.status, description: p.description,
+            slug: p.slug, name: p.name, repo_path: p.repo_path, description: p.description,
           })),
           writeJson: (path, value) => writeFileSync(path, pythonJson(value)),
         });

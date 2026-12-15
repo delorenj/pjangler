@@ -79,8 +79,6 @@ function pending(repoRoot: string): { ask: true } | { ask: false; summary: strin
     // An unreadable manifest is sot.project-json's finding, not this rule's.
     return { ask: false, summary: ".project.json is unreadable; sot.project-json reports it" };
   }
-  const status = text(manifest.status) || "active";
-  if (status !== "active") return { ask: false, summary: `project status is ${status}; only active projects get a Krebs scope` };
   if (!text(record(manifest.ticket_provider).board_id)) return { ask: false, summary: "no board is linked (no ticket_provider.board_id)" };
   return { ask: true };
 }

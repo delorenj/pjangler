@@ -698,7 +698,7 @@ server.listen(0, "127.0.0.1", () => console.log(server.address().port));
         ...(provider === undefined ? {} : { ticket_provider: provider }) });
       writeFileSync(manifestPath, manifestText);
       const registryText = YAML.stringify({ schema_version: 1, projects: { [slug]: {
-        name: slug, slug, repo_path: repo, description: "", status: "active", source_artifacts: [],
+        name: slug, slug, repo_path: repo, description: "", source_artifacts: [],
         template: { commonproject: { enabled: true, primary_language: "python" } },
         ticket_provider: { type: registryType, workspace: "33god", identifier: "OLD", board_id: label === "other-board" ? "registry-board" : "",
           state: "planned", identifier_source: "proposed" }, agents: {},
@@ -726,7 +726,7 @@ server.listen(0, "127.0.0.1", () => console.log(server.address().port));
     const repo = join(workspace, "registry-only");
     mkdirSync(repo);
     writeFileSync(registry, YAML.stringify({ schema_version: 1, projects: { "registry-only": {
-      name: "Registry Only", slug: "registry-only", repo_path: repo, description: "", status: "active", source_artifacts: [],
+      name: "Registry Only", slug: "registry-only", repo_path: repo, description: "", source_artifacts: [],
       template: { commonproject: { enabled: true, primary_language: "python" } },
       ticket_provider: { type: "trello", workspace: "", identifier: "REG", board_id: "", state: "planned", identifier_source: "proposed" },
       agents: {}, created_at: "2026-01-01T00:00:00.000Z", updated_at: "2026-01-01T00:00:00.000Z",
@@ -757,7 +757,7 @@ server.listen(0, "127.0.0.1", () => console.log(server.address().port));
             slug: "trelloish",
             repo_path: repo,
             description: "",
-            status: "active",
+           
             source_artifacts: [],
             template: { commonproject: { enabled: true, primary_language: "python" } },
             ticket_provider: { type: "trello", workspace: "", identifier: "TREL", identifier_source: "proposed", board_id: "", state: "planned" },

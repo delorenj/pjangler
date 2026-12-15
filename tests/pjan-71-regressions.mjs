@@ -524,19 +524,16 @@ try {
   check("the list reports ages, not a lifecycle word", () => {
     assert.match(listed, /ago/, "relative ages should appear");
   });
-  check("describe drops status even where the registry HAS one", () => {
-    // The unregistered case cannot prove this: status would be undefined and
-    // JSON.stringify would drop the key regardless of the source.
-    const registryPayload = JSON.parse(run(cli, ["project", "list", "--registry", registryPath, "--json"]).stdout);
-    assert.equal(registryPayload.projects.recent.status, "planned", "premise: the registry record has a status");
+  check("describe drops status even where the registry file HAS a legacy one", () => {
+    // PJAN-251: the YAML fixture still says `status: planned`; the loader drops it.
     const describedRegistered = JSON.parse(run(cli, ["describe", recent, "--registry", registryPath, "--json"]).stdout);
     assert.equal(describedRegistered.identity.registered, true, "premise: this repo is registered");
     assert.equal("status" in describedRegistered.identity, false, "the registry status must not leak into describe");
   });
 
-  check("project list --json still carries status for existing consumers", () => {
+  check("project list --json no longer carries the retired lifecycle status (PJAN-251)", () => {
     const payload = JSON.parse(run(cli, ["project", "list", "--registry", registryPath, "--json"]).stdout);
-    assert.equal(payload.projects.recent.status, "planned", "the stored field is intentionally untouched");
+    assert.equal("status" in payload.projects.recent, false, "a legacy registry value is dropped on read");
   });
 
   // =========================================================================

@@ -188,10 +188,8 @@ test("audit: krebs missing, crashing or answering garbage is a NON-fixable warn"
   }
 });
 
-test("a project that is not active, or binds no board, never asks Krebs", () => {
+test("a project that binds no board never asks Krebs", () => {
   const cases = [
-    ["planned", { status: "planned" }, /project status is planned/],
-    ["retired", { status: "retired" }, /project status is retired/],
     ["noboard", { ticket_provider: { type: "plane", workspace: "33god", state: "planned" } }, /no board is linked/],
     ["noprovider", { ticket_provider: undefined }, /no board is linked/],
   ];
@@ -206,6 +204,15 @@ test("a project that is not active, or binds no board, never asks Krebs", () => 
     assert.equal(migrated.body.results[0].status, "skipped", name);
     assert.deepEqual(f.flumeCalls(), [], `${name}: flume must not run`);
     assert.equal(existsSync(join(repo, "agents")), false, name);
+  }
+});
+
+test("PJAN-251: a legacy lifecycle status never exempts a linked board", () => {
+  for (const status of ["planned", "archived", "retired"]) {
+    repoWith(`legacy-${status}`, { status });
+    const f = fakes(`legacy-${status}`, { before: UNCOVERED, after: COVERED });
+    assert.notEqual(audit(`legacy-${status}`, f).status, "skip", status);
+    assert.equal(f.krebsCalls().length, 1, `${status}: krebs is asked`);
   }
 });
 

@@ -346,13 +346,6 @@ cmd project hide=#true subcommand_required=#true help="Legacy aliases for projec
 		arg "[project-id]" help="Canonical project ID (defaults to the current repository)" required=#false
 	}
 }
-cmd migrate-project-status help="Preview or apply the explicit registry-only project status backfill to active" {
-	flag --registry help="Explicit project registry service URL (no default or YAML adapter)" required=#true {
-		arg <REGISTRY>
-	}
-	flag --apply help="Change registry statuses; default is read-only preview"
-	flag --json help="Output machine-parseable JSON"
-}
 cmd list help="List projects in the pjangler registry" {
 	flag --registry help="Registry service URL or fixture path (default: http://localhost:8764)" {
 		arg <REGISTRY>
@@ -541,7 +534,7 @@ cmd graveyard help="Autopsy dead projects (the registry, or directories you name
 	flag --mark-resurrected help="Record that a project was resurrected today; later scans hold it to that" {
 		arg <MARK_RESURRECTED>
 	}
-	flag --match help="Necromancer mode: list dead, archived or registered projects that overlap TEXT (no scan)" {
+	flag --match help="Necromancer mode: list dead or registered projects that overlap TEXT (no scan)" {
 		arg <MATCH>
 	}
 	arg "[roots]…" help="Directories to scan for git repos (default: every project in the pjangler registry)" required=#false var=#true

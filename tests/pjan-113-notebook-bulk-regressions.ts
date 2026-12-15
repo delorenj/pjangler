@@ -19,7 +19,7 @@ try {
   mkdirSync(home);
   const state = emptyProjectRegistry();
   state.projects.fixture = {
-    name: "Fixture", slug: "fixture", repo_path: repo, description: "fixture", status: "active", source_artifacts: [],
+    name: "Fixture", slug: "fixture", repo_path: repo, description: "fixture", source_artifacts: [],
     template: { commonproject: { enabled: true, primary_language: "typescript" } },
     ticket_provider: { type: "plane", workspace: "33god", identifier: "FIXTURE", board_id: "", state: "planned" },
     agents: {}, notebook: { state: "planned", notebook_name: "Fixture" },

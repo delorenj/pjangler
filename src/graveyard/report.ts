@@ -1,15 +1,15 @@
 // Adapted from project-graveyard (scripts/graveyard.py), Copyright Shubham Saboo /
 // awesome-llm-apps, licensed under the Apache License, Version 2.0. Modified for
-// pjangler (PJAN-247): the default corpse source is the pjangler registry, and the
-// registry's own lifecycle status (archived, planned, active-but-silent) joins the
-// autopsy. See skills/project-graveyard/NOTICE.
+// pjangler (PJAN-247): the default corpse source is the pjangler registry. Every
+// registered project is judged on its git evidence alone (PJAN-251 retired the
+// lifecycle status). See skills/project-graveyard/NOTICE.
 import { existsSync } from "node:fs";
 import { basename } from "node:path";
 import { autopsy, lifespanDays, median, pulse, readRepo, type Cause, type GitRunner, type RepoFacts } from "./autopsy";
 import { canonical, findRepos, findUnversioned } from "./scan";
 import { readState, writeState, overlaps, type GraveyardState, type ScanEntry } from "./state";
 
-export interface RegistryProject { slug: string; name?: string; repo_path: string; status?: string; description?: string }
+export interface RegistryProject { slug: string; name?: string; repo_path: string; description?: string }
 
 export interface GraveyardOptions {
   roots: string[];
@@ -44,7 +44,6 @@ export interface Corpse extends RepoFacts {
   real_name?: string;
   real_path?: string;
   project_id?: string;
-  registry_status?: string;
   causes?: Cause[];
   pulse?: number;
   pulse_why?: string[];
@@ -100,7 +99,6 @@ function necromancer(options: GraveyardOptions, io: GraveyardIO): number {
   const lines: string[] = [];
   const corpses: Array<[ScanEntry, string]> = [
     ...(state.last_scan?.dead ?? []).map((e): [ScanEntry, string] => [e, "dead"]),
-    ...(state.last_scan?.archived ?? []).map((e): [ScanEntry, string] => [e, "archived"]),
   ];
   for (const [entry, kind] of corpses) {
     if (!overlaps(text, `${entry.name} ${entry.project_id ?? ""}`)) continue;
@@ -114,7 +112,7 @@ function necromancer(options: GraveyardOptions, io: GraveyardIO): number {
       if (seen.has(path) || seen.has(project.repo_path)) continue;
       if (!overlaps(text, `${project.slug} ${project.name ?? ""} ${project.description ?? ""}`)) continue;
       seen.add(path);
-      lines.push(`- ${project.slug} (registered, ${project.status ?? "active"}) ${project.repo_path}`);
+      lines.push(`- ${project.slug} (registered) ${project.repo_path}`);
     }
   } catch { /* the registry is optional for a lookup */ }
   if (!lines.length) {
@@ -156,8 +154,6 @@ export function runGraveyard(options: GraveyardOptions, io: GraveyardIO): number
 
   let paths: string[];
   let unversioned: string[];
-  const archived: RegistryProject[] = [];
-  const planned: RegistryProject[] = [];
   const missingOnDisk: RegistryProject[] = [];
   if (registryMode) {
     paths = []; unversioned = [];
@@ -165,8 +161,6 @@ export function runGraveyard(options: GraveyardOptions, io: GraveyardIO): number
     for (const [path, project] of [...registry.entries()].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))) {
       if (seen.has(path)) continue;
       seen.add(path);
-      if (project.status === "archived") { archived.push(project); continue; }
-      if (project.status === "planned") { planned.push(project); continue; }
       if (!existsSync(path)) { missingOnDisk.push(project); continue; }
       if (existsSync(`${path}/.git`)) paths.push(path);
       else unversioned.push(path);
@@ -205,7 +199,7 @@ export function runGraveyard(options: GraveyardOptions, io: GraveyardIO): number
       continue;
     }
     const project = registry.get(path);
-    if (project) { facts.project_id = project.slug; facts.registry_status = project.status ?? "active"; }
+    if (project) facts.project_id = project.slug;
     repos.push(facts);
   }
   const foreign = skipped.length;
@@ -275,8 +269,6 @@ export function runGraveyard(options: GraveyardOptions, io: GraveyardIO): number
     r.pulse = score; r.pulse_why = why; r.missing = missing;
     r.lifespan_days = lifespanDays(r);
   }
-  const drift = (options.includeAutomated ? dead : [...dead, ...finished]).filter((r) => r.registry_status === "active");
-  for (const r of drift) if (!r.causes) { r.causes = autopsy(r, repos); r.pulse = pulse(r, io.now)[0]; }
 
   // ---- census ----
   const totalDays = dead.reduce((sum, r) => sum + (r.lifespan_days ?? 0), 0);
@@ -306,11 +298,6 @@ export function runGraveyard(options: GraveyardOptions, io: GraveyardIO): number
     else out(`skipped as not-yours (by commit email): ${skipped.slice(0, 10).join(", ")}${skipped.length > 10 ? " …" : ""}`);
     out("  (yours under another email? rerun with --me that@email.com, or --include-foreign)");
   }
-  if (archived.length) {
-    if (options.redact) out(`archived in registry (buried on purpose, not autopsied): ${archived.length} project(s)`);
-    else out(`archived in registry (buried on purpose, not autopsied): ${archived.slice(0, 8).map((p) => p.slug).join(", ")}${archived.length > 8 ? " …" : ""}`);
-  }
-  if (planned.length) out(`planned in registry (not started, skipped): ${planned.length} project(s)`);
   if (missingOnDisk.length) {
     if (options.redact) out(`registered but missing on disk: ${missingOnDisk.length} project(s)`);
     else out(`registered but missing on disk: ${missingOnDisk.slice(0, 8).map((p) => p.slug).join(", ")}${missingOnDisk.length > 8 ? " …" : ""}`);
@@ -354,16 +341,6 @@ export function runGraveyard(options: GraveyardOptions, io: GraveyardIO): number
     }
     const fear = dead.filter((r) => r.causes!.some((c) => c[0] === "deploy_fear"));
     if (fear.length) out(`- ${fear.length} finished project(s) never shipped. Building was never the problem.`);
-    if (drift.length && dead.length) {
-      const names = options.redact ? "" : `: ${drift.slice(0, 10).map((r) => r.project_id).join(", ")}${drift.length > 10 ? " …" : ""}`;
-      out(`- ${drift.length} project(s) still marked active in the registry have been silent ${options.days}+ days${names}.`);
-      out("  The registry says alive; git says otherwise. Recommit, or archive them honestly.");
-    }
-  }
-
-  if (!dead.length && drift.length) {
-    const names = options.redact ? "" : `: ${drift.slice(0, 10).map((r) => r.project_id).join(", ")}${drift.length > 10 ? " …" : ""}`;
-    out(`${drift.length} project(s) still marked active in the registry have been silent ${options.days}+ days${names}.`);
   }
 
   // ---- relapse watch ----
@@ -410,11 +387,6 @@ export function runGraveyard(options: GraveyardOptions, io: GraveyardIO): number
       alive: alive.map(pick),
       finished: finished.map(pick),
       unversioned: unversioned.map((u, i) => options.redact ? { name: `unversioned-${i + 1}`, path: "(redacted)" } : { name: basename(u), path: u }),
-      ...(!options.includeAutomated || registryMode ? {
-        archived: archived.map((p, i) => options.redact ? { name: `archived-${i + 1}`, path: "(redacted)" } : { name: p.slug, path: p.repo_path, project_id: p.slug }),
-        planned: planned.length,
-        registry_drift: drift.map((r) => ({ name: r.name, project_id: r.project_id, last: r.noHuman ? null : r.last, cause: r.causes![0]![0], pulse: r.pulse })),
-      } : {}),
       dead: dead.map((r) => ({ ...Object.fromEntries(Object.entries(r).filter(([k]) => !omit.has(k))), ...(r.noHuman ? { first: null, last: null } : {}) })),
     });
     out(`full report: ${options.json}`);
@@ -428,7 +400,6 @@ export function runGraveyard(options: GraveyardOptions, io: GraveyardIO): number
       dead: dead.map((r) => ({ ...entry(r), cause: r.causes![0]![0], pulse: r.pulse })),
       alive: alive.map(entry),
       finished: finished.map(entry),
-      archived: archived.map((p) => ({ name: p.slug, path: canonical(p.repo_path), project_id: p.slug })),
       unversioned: unversioned.map((u) => ({ name: basename(u), path: u })),
     };
     writeState(options.state, state);

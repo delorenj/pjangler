@@ -116,7 +116,7 @@ try {
   writeFileSync(join(infoRepo, ".project.json"), JSON.stringify({ project_id: "test-info", project_name: "Authoritative Info", ticket_provider: { type: "plane", board_id: "provider-only", identifier: "OTHER" } }));
   const infoRegistry = join(mcpTmp, "info-registry.yaml");
   writeFileSync(infoRegistry, YAML.stringify({ schema_version: 1, projects: { "test-info": {
-    slug: "test-info", project_id: "test-info", name: "Stale index", repo_path: infoRepo, description: "", status: "active", source_artifacts: [],
+    slug: "test-info", project_id: "test-info", name: "Stale index", repo_path: infoRepo, description: "", source_artifacts: [],
     template: { commonproject: { enabled: true, primary_language: "typescript" } }, ticket_provider: { type: "plane", board_id: "provider-only", identifier: "OTHER" }, agents: {}, created_at: "", updated_at: "",
   } } }));
   for (const args of [{ project_id: "TEST-INFO", registryPath: infoRegistry }, { targetDir: infoRepo, registryPath: infoRegistry }]) {

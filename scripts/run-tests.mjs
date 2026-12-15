@@ -160,6 +160,7 @@ const SUITES = [
   "tests/pjan-krebs-scope-regressions.mjs",
   "tests/pjan-250-agent-session-enrollment-regressions.mjs",
   "tests/lifecycle-declaration-regressions.mjs",
+  "tests/pjan-251-no-lifecycle-status-regressions.mjs",
   "tests/pjan-126-gitignore-policy-regressions.mjs",
   "tests/skillex-init-regressions.mjs",
   "tests/pjan-84-registry-flag-regressions.mjs",

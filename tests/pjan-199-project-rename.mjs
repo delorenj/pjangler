@@ -124,7 +124,7 @@ function record(path) {
   const id = m.project_id ?? m.project_slug;
   const { project_slug, project_name, project_description, ...rest } = m;
   return [id, { ...rest, project_id: id, slug: id, name: project_name ?? id, description: project_description ?? "", repo_path: dirname(path),
-    status: "active", source_artifacts: [], template: { commonproject: { enabled: true, primary_language: "python" } },
+    source_artifacts: [], template: { commonproject: { enabled: true, primary_language: "python" } },
     ticket_provider: m.ticket_provider, agents: {}, created_at: "${STAMP}", updated_at: "${STAMP}" }];
 }
 const server = createServer((request, response) => {
@@ -196,7 +196,7 @@ function makeProject({ id, name, identifier, boardId, type = "plane", source = "
       slug: id,
       repo_path: dir,
       description: "fixture",
-      status: "active",
+     
       source_artifacts: [],
       template: { commonproject: { enabled: true, primary_language: "python" } },
       ticket_provider: { ...ticket_provider },

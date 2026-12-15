@@ -5,7 +5,7 @@ import { dirname, join } from "node:path";
 export interface ScanEntry { name: string; path: string; cause?: string; pulse?: number; project_id?: string }
 export interface GraveyardState {
   resurrections: Array<{ path: string; name: string; date: string }>;
-  last_scan: null | { date: string; roots: string[]; dead: ScanEntry[]; alive: ScanEntry[]; finished: ScanEntry[]; archived?: ScanEntry[]; unversioned: ScanEntry[] };
+  last_scan: null | { date: string; roots: string[]; dead: ScanEntry[]; alive: ScanEntry[]; finished: ScanEntry[]; unversioned: ScanEntry[] };
 }
 export function statePath(env: NodeJS.ProcessEnv = process.env): string {
   return env.PJ_GRAVEYARD_STATE || join(env.XDG_CONFIG_HOME || join(homedir(), ".config"), "pjangler", "graveyard.json");
@@ -29,7 +29,7 @@ export function overlaps(a: string, b: string): boolean {
 export function initHint(name: string): void {
   try {
     const state = readState(statePath());
-    const hit = [...(state.last_scan?.dead ?? []), ...(state.last_scan?.archived ?? [])]
+    const hit = (state.last_scan?.dead ?? [])
       .find(r => overlaps(name, `${r.name} ${r.project_id ?? ""}`));
     if (hit) {
       const evidence = [hit.cause, hit.pulse === undefined ? undefined : `pulse ${hit.pulse}`].filter(Boolean).join(", ");

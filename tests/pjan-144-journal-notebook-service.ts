@@ -21,7 +21,7 @@ try {
   const repo = join(workspace, "infra");
   mkdirSync(repo, { recursive: true });
   const record: ProjectRecord = {
-    name: "Infra", slug: "infra", repo_path: repo, description: "Infrastructure", status: "active", source_artifacts: [],
+    name: "Infra", slug: "infra", repo_path: repo, description: "Infrastructure", source_artifacts: [],
     template: { commonproject: { enabled: true, primary_language: "typescript" } },
     ticket_provider: { type: "plane", workspace: "33god", identifier: "INFR", identifier_source: "provider", identifier_fetched_at: "2026-09-24T00:00:00Z", board_id: "board-infra", board_confirmed_at: "2026-09-24T00:00:00Z", state: "linked" },
     agents: {}, notebook: { state: "linked", notebook_id: "notebook-infra", notebook_name: "Infra", overview_note_id: "overview-infra" },

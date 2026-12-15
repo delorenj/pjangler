@@ -14,6 +14,7 @@ import { parse as parseToml } from "smol-toml";
 import { createFleetChecks } from "./krebs-scope";
 import { createLegacySetupPlaneChecks } from "./legacy-setup-plane";
 import { createLifecycleDeclarationChecks } from "./lifecycle-declaration";
+import { createNoLifecycleStatusChecks } from "./no-lifecycle-status";
 import { createBoardAgentSessionEnrollmentChecks } from "./board-enrollment";
 import { bold, dim, green, red, yellow, gray, glyph, statusStyle, joinDot } from "../utils/style";
 import { SUPPORTED_BMAD_TOOLS, SUPPORTED_CLIS, SUPPORTED_CLI_ROOTS } from "../recipes/supported-clis";
@@ -5568,6 +5569,8 @@ export function createBoardSchemaChecks(): RecipeOwnedCheck[] {
 export function createProjectChecks(): RecipeOwnedCheck[] {
   return [
     ...createProjectJsonChecks(),
+    // PJAN-251: strips the retired lifecycle status that older manifests still carry.
+    ...createNoLifecycleStatusChecks(),
     // PJAN-240: after sot.project-json, which owns .plane.json; this one owns the script that wrote it.
     ...createLegacySetupPlaneChecks(),
     ...createProjectProvenanceChecks(),

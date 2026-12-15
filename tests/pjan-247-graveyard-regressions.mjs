@@ -149,7 +149,7 @@ try {
   assert.ok(JSON.parse(readFileSync(defaultState, "utf8")).last_scan.dead.some((d) => d.name === "fear"));
   ok("--redact hides names, paths and remotes; state keeps real names");
 
-  // ---- 5. registry mode: drift, archived, planned, project ids -------------
+  // ---- 5. registry mode: every registered project judged on git alone (PJAN-251) ----
   const registry = join(work, "registry.yaml");
   const project = (slug, status) => `  ${slug}:\n    name: ${slug}\n    slug: ${slug}\n    repo_path: ${join(fx, slug)}\n    description: ${slug} project\n    status: ${status}\n    source_artifacts: []\n    template:\n      commonproject:\n        enabled: false\n        primary_language: python\n    ticket_provider:\n      type: none\n    agents: {}\n    created_at: "2026-01-01T00:00:00Z"\n    updated_at: "2026-01-01T00:00:00Z"\n`;
   writeFileSync(registry, `schema_version: 1\nprojects:\n${project("fear", "active")}${project("pay", "archived")}${project("boiler", "planned")}${project("alive", "active")}${project("victim", "active")}`);
@@ -158,14 +158,11 @@ try {
   assert.equal(r.status, 0, r.stderr);
   const reg = JSON.parse(readFileSync(regReport, "utf8"));
   assert.equal(reg.source, "registry");
-  assert.deepEqual(reg.dead.map((d) => d.name).sort(), ["fear", "victim"]);
-  assert.deepEqual(reg.registry_drift.map((d) => d.project_id).sort(), ["fear", "victim"]);
-  assert.deepEqual(reg.archived.map((d) => d.name), ["pay"]);
-  assert.equal(reg.planned, 1);
-  assert.match(r.stdout, /archived in registry \(buried on purpose, not autopsied\): pay/);
-  assert.match(r.stdout, /2 project\(s\) still marked active in the registry have been silent 45\+ days: victim, fear/);
+  assert.deepEqual(reg.dead.map((d) => d.name).sort(), ["boiler", "fear", "pay", "victim"], "the legacy archived and planned entries are autopsied like any other");
+  for (const key of ["registry_drift", "archived", "planned"]) assert.equal(Object.hasOwn(reg, key), false, `${key} is retired`);
+  assert.doesNotMatch(r.stdout, /archived in registry|planned in registry|still marked active/);
   assert.match(r.stdout, /source: pjangler registry/);
-  ok("registry mode: archived buried, planned skipped, active-but-dead flagged as drift");
+  ok("registry mode: a legacy lifecycle status changes nothing; git decides");
 
   // unreachable registry in registry mode is an error, not an empty graveyard
   r = pj(["graveyard", "--registry", "http://127.0.0.1:9/", "--json", join(work, "x.json")]);
@@ -267,9 +264,8 @@ try {
   r = pj(["graveyard", "--registry", registry, "--no-state", "--include-automated", "--json", report]);
   sweepData = JSON.parse(readFileSync(report, "utf8"));
   assert.equal(sweepData.source, "registry");
-  assert.equal(sweepData.planned, 1); assert.equal(sweepData.archived.length, 1);
-  assert.ok(Array.isArray(sweepData.registry_drift));
-  ok("compatibility mode retains registry inventory");
+  for (const key of ["registry_drift", "archived", "planned"]) assert.equal(Object.hasOwn(sweepData, key), false, `${key} is retired`);
+  ok("compatibility mode carries no lifecycle inventory");
 
   for (let i = 0; i < 3; i++) {
     commit(`boundary-${i}`, 100, `base boundary ${i}`, ["work"]);
