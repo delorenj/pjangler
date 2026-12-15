@@ -119,13 +119,22 @@ try {
     slug: "test-info", project_id: "test-info", name: "Stale index", repo_path: infoRepo, description: "", source_artifacts: [],
     template: { commonproject: { enabled: true, primary_language: "typescript" } }, ticket_provider: { type: "plane", board_id: "provider-only", identifier: "OTHER" }, agents: {}, created_at: "", updated_at: "",
   } } }));
-  for (const args of [{ project_id: "TEST-INFO", registryPath: infoRegistry }, { targetDir: infoRepo, registryPath: infoRegistry }]) {
-    const result = await client.callTool({ name: "pjangler_info", arguments: args });
-    assert.notEqual(result.isError, true, JSON.stringify(result));
-    const info = JSON.parse(result.content.find((item) => item.type === "text").text);
-    assert.equal(info.project_id, "test-info");
-    assert.equal(info.manifest.project_name, "Authoritative Info");
-    assert.equal(info.repo_path, infoRepo, "targetDir must win over the MCP server cwd");
+  for (const status of [undefined, "planned", "active", "archived"]) {
+    const value = { project_id: "test-info", project_name: "Authoritative Info", ...(status === undefined ? {} : { status }), custom: { status: "keep" }, ticket_provider: { type: "plane", board_id: "provider-only", identifier: "OTHER", state: "planned" } };
+    const bytes = JSON.stringify(value);
+    writeFileSync(join(infoRepo, ".project.json"), bytes);
+    for (const args of [{ project_id: "TEST-INFO", registryPath: infoRegistry }, { targetDir: infoRepo, registryPath: infoRegistry }]) {
+      const result = await client.callTool({ name: "pjangler_info", arguments: args });
+      assert.notEqual(result.isError, true, JSON.stringify(result));
+      const info = JSON.parse(result.content.find((item) => item.type === "text").text);
+      assert.equal(info.project_id, "test-info");
+      assert.equal(info.manifest.project_name, "Authoritative Info");
+      assert.equal(Object.hasOwn(info.manifest, "status"), false, String(status));
+      assert.equal(info.manifest.custom.status, "keep");
+      assert.equal(info.manifest.ticket_provider.state, "planned");
+      assert.equal(info.repo_path, infoRepo, "targetDir must win over the MCP server cwd");
+    }
+    assert.equal(readFileSync(join(infoRepo, ".project.json"), "utf8"), bytes);
   }
 
   const bootstrapTool = listed.tools.find((tool) => tool.name === "pjangler_bootstrap_33god_project");

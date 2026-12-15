@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { hermeticEnv } from "./helpers/hermetic-env.mjs";
 import { bundleSrcCli } from "./helpers/bundle-src.mjs";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import YAML from "yaml";
 
@@ -30,6 +30,20 @@ try {
     return { result, body: JSON.parse(result.stdout) };
   }
 
+  for (const status of [undefined, "planned", "active", "archived"]) {
+    const value = { ...manifest, ...(status === undefined ? {} : { status }), custom: { status: "keep" }, ticket_provider: { ...manifest.ticket_provider, state: "planned" } };
+    const bytes = JSON.stringify(value);
+    writeFileSync(manifestPath, bytes);
+    for (const args of [["info"], ["project", "show", "PX"]]) {
+      const { result, body } = json(args);
+      assert.equal(result.status, 0, result.stderr);
+      assert.equal(Object.hasOwn(body.manifest, "status"), false, `${args.join(" ")}: ${status}`);
+      assert.equal(body.manifest.custom.status, "keep");
+      assert.equal(body.manifest.ticket_provider.state, "planned");
+    }
+    assert.equal(readFileSync(manifestPath, "utf8"), bytes);
+  }
+  writeFileSync(manifestPath, JSON.stringify(manifest));
   for (const key of [undefined, "px", "PX", "pX"]) {
     const { result, body } = json(["info", ...(key ? [key] : [])]);
     assert.equal(result.status, 0, result.stderr);

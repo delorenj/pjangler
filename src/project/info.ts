@@ -38,7 +38,7 @@ function readManifest(root: string): { manifest: Manifest; projectId: string } {
   // PJAN-140: a legacy dotted project_slug reads as its canonical id.
   const projectId = manifestProjectId(manifest) ?? normalizeProjectId(undefined);
   if (manifest.project_id && manifest.project_slug && legacySlugProjectId(manifest.project_slug) !== projectId) throw new Error(`Conflicting project identities in ${path}`);
-  const { project_slug: _legacy, ...fields } = manifest;
+  const { project_slug: _legacy, status: _retired, ...fields } = manifest;
   return { manifest: { ...fields, project_id: projectId }, projectId };
 }
 

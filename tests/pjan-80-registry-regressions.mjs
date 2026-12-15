@@ -77,9 +77,13 @@ try {
     CREATE TABLE pjangler_index.projects (
       project_id text PRIMARY KEY CHECK (project_id ~ '^[a-z0-9][a-z0-9-]*$'),
       manifest_path text UNIQUE NOT NULL, snapshot jsonb NOT NULL, content_hash text NOT NULL,
-      indexed_at timestamptz NOT NULL DEFAULT now(), status text NOT NULL DEFAULT 'ok', error text)`);
-  await db.query('INSERT INTO pjangler_index.projects(project_id,manifest_path,snapshot,content_hash) VALUES($1,$2,$3,$4)', ['legacy-index', legacyIndexPath, { project_id: 'legacy-index' }, 'legacy-hash']);
+      indexed_at timestamptz NOT NULL DEFAULT now(), status text NOT NULL DEFAULT 'ok', error text,
+      project_status_override text)`);
+  await db.query('INSERT INTO pjangler_index.projects(project_id,manifest_path,snapshot,content_hash,project_status_override) VALUES($1,$2,$3,$4,$5)', ['legacy-index', legacyIndexPath, { project_id: 'legacy-index', status: 'planned', custom: { keep: 7 } }, 'legacy-hash', 'active']);
   await launch(entry);
+  const upgraded = (await db.query("SELECT snapshot FROM pjangler_index.projects WHERE project_id='legacy-index'")).rows[0].snapshot;
+  assert.deepEqual(upgraded, { project_id: 'legacy-index', custom: { keep: 7 } }, 'upgrade removes only lifecycle status from existing snapshot');
+  assert.equal((await db.query("SELECT 1 FROM information_schema.columns WHERE table_schema='pjangler_index' AND table_name='projects' AND column_name='project_status_override'")).rows.length, 0, 'upgrade drops existing override column');
   assert.equal((await db.query("SELECT atttypid::regtype::text AS type FROM pg_attribute WHERE attrelid='pjangler_index.projects'::regclass AND attname='project_id'")).rows[0].type, 'citext');
   assert.equal((await db.query("SELECT content_hash FROM pjangler_index.projects WHERE project_id='LEGACY-INDEX'")).rows[0].content_hash, 'legacy-hash');
   await ok('/v1/remove', 'POST', { project_id: 'legacy-index' });
