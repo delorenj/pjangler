@@ -48,6 +48,10 @@ node dist/index.js --help
 pjangler --help
 ```
 
+## Daily updates
+
+`pj daily-update enable [project] [--at HH:MM]` registers the project's activity-report with Candybar; `disable` pauses it without deleting history. `status [project] [--json]` and `list [--json]` show configuration and scheduler state. Run `activity-report init` first, and commit the resulting `.project.json` and `.candybars/` manifest in the project repository. Reports land at `https://s3.delo.sh/projects/daily-updates/<date>/<slug>/`.
+
 ## Repository ignore contract
 
 CommonProject preserves an existing `.gitignore` and adds only portable

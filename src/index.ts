@@ -61,6 +61,7 @@ import { isNotebookJsonInvocation, notebookParserFailureEnvelope, registerNotebo
 import { notebookEnvelopeExitCode, renderNotebookJson } from "./notebook/output";
 import { registerSkillsCli } from "./skills/cli";
 import { registerCrankCli } from "./crank/cli";
+import { registerDailyUpdateCli } from "./daily-update/cli";
 import { registerGraveyardCli } from "./graveyard/cli";
 import { initHint } from "./graveyard/state";
 import { ImportProject } from "./commands/ImportProject";
@@ -1746,6 +1747,7 @@ registerGraveyardCli(program);
 program.enablePositionalOptions();
 registerSkillsCli(program, exitAfterFlush);
 registerCrankCli(program);
+registerDailyUpdateCli(program);
 
 try {
   await program.parseAsync();

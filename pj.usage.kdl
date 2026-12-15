@@ -613,3 +613,21 @@ cmd crank subcommand_required=#true help="Crank: one Candybar-clocked officer pe
 		flag --all help="Also list terminal panes that run no agent"
 	}
 }
+cmd daily-update subcommand_required=#true help="Manage project daily activity updates" {
+	cmd enable {
+		flag --at {
+			arg <AT>
+		}
+		arg "[project]" required=#false
+	}
+	cmd disable {
+		arg "[project]" required=#false
+	}
+	cmd status {
+		flag --json
+		arg "[project]" required=#false
+	}
+	cmd list {
+		flag --json
+	}
+}
