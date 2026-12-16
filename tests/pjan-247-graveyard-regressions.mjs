@@ -316,7 +316,8 @@ try {
     assert.ok(sweepData.dead.filter((d) => d.name.startsWith("unicode-sweep-")).every((d) => d.last_any > d.last));
     assert.match(r.stdout, /same prefix\u2028same suffix \(3\)/);
     assert.doesNotMatch(r.stdout, /same prefix \(3\)/);
-    if (source[0] === "--registry") assert.equal(sweepData.registry_drift.length, 3);
+    // PJAN-251 retired registry drift: the three dead sweep projects are judged on git alone.
+    if (source[0] === "--registry") assert.equal(Object.hasOwn(sweepData, "registry_drift"), false, "registry_drift is retired");
   }
   ok("complete Unicode subjects distinguish human activity from identical sweeps in roots and registry modes");
 
