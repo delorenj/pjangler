@@ -50,7 +50,7 @@ pjangler --help
 
 ## Daily updates
 
-`pj daily-update enable [project] [--at HH:MM]` registers the project's activity-report with Candybar; `disable` pauses it without deleting history. `status [project] [--json]` and `list [--json]` show configuration and scheduler state. Run `activity-report init` first, and commit the resulting `.project.json` and `.candybars/` manifest in the project repository. Reports land at `https://s3.delo.sh/projects/daily-updates/<date>/<slug>/`.
+`pj daily-update enable [project] [--at HH:MM]` registers the project's activity-report with Candybar; `disable` pauses it without deleting history. `status [project] [--json]` and `list [--json]` show configuration and scheduler state. Run `activity-report init` first, and commit the resulting `.project.json` and `.candybars/` manifest in the project repository. Reports land at `https://s3.delo.sh/projects/daily-updates/<date>/<slug>/`. `pj daily-update deliver [project] --to EMAILS [--cc EMAILS] --account GMAIL [--day mon]` adds a weekly client email: on that weekday the nightly run turns the week's client updates into one short email and leaves it as a Gmail draft for a person to send (a quiet week makes none); `--off` stops it. It never sends.
 
 ## Repository ignore contract
 

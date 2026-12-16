@@ -45,3 +45,22 @@ assert.equal(existsSync(join(rollbackDir, ".candybars/daily-update-rollback.cand
 const { lastRunText } = await import(outfile);
 assert.equal(lastRunText(null), "never run");
 assert.match(lastRunText({ result: "success", started_at: "2026-12-15T08:30:00Z" }), /last run success at 2026-12-15T08:30:00Z/);
+// The weekly client email: a draft only, validated, merged, and switched off with --off.
+const { deliveryBlock, deliveryText, lastDelivery } = await import(outfile);
+const base = { activity_report: { enabled: true, output: { runtime_dir: "rt" } } };
+const on = deliveryBlock(base, { to: ["client@example.com"], cc: ["partner@example.com"], account: "op@example.com" });
+assert.deepEqual(on.activity_report.delivery, { day: "mon", account: "op@example.com", to: ["client@example.com"], cc: ["partner@example.com"] });
+assert.equal(on.activity_report.enabled, true);
+assert.equal(deliveryBlock(on, { day: "fri" }).activity_report.delivery.to[0], "client@example.com");
+assert.equal(deliveryBlock(on, { off: true }).activity_report.delivery, null);
+assert.throws(() => deliveryBlock(base, { to: ["client@example.com"] }), /--account/);
+assert.throws(() => deliveryBlock(base, { account: "op@example.com", to: ["nope"] }), /--to/);
+assert.throws(() => deliveryBlock(on, { day: "monday" }), /--day/);
+assert.equal(deliveryText(null, null), "weekly email off");
+const weekly = join(tmp, "deliv", "rt", "sample", "weekly"); mkdirSync(weekly, { recursive: true });
+assert.equal(lastDelivery(join(tmp, "deliv"), base, "nothing"), null);
+writeFileSync(join(weekly, "2026-12-06.delivery.json"), JSON.stringify({ week_end: "2026-12-06", state: "quiet" }));
+writeFileSync(join(weekly, "2026-12-13.delivery.json"), JSON.stringify({ week_end: "2026-12-13", state: "drafted", subject: "Texts work" }));
+const last = lastDelivery(join(tmp, "deliv"), base, "sample");
+assert.equal(last.week_end, "2026-12-13");
+assert.match(deliveryText(on.activity_report.delivery, last), /week ending 2026-12-13 drafted \("Texts work"\)/);

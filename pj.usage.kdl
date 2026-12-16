@@ -623,6 +623,22 @@ cmd daily-update subcommand_required=#true help="Manage project daily activity u
 	cmd disable {
 		arg "[project]" required=#false
 	}
+	cmd deliver help="Draft a weekly client email from the week's updates (never sends); --off stops it" {
+		flag --to help="comma-separated recipients" {
+			arg <TO>
+		}
+		flag --cc help="comma-separated cc" {
+			arg <CC>
+		}
+		flag --day help="weekday the draft is made: mon..sun (default mon)" {
+			arg <DAY>
+		}
+		flag --account help="Gmail account that holds the draft" {
+			arg <ACCOUNT>
+		}
+		flag --off help="turn the weekly email off"
+		arg "[project]" required=#false
+	}
 	cmd status {
 		flag --json
 		arg "[project]" required=#false
