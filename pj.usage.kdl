@@ -283,6 +283,9 @@ cmd project hide=#true subcommand_required=#true help="Legacy aliases for projec
 		arg "[name]" help="Project display name" required=#false
 	}
 	cmd list help="List projects in the pjangler registry" {
+		flag --kind help="Which registrations to list: project (default), domain or all" default=project {
+			arg <KIND>
+		}
 		flag --registry help="Registry service URL or fixture path (default: http://localhost:8764)" {
 			arg <REGISTRY>
 		}
@@ -347,6 +350,9 @@ cmd project hide=#true subcommand_required=#true help="Legacy aliases for projec
 	}
 }
 cmd list help="List projects in the pjangler registry" {
+	flag --kind help="Which registrations to list: project (default), domain or all" default=project {
+		arg <KIND>
+	}
 	flag --registry help="Registry service URL or fixture path (default: http://localhost:8764)" {
 		arg <REGISTRY>
 	}
@@ -408,6 +414,71 @@ cmd doctor help="Validate the current project manifest and its registry entry" {
 	}
 	flag --json help="Output machine-parseable JSON"
 	arg "[project-id]" help="Canonical project ID (defaults to the current repository)" required=#false
+}
+cmd domain subcommand_required=#true help="Registered domains: a repo bound to a portable specialist, related many-to-many to projects" {
+	cmd list help="List registered domains" {
+		flag --registry help="Registry service URL or fixture path (default: http://localhost:8764)" {
+			arg <REGISTRY>
+		}
+		flag --json help="Output machine-parseable JSON"
+	}
+	cmd show help="Show a domain: its specialist, declared project edges and the reverse edges" {
+		flag --registry help="Registry service URL or fixture path (default: http://localhost:8764)" {
+			arg <REGISTRY>
+		}
+		flag --json help="Output machine-parseable JSON"
+		arg <domain-id> help="Registered domain id"
+	}
+	cmd link help="Declare that a domain serves projects (edits the domain's .project.json, then reindexes)" {
+		flag --apply help="Write the change (default is a dry run)"
+		flag --allow-dangling help="Record an edge to a project that is not registered yet"
+		flag --registry help="Registry service URL or fixture path (default: http://localhost:8764)" {
+			arg <REGISTRY>
+		}
+		flag --json help="Output machine-parseable JSON"
+		arg <domain-id> help="Registered domain id"
+		arg <project-id>… help="Project ids" var=#true
+	}
+	cmd unlink help="Remove a domain's declared edges to projects (edits the domain's .project.json, then reindexes)" {
+		flag --apply help="Write the change (default is a dry run)"
+		flag --allow-dangling help="Accepted for symmetry; unlink never needs it"
+		flag --registry help="Registry service URL or fixture path (default: http://localhost:8764)" {
+			arg <REGISTRY>
+		}
+		flag --json help="Output machine-parseable JSON"
+		arg <domain-id> help="Registered domain id"
+		arg <project-id>… help="Project ids" var=#true
+	}
+	cmd init help="Register a directory as a domain: write a minimal .project.json (kind: domain) and index it. No board, no PM, no scaffold" {
+		flag --id help="Domain id; shares the project_id namespace (required unless the directory already holds a domain manifest)" {
+			arg <ID>
+		}
+		flag --name help="Display name" {
+			arg <NAME>
+		}
+		flag --specialist help="Flume portable-specialist id (~/.agents/workforce/<id>), or none until one is hired" {
+			arg <SPECIALIST>
+		}
+		flag --about help="One paragraph on what the domain covers; classifiers read it" {
+			arg <ABOUT>
+		}
+		flag --description help="project_description (default: the about text)" {
+			arg <DESCRIPTION>
+		}
+		flag --alias help="Short hint phrase (repeatable)" {
+			arg <ALIAS>
+		}
+		flag --project help="Declare an edge to a project (repeatable)" {
+			arg <PROJECT>
+		}
+		flag --allow-dangling help="Record edges to projects that are not registered yet"
+		flag --apply help="Write the manifest and index it (default is a dry run)"
+		flag --registry help="Registry service URL or fixture path (default: http://localhost:8764)" {
+			arg <REGISTRY>
+		}
+		flag --json help="Output machine-parseable JSON"
+		arg "[dir]" help="Existing directory or repo to register as a domain (default: current directory)" required=#false
+	}
 }
 cmd import help="Adopt a repository as a submodule and enroll its canonical project path" {
 	flag --name help="Destination directory and submodule name (default: repository basename)" {

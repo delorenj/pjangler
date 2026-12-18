@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { auditCheck, gatesProject, isHostScoped } from "./types";
+import { domainManifestFinding, domainRuleSkip, isDomainRepo } from "../project/domain";
 import type {
   LifecycleAuditFinding,
   LifecycleAuditReport,
@@ -205,6 +206,15 @@ export class RecipeRegistry {
       if (!recipe) throw new Error(`Unknown recipe: ${id}`);
       return recipe;
     }) : [...this.recipes.values()];
+    // A registered domain (`.project.json` kind "domain") has no board, agents, scaffold or toolchain. Its one
+    // applicable rule is its own manifest; every other rule is reported skipped, never run.
+    if (isDomainRepo(ctx.repoRoot)) {
+      const domainRules = selected.flatMap((recipe) => recipe.checks.map((check) => ({
+        ...(check.id === "sot.project-json" ? domainManifestFinding(ctx.repoRoot, ctx.homeDir) : domainRuleSkip(check.id, check.title)),
+        recipeId: recipe.metadata.id,
+      })));
+      return { repo: ctx.repoRoot, ok: domainRules.every((rule) => !gatesProject(rule)), hostOk: true, auditedAt: new Date().toISOString(), rules: domainRules };
+    }
     const waivers = projectWaivers(ctx.repoRoot);
     const rules = (await Promise.all(selected.map(async (recipe) =>
       (await recipe.audit(ctx)).map((finding) => ({ ...finding, recipeId: finding.recipeId ?? recipe.metadata.id }))
@@ -283,6 +293,17 @@ export class RecipeRegistry {
     this.ensureValid();
     const unknown = ruleIds.filter((id) => !this.ruleOwners.has(id));
     if (unknown.length) throw new Error(`Unknown parity rules: ${unknown.join(", ")}`);
+    // pj never migrates a registered domain: its manifest is authored (pj domain init/link/unlink), not rewritten by a parity rule.
+    if (isDomainRepo(ctx.repoRoot)) {
+      const results: LifecycleMigrationResult[] = ruleIds.map((id) => {
+        const owner = this.ruleOwners.get(id)!;
+        return {
+          id, recipeId: owner.recipe.metadata.id, title: owner.recipe.checks[owner.checkIndex]!.title, status: "skipped" as const,
+          summary: "Registered domain: parity migrations apply to projects, not domains", changedFiles: [], details: [],
+        };
+      });
+      return { repo: ctx.repoRoot, dryRun: Boolean(ctx.dryRun), ok: true, selectedRules: [...ruleIds], results, changedFiles: [] };
+    }
     // PJAN-84: verify AFTER every selected rule has run, not inside the loop.
     //
     // verifyMigration used to be applied per result as it was produced, so rule

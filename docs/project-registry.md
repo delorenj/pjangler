@@ -33,7 +33,10 @@ else. A repo with no employees has an empty map.
 |---|---|
 | `pj info` | Nearest repository manifest, including registry status |
 | `pj info PX` | Case-insensitive lookup in the project index |
-| `pj list` | All indexed projects |
+| `pj list` | All indexed projects (`--kind domain` or `--kind all` adds registered domains) |
+| `pj domain list` / `pj domain show <id>` | Registered domains, and one domain with its specialist, edges and reverse edges |
+| `pj domain link <domain> <project...>` / `pj domain unlink ...` | Edit a domain's declared project edges (dry run; `--apply` writes) |
+| `pj domain init [dir] --id <id> ...` | Register a directory as a domain (dry run; `--apply` writes and indexes) |
 | `pj doctor` | Current project's manifest and index entry |
 | `pj doctor --all` | Every indexed project |
 | `pj reindex` | Register or refresh the current repository |
@@ -87,6 +90,69 @@ empty board. `archived_at` on the project record is the only field that tells
 the truth. `pj identity` and `pj link` both check it: a candidate that matches
 only archived boards is refused with the reason named, and a recorded id
 pointing at an archived board keeps its binding and says so.
+
+## Domains
+
+A repository is either a registered **project** (a bound PM) or a registered
+**domain** (a bound portable specialist). A domain is a body of expertise that
+serves several projects, and a project can draw on several domains: greeninbetween
+uses the `product`, `marketing` and `3d-art` domains; `3d-art` also serves tolt.
+Domain ids share the project_id namespace and rules, so an id is one or the other,
+never both.
+
+A domain repo has an ordinary `.project.json` with `"kind": "domain"` (an absent
+`kind` means `"project"`) and one `domain` block:
+
+```json
+{
+  "project_id": "3d-art",
+  "project_name": "3D Art",
+  "project_description": "Blender models and Roblox avatars.",
+  "repo_path": "/home/delorenj/code/3d-art",
+  "kind": "domain",
+  "domain": {
+    "specialist": "bluey",
+    "about": "One paragraph: what this domain covers. Classifiers read this.",
+    "aliases": ["blender", "3d model", "roblox avatar"],
+    "projects": ["greeninbetween", "tolt"]
+  }
+}
+```
+
+`specialist` is the flume portable-specialist id (`~/.agents/workforce/<id>`), or
+`null` while none is hired. `projects` holds the DECLARED edges by project_id and is
+the only place the many-to-many is stored. A domain needs no `ticket_provider`
+(absent, or `{"type": "none"}`) and no `agents`, and parity never asks it for a
+board, a PM, a scaffold or a toolchain: `pj audit` on a domain repo checks its
+manifest against the domain contract and skips every other rule, and `pj init` and
+`pj migrate` refuse to treat a domain as a project.
+
+The registry (`GET :8764/v1/registry`) serves the two kinds apart:
+
+- `projects` holds kind=project records only, so every consumer that iterates it is
+  unchanged.
+- `domains` is a new top-level map `{<id>: record}`: the project record fields plus
+  `kind` and the normalized `domain` block (`specialist`, `about`, `aliases`,
+  `projects`, all present).
+- Each project record gains `domains: [<domain_id>, ...]` (sorted), the reverse of
+  every domain's `domain.projects`, computed at load time and never stored. The
+  index stays a rebuildable projection of the manifests. A client that echoes the
+  derived list back in `PUT /v1/registry` writes nothing for it.
+- An edge naming no registered project is kept in the domain record and reported
+  by `pj doctor` as a warning. It is never fatal.
+
+`pj domain link|unlink` edit the domain's own `.project.json` (atomically, and only
+if the file did not change under them) and reindex it. `link` refuses an unknown
+project id unless `--allow-dangling` is passed. `pj domain init` writes a minimal
+manifest into an existing directory with no board, no PM hire and no scaffold; run
+again on a domain manifest it merges what it is given. `pj list --json` keeps its
+shape (`projects` only); `--kind domain` and `--kind all` add the `domains` map.
+`pj info` in a domain repo shows its kind, specialist and edges, and in a project
+repo the domains that serve it.
+
+Ownership: pjangler owns `domain.identity` (the manifest shape, this registry and
+`pj domain`), Flume owns what a specialist binding means, and HeyMa/Wax owns the
+classifier that reads the `domains` map.
 
 ## Renaming a project
 

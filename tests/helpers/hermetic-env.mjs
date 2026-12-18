@@ -190,6 +190,8 @@ const POSTGRES_SUITES = Object.freeze([
   "tests/project-registry-regressions.mjs",
   // PJAN-173: pj init --apply through a real registry service (skips without Postgres).
   "tests/pjan-173-agent-key-regressions.mjs",
+  // Registered domains: the registry service, `pj domain` and parity against a disposable database.
+  "tests/domain-registry-regressions.mjs",
 ]);
 const NETWORK_CONTRACTS = Object.freeze([
   "tests/bmad-installer-contract-regressions.mjs",

@@ -17,6 +17,8 @@ import {
 import { dotenvValue, workspaceEnvKey } from "./boardQuery";
 import { isRegistryServiceLocation, resolveRegistryLocation, registryRequest, normalizeProjectId, manifestProjectId, slugifyProjectId } from "./registryClient";
 import { sharedBoardConflict } from "./ticketScope";
+import { domainDoctorIssues, isDomainManifest, type DomainRecord } from "./domain";
+export type { DomainBlock, DomainRecord } from "./domain";
 export { isRegistryServiceLocation, resolveRegistryLocation, registryRequest, normalizeProjectId };
 
 export const PROJECT_REGISTRY_ENV = "PJ_PROJECT_REGISTRY";
@@ -232,7 +234,10 @@ export interface ProjectRegistry {
   [key: string]: unknown;
   schema_version: number;
   notebook?: NotebookGlobalConfigV1;
+  /** Registered PROJECTS only (kind absent or "project"). Every project record also carries a derived `domains` list. */
   projects: Record<string, ProjectRecord>;
+  /** Registered DOMAINS (kind "domain"), keyed by the same project_id namespace. Absent from an older registry service. */
+  domains?: Record<string, DomainRecord>;
 }
 
 export interface ProjectManifest {
@@ -377,6 +382,8 @@ export interface ProjectDoctorResult {
   ok: boolean;
   registryPath: string;
   checkedProjects: string[];
+  /** Registered domains this run checked (a domain is never asked for a board, agents or a ticket provider). */
+  checkedDomains: string[];
   issues: Array<{ level: "error" | "warn"; slug?: string; message: string }>;
 }
 
@@ -607,6 +614,14 @@ function validateIndexedRegistry(registry: ProjectRegistry): void {
   for (const [id, project] of Object.entries(registry.projects)) {
     if (!isRecord(project) || normalizeProjectId(id) !== id || project.project_id !== id || project.slug !== id || typeof project.repo_path !== "string") {
       throw new Error(`Invalid project index identity: ${id}`);
+    }
+  }
+  if (registry.domains !== undefined) {
+    if (!isRecord(registry.domains)) throw new Error("Invalid project registry service response: domains must be a mapping");
+    for (const [id, domain] of Object.entries(registry.domains)) {
+      if (!isRecord(domain) || normalizeProjectId(id) !== id || domain.project_id !== id || domain.slug !== id || typeof domain.repo_path !== "string" || !isDomainManifest(domain)) {
+        throw new Error(`Invalid domain index identity: ${id}`);
+      }
     }
   }
 }
@@ -1365,6 +1380,9 @@ export function planProjectInit(input: ProjectInitInput): ProjectInitPlan {
     localManifest = normalized.manifest;
     manifestNotes.push(...normalized.notes);
     validateManifestShape(localManifest, localManifestPath);
+    if (isDomainManifest(localManifest)) {
+      throw new Error(`${localManifestPath} is a registered domain (kind "domain"); pj init creates projects. Use pj domain init/link/unlink for domains`);
+    }
   }
   const localId = localManifest ? manifestProjectId(localManifest) : undefined;
   const slug = normalizeProjectId(input.projectSlug ?? localId ?? slugifyProjectName(input.name));
@@ -1387,6 +1405,9 @@ export function planProjectInit(input: ProjectInitInput): ProjectInitPlan {
   const registryPath = resolveRegistryLocation(input.registryPath);
   const registry = loadProjectRegistry(registryPath);
   const now = (input.now ?? new Date()).toISOString();
+  if (registry.domains && Object.hasOwn(registry.domains, slug)) {
+    throw new Error(`${slug} is already a registered domain (${registry.domains[slug]!.repo_path}); domains and projects share one id namespace`);
+  }
   const indexed = getOwnRecordValue(registry.projects, slug);
   const existing = localManifest ? recordFromManifest(localManifest, localManifestPath) as ProjectRecord : indexed;
   const existingProvider = existing?.ticket_provider;
@@ -2082,7 +2103,13 @@ export function getProject(registry: ProjectRegistry, slug: string): ProjectReco
 export function doctorProjectRegistry(registryPath = projectRegistryPath(), slug?: string): ProjectDoctorResult {
   const issues: ProjectDoctorResult["issues"] = [];
   const registry = loadProjectRegistry(registryPath);
-  const projects = slug ? [[slug, getProject(registry, slug)] as const] : Object.entries(registry.projects);
+  // A domain id is checked as a domain; every other id is a project, exactly as before.
+  const id = slug === undefined ? undefined : normalizeProjectId(slug);
+  const domainOnly = id !== undefined && Object.hasOwn(registry.domains ?? {}, id) && !Object.hasOwn(registry.projects, id);
+  const projects = domainOnly ? [] : slug ? [[slug, getProject(registry, slug)] as const] : Object.entries(registry.projects);
+  // No id: every domain. A project id: no domain. A domain id: that domain.
+  const checkedDomains = id === undefined ? Object.keys(registry.domains ?? {}) : domainOnly ? [id] : [];
+  issues.push(...domainDoctorIssues(registry, checkedDomains));
   for (const [projectSlug, project] of projects) {
     const statuses = registry.__registry_status as Record<string, { status?: string; error?: string }> | undefined;
     const indexed = statuses?.[project.slug];
@@ -2105,6 +2132,7 @@ export function doctorProjectRegistry(registryPath = projectRegistryPath(), slug
     ok: !issues.some((issue) => issue.level === "error"),
     registryPath,
     checkedProjects: projects.map(([projectSlug]) => projectSlug),
+    checkedDomains,
     issues,
   };
 }

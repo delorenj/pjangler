@@ -6,6 +6,7 @@ import { basename, dirname, join, resolve } from 'node:path';
 import type { Pool, PoolClient } from 'pg';
 import { normalizeProjectId as normalizeIdentity, manifestProjectId as manifestIdentity, legacySlugProjectId } from './registryClient';
 import { validateGlobalNotebookConfig } from './notebookSettingsValidation';
+import { deriveProjectDomains, domainBlockProblem, isDomainManifest, normalizeDomainBlock, MANIFEST_KINDS } from './domain';
 
 type Json = Record<string, any>;
 export class RegistryError extends Error {
@@ -56,6 +57,11 @@ export function validateManifestShape(manifest: Json, path: string): void {
   };
   strings(manifest, ['project_name', 'name', 'project_description', 'description', 'repo_path', 'created_at', 'updated_at']);
   for (const field of ['ticket_provider', 'agents', 'template', 'notebook', 'automation']) if (manifest[field] !== undefined && !object(manifest[field])) fail(field, 'an object');
+  if (manifest.kind !== undefined && !MANIFEST_KINDS.includes(manifest.kind)) fail('kind', 'one of "project" or "domain"');
+  if (isDomainManifest(manifest)) {
+    const problem = domainBlockProblem(manifest.domain);
+    if (problem) fail(problem.field, problem.shape);
+  }
   if (manifest.source_artifacts !== undefined && !Array.isArray(manifest.source_artifacts)) fail('source_artifacts', 'an array');
   for (const [index, artifact] of (manifest.source_artifacts ?? []).entries()) {
     if (!object(artifact)) fail(`source_artifacts.${index}`, 'an object');
@@ -111,13 +117,17 @@ export function recordFromManifest(manifest: Json, path: string): Json {
   const id = manifestProjectId(manifest);
   // `status` is the retired project lifecycle field (PJAN-251): a legacy value is ignored, never projected.
   const { project_slug: _old, project_name: _name, project_description: _description, status: _retiredStatus, notebook, ...rest } = manifest;
+  // A registered domain (kind "domain") is the same record plus its normalized `domain` block. It has no project
+  // template, so it says so instead of inheriting the "enabled commonproject" default a project gets.
+  const domain = isDomainManifest(manifest);
   return {
     ...rest, project_id: id, slug: id,
+    ...(domain ? { kind: 'domain', domain: normalizeDomainBlock(manifest.domain) } : {}),
     name: manifest.project_name ?? manifest.name ?? id,
     description: manifest.project_description ?? manifest.description ?? '',
     repo_path: dirname(path),
     source_artifacts: manifest.source_artifacts ?? [],
-    template: manifest.template ?? { commonproject: { enabled: true, primary_language: 'typescript' } },
+    template: manifest.template ?? (domain ? { commonproject: { enabled: false, primary_language: 'none' } } : { commonproject: { enabled: true, primary_language: 'typescript' } }),
     ticket_provider: manifest.ticket_provider ?? { type: 'none', state: 'skipped' }, agents: manifest.agents ?? {},
     ...(notebook?.binding ? { notebook: notebook.binding } : {}),
     ...(notebook?.policy ? { notebook_policy: notebook.policy } : {}),
@@ -125,7 +135,7 @@ export function recordFromManifest(manifest: Json, path: string): Json {
   };
 }
 
-async function writeManifest(original: ReadManifest, manifest: Json): Promise<ReadManifest> {
+export async function writeManifest(original: ReadManifest, manifest: Json): Promise<ReadManifest> {
   validateManifestShape(manifest, original.path);
   const serialized = serializedManifest(manifest);
   const temp = join(dirname(original.path), `.project.json.${randomUUID()}.tmp`);
@@ -168,7 +178,8 @@ export function mergeChanges(base: any, desired: any, current: any, path: string
 export function applyRecord(manifest: Json, current: Json, next: Json): Json {
   const result = structuredClone(manifest);
   for (const key of new Set([...Object.keys(current), ...Object.keys(next)])) {
-    if (['slug', 'project_id', 'repo_path', 'index_status', 'index_error'].includes(key) || key.startsWith('__registry_') || equal(current[key], next[key])) continue;
+    // `domains` on a project record is derived from the domains' declared edges at load time; it is never stored.
+    if (['slug', 'project_id', 'repo_path', 'index_status', 'index_error', 'domains'].includes(key) || key.startsWith('__registry_') || equal(current[key], next[key])) continue;
     const target = key === 'name' ? 'project_name' : key === 'description' ? 'project_description' : key;
     if (key === 'notebook' || key === 'notebook_policy') {
       const part = key === 'notebook' ? 'binding' : 'policy';
@@ -285,15 +296,22 @@ export class ManifestIndex {
   private async snapshot(client: PoolClient): Promise<Json> {
     const rows = (await client.query('SELECT * FROM pjangler_index.projects ORDER BY project_id')).rows;
     const settings = (await client.query('SELECT key,value FROM pjangler_index.settings')).rows;
-    const projects: Json = Object.create(null), hashes: Json = Object.create(null), statuses: Json = Object.create(null), baseline: Json = Object.create(null);
+    const projects: Json = Object.create(null), domains: Json = Object.create(null), hashes: Json = Object.create(null), statuses: Json = Object.create(null), baseline: Json = Object.create(null);
     for (const row of rows) {
+      statuses[row.project_id] = { status: row.status, error: row.error, manifest_path: row.manifest_path, content_hash: row.content_hash, indexed_at: row.indexed_at };
+      // Registered domains share the table and the id namespace but are served in their own map, so every
+      // consumer that iterates `projects` still sees projects only.
+      if (isDomainManifest(row.snapshot)) { domains[row.project_id] = row.snapshot; continue; }
       projects[row.project_id] = row.snapshot;
       hashes[row.project_id] = row.content_hash;
       baseline[row.project_id] = structuredClone(row.snapshot);
-      statuses[row.project_id] = { status: row.status, error: row.error, manifest_path: row.manifest_path, content_hash: row.content_hash, indexed_at: row.indexed_at };
     }
+    // Derived, never stored: the baseline above stays what the manifest projects, so a client that echoes `domains`
+    // back in a save is still seen as unchanged.
+    const derived = deriveProjectDomains(projects, domains);
+    for (const id of Object.keys(projects)) projects[id] = { ...projects[id], domains: derived[id] };
     const global = Object.fromEntries(settings.map(row => [row.key, row.value]));
-    return { ...global, schema_version: 1, projects, __registry_hashes: hashes, __registry_baseline: baseline, __registry_status: statuses, __registry_settings_baseline: structuredClone(global) };
+    return { ...global, schema_version: 1, projects, domains, __registry_hashes: hashes, __registry_baseline: baseline, __registry_status: statuses, __registry_settings_baseline: structuredClone(global) };
   }
   load(): Promise<Json> { return this.serialized(async client => { await this.refresh(client); return this.snapshot(client); }); }
   inspect(): Promise<Json> { return this.serialized(client => this.snapshot(client)); }
@@ -323,7 +341,7 @@ export class ManifestIndex {
   private async saveSettings(client: PoolClient, settings: Json) {
     this.validateSettings(settings);
     for (const [key, value] of Object.entries(settings)) {
-      if (['schema_version', 'projects'].includes(key) || key.startsWith('__registry_')) continue;
+      if (['schema_version', 'projects', 'domains'].includes(key) || key.startsWith('__registry_')) continue;
       if (value === undefined) { await client.query('DELETE FROM pjangler_index.settings WHERE key=$1', [key]); continue; }
       await client.query('INSERT INTO pjangler_index.settings(key,value) VALUES($1,$2) ON CONFLICT(key) DO UPDATE SET value=excluded.value', [key, JSON.stringify(value)]);
     }
@@ -342,9 +360,11 @@ export class ManifestIndex {
         if (ids.has(id)) throw new RegistryError(`Duplicate normalized project_id ${id}`, 409, 'identity_collision');
         ids.add(id);
         // PJAN-251: a client still sending the retired lifecycle status never writes it.
-        const { status: _retiredStatus, ...desiredFields } = desiredInput;
+        // A project's `domains` list is derived from the domains' edges; echoed back by a client, it is never written.
+        const { status: _retiredStatus, domains: _derivedDomains, ...desiredFields } = desiredInput;
         const desired: Json = { ...desiredFields, project_id: id, slug: id };
         const row = rows.find(r => r.project_id === id);
+        if (row && isDomainManifest(row.snapshot)) throw new RegistryError(`project_id ${id} is a registered domain at ${row.manifest_path}; a project snapshot cannot take it`, 409, 'identity_collision');
         if (object(registry.__registry_baseline?.[id])) {
           if (equal(registry.__registry_baseline[id], desired)) continue;
           if (!row) throw new RegistryError(`Project ${id} was removed after this snapshot; reload before explicitly registering it`, 409, 'stale_manifest');
@@ -375,7 +395,7 @@ export class ManifestIndex {
         serializedManifest(manifest);
         writes.push({ read, manifest, oldId: row?.project_id });
       }
-      let settings = Object.fromEntries(Object.entries(registry).filter(([key]) => !['schema_version', 'projects'].includes(key) && !key.startsWith('__registry_')));
+      let settings = Object.fromEntries(Object.entries(registry).filter(([key]) => !['schema_version', 'projects', 'domains'].includes(key) && !key.startsWith('__registry_')));
       if (object(registry.__registry_settings_baseline)) {
         const currentSettings = Object.fromEntries((await client.query('SELECT key,value FROM pjangler_index.settings')).rows.map(row => [row.key, row.value]));
         settings = Object.fromEntries([...new Set([...Object.keys(registry.__registry_settings_baseline), ...Object.keys(settings)])].map(key => [key, mergeChanges(registry.__registry_settings_baseline[key], settings[key], currentSettings[key], `settings.${key}`)]));

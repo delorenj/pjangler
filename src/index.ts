@@ -32,6 +32,8 @@ import {
   type BoardDelivery,
 } from "./project/index";
 import { readProjectInfo, doctorCurrentProject } from "./project/info";
+import { DomainError, editDomainEdges, getDomain, initDomain, showDomain } from "./project/domainOps";
+import { formatDomainEdgeResult, formatDomainInit, formatDomainList, formatDomainShow } from "./project/domainRender";
 import { manifestDisplayId } from "./project/registryClient";
 import { resolveBoardUrl } from "./project/boardUrl";
 import { resolveDashboardUrl } from "./project/dashboardUrl";
@@ -999,21 +1001,34 @@ function registerProjectCommands(parent: Command, legacy = false): void {
   parent
     .command("list")
     .description("List projects in the pjangler registry")
+    .option("--kind <kind>", "Which registrations to list: project (default), domain or all", "project")
     .option("--registry <location>", `Registry service URL or fixture path (default: ${projectRegistryPath()})`)
     .option("--json", "Output machine-parseable JSON")
     .action(async (options) => {
       try {
+        const kind = String(options.kind ?? "project").trim().toLowerCase();
+        if (kind !== "project" && kind !== "domain" && kind !== "all") throw new Error(`--kind must be project, domain or all (got ${options.kind})`);
         const registry = loadProjectRegistry(options.registry ?? projectRegistryPath());
         if (options.json) {
-          console.log(JSON.stringify(registry, null, 2));
+          // project (the default) keeps today's document exactly; domain and all add the `domains` map.
+          if (kind === "project") {
+            const { domains: _domains, ...projectsOnly } = registry;
+            console.log(JSON.stringify(projectsOnly, null, 2));
+          } else if (kind === "domain") {
+            const { projects: _projects, __registry_hashes: _hashes, __registry_baseline: _baseline, ...domainsOnly } = registry;
+            console.log(JSON.stringify({ ...domainsOnly, domains: registry.domains ?? {} }, null, 2));
+          } else console.log(JSON.stringify({ ...registry, domains: registry.domains ?? {} }, null, 2));
           return;
         }
-        // Scan every registered repo concurrently so ordering by real recency
-        // does not cost a visible stall on a registry this size.
-        const activity = await computeRepoActivityBatch(
-          Object.values(registry.projects).map((project) => project.repo_path),
-        );
-        console.log(formatProjectList(registry, activity));
+        if (kind !== "domain") {
+          // Scan every registered repo concurrently so ordering by real recency
+          // does not cost a visible stall on a registry this size.
+          const activity = await computeRepoActivityBatch(
+            Object.values(registry.projects).map((project) => project.repo_path),
+          );
+          console.log(formatProjectList(registry, activity));
+        }
+        if (kind !== "project") console.log(formatDomainList(registry));
       } catch (err) {
         const error = err instanceof Error ? err.message : String(err);
         if (options.json) console.log(JSON.stringify({ ok: false, error }, null, 2));
@@ -1034,9 +1049,15 @@ function registerProjectCommands(parent: Command, legacy = false): void {
         if (options.json) console.log(JSON.stringify(info, null, 2));
         else {
           console.log("");
-          console.log(`  ${heading(String(info.manifest.project_name ?? info.project_id))} ${dim(`(${info.project_id})`)}`);
+          console.log(`  ${heading(String(info.manifest.project_name ?? info.project_id))} ${dim(`(${info.project_id})`)}${info.kind === "domain" ? ` ${dim("domain")}` : ""}`);
           console.log(`  ${dim(info.repo_path)}`);
           if (info.manifest.project_description) console.log(`  ${info.manifest.project_description}`);
+          console.log(`  ${dim("kind")} ${info.kind}`);
+          if (info.domain) {
+            console.log(`  ${dim("specialist")} ${info.domain.specialist ?? dim("none hired yet")}`);
+            console.log(`  ${dim("projects")} ${info.domain.projects.length ? info.domain.projects.map((id) => info.domain!.dangling.includes(id) ? `${id} (dangling)` : id).join(", ") : dim("(none)")}`);
+          }
+          if (info.domains) console.log(`  ${dim("domains")} ${info.domains.length ? info.domains.join(", ") : dim("(none)")}`);
           console.log(`  ${dim("registry")} ${info.registry.status}`);
           if (info.registry.message) console.log(`  ${info.registry.message}`);
           console.log("");
@@ -1238,6 +1259,100 @@ function registerProjectCommands(parent: Command, legacy = false): void {
 registerProjectCommands(program);
 registerProjectCommands(projectCmd, true);
 
+// ============================================================================
+// DOMAIN COMMANDS
+//
+// A repository is a registered PROJECT (a bound PM) or a registered DOMAIN (a
+// bound portable specialist). Domains relate many-to-many to projects through
+// the edges a domain declares in its own .project.json. Dry run unless --apply.
+// ============================================================================
+
+function reportDomainFailure(options: { json?: boolean }, label: string, err: unknown): never {
+  const code = err instanceof DomainError ? err.code : "error";
+  const text = err instanceof Error ? err.message : String(err);
+  if (options.json) console.log(JSON.stringify({ ok: false, error: text, code }, null, 2));
+  else console.error(`${xmark} ${label} failed: [${code}] ${text}`);
+  process.exit(1);
+}
+
+const collect = (value: string, previous: string[] = []) => [...previous, value];
+
+const domainCmd = program
+  .command("domain")
+  .description("Registered domains: a repo bound to a portable specialist, related many-to-many to projects");
+
+domainCmd
+  .command("list")
+  .description("List registered domains")
+  .option("--registry <location>", `Registry service URL or fixture path (default: ${projectRegistryPath()})`)
+  .option("--json", "Output machine-parseable JSON")
+  .action((options) => {
+    try {
+      const registry = loadProjectRegistry(options.registry ?? projectRegistryPath());
+      if (options.json) {
+        const domains = Object.keys(registry.domains ?? {}).sort().map((id) => registry.domains![id]!);
+        console.log(JSON.stringify({ ok: true, count: domains.length, domains }, null, 2));
+      } else console.log(formatDomainList(registry));
+    } catch (err) { reportDomainFailure(options, "domain list", err); }
+  });
+
+domainCmd
+  .command("show")
+  .argument("<domain-id>", "Registered domain id")
+  .description("Show a domain: its specialist, declared project edges and the reverse edges")
+  .option("--registry <location>", `Registry service URL or fixture path (default: ${projectRegistryPath()})`)
+  .option("--json", "Output machine-parseable JSON")
+  .action((id: string, options) => {
+    try {
+      const view = showDomain(loadProjectRegistry(options.registry ?? projectRegistryPath()), id);
+      console.log(options.json ? JSON.stringify(view, null, 2) : formatDomainShow(view));
+    } catch (err) { reportDomainFailure(options, "domain show", err); }
+  });
+
+for (const action of ["link", "unlink"] as const) {
+  const link = action === "link";
+  domainCmd
+    .command(action)
+    .argument("<domain-id>", "Registered domain id")
+    .argument("<project-id...>", "Project ids")
+    .description(link ? "Declare that a domain serves projects (edits the domain's .project.json, then reindexes)" : "Remove a domain's declared edges to projects (edits the domain's .project.json, then reindexes)")
+    .option("--apply", `Write the change (default is a dry run)`)
+    .option("--allow-dangling", link ? "Record an edge to a project that is not registered yet" : "Accepted for symmetry; unlink never needs it")
+    .option("--registry <location>", `Registry service URL or fixture path (default: ${projectRegistryPath()})`)
+    .option("--json", "Output machine-parseable JSON")
+    .action(async (domainId: string, projectIds: string[], options) => {
+      try {
+        const result = await editDomainEdges({ action, domain: domainId, projects: projectIds, apply: Boolean(options.apply), allowDangling: Boolean(options.allowDangling), registryPath: options.registry });
+        console.log(options.json ? JSON.stringify(result, null, 2) : formatDomainEdgeResult(result));
+      } catch (err) { reportDomainFailure(options, `domain ${action}`, err); }
+    });
+}
+
+domainCmd
+  .command("init")
+  .argument("[dir]", "Existing directory or repo to register as a domain (default: current directory)")
+  .description("Register a directory as a domain: write a minimal .project.json (kind: domain) and index it. No board, no PM, no scaffold")
+  .option("--id <id>", "Domain id; shares the project_id namespace (required unless the directory already holds a domain manifest)")
+  .option("--name <name>", "Display name")
+  .option("--specialist <id|none>", "Flume portable-specialist id (~/.agents/workforce/<id>), or none until one is hired")
+  .option("--about <text>", "One paragraph on what the domain covers; classifiers read it")
+  .option("--description <text>", "project_description (default: the about text)")
+  .option("--alias <phrase>", "Short hint phrase (repeatable)", collect)
+  .option("--project <project-id>", "Declare an edge to a project (repeatable)", collect)
+  .option("--allow-dangling", "Record edges to projects that are not registered yet")
+  .option("--apply", "Write the manifest and index it (default is a dry run)")
+  .option("--registry <location>", `Registry service URL or fixture path (default: ${projectRegistryPath()})`)
+  .option("--json", "Output machine-parseable JSON")
+  .action(async (dir: string | undefined, options) => {
+    try {
+      const result = await initDomain({
+        dir, id: options.id, name: options.name, specialist: options.specialist, about: options.about, description: options.description,
+        aliases: options.alias, projects: options.project, allowDangling: Boolean(options.allowDangling), apply: Boolean(options.apply), registryPath: options.registry,
+      });
+      console.log(options.json ? JSON.stringify(result, null, 2) : formatDomainInit(result));
+    } catch (err) { reportDomainFailure(options, "domain init", err); }
+  });
+
 program
   .command("import")
   .argument("<source>", "Local checkout, github.com/owner/repo or Git URL")
@@ -1259,6 +1374,13 @@ program
     if (!result.ok) process.exitCode = 1;
   });
 
+/** A registered project's or domain's repo path, by its one id namespace. */
+function repoPathForId(registry: ReturnType<typeof loadProjectRegistry>, id: string): string {
+  const key = id.trim().toLowerCase();
+  if (registry.domains && Object.hasOwn(registry.domains, key) && !Object.hasOwn(registry.projects, key)) return getDomain(registry, key).repo_path;
+  return getProject(registry, id).repo_path;
+}
+
 program
   .command("reindex")
   .argument("[project-id]", "Canonical project ID (defaults to the current repository)")
@@ -1278,7 +1400,7 @@ program
       else if (options.all) result = registryRequest(location, "POST", "/v1/reindex", {});
       else {
         const repo = projectId
-          ? getProject(loadProjectRegistry(location), projectId).repo_path
+          ? repoPathForId(loadProjectRegistry(location), projectId)
           : resolveProject(process.cwd()).root;
         result = registryRequest(location, "POST", "/v1/index", { manifest_path: join(repo, ".project.json") });
       }

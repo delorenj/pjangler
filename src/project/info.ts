@@ -10,10 +10,13 @@ import {
   type ProjectDoctorResult,
 } from "./index";
 import { legacySlugProjectId, manifestProjectId } from "./registryClient";
+import { danglingEdges, isDomainManifest, normalizeDomainBlock, type DomainBlock } from "./domain";
 
 type Manifest = Record<string, unknown>;
 export interface ProjectInfo {
   ok: true;
+  /** "domain" for a registered domain repo; every other repo is a "project". */
+  kind: "project" | "domain";
   project_id: string;
   repo_path: string;
   manifest_path: string;
@@ -23,6 +26,10 @@ export interface ProjectInfo {
     status: "indexed" | "not-indexed" | "unavailable" | "stale";
     message?: string;
   };
+  /** Project: the registered domains that declare an edge to it (derived by the registry). */
+  domains?: string[];
+  /** Domain: its specialist and edges. `declared` is the manifest's `domain.projects`; `dangling` names no registered project. */
+  domain?: DomainBlock & { dangling: string[] };
 }
 
 function readManifest(root: string): { manifest: Manifest; projectId: string } {
@@ -51,7 +58,9 @@ export function readProjectInfo(input: { projectId?: string; cwd?: string; regis
   const requested = input.projectId === undefined ? undefined : normalizeProjectId(input.projectId);
   if (requested) {
     registry = loadProjectRegistry(location);
-    root = getProject(registry, requested).repo_path;
+    root = (registry.domains && Object.hasOwn(registry.domains, requested) && !Object.hasOwn(registry.projects, requested)
+      ? registry.domains[requested]!
+      : getProject(registry, requested)).repo_path;
   } else {
     const local = findProjectRoot(input.cwd ?? process.cwd());
     if (!local) throw new Error("Not inside a project: no .project.json found. Pass a project ID or run pj init.");
@@ -65,14 +74,18 @@ export function readProjectInfo(input: { projectId?: string; cwd?: string; regis
     try { registry = loadProjectRegistry(location); }
     catch (error) { registryError = error instanceof Error ? error.message : String(error); }
   }
+  const kind = isDomainManifest(manifest) ? "domain" : "project";
   const info: ProjectInfo = {
     ok: true,
+    kind,
     project_id: projectId,
     repo_path: resolve(root),
     manifest_path: join(resolve(root), ".project.json"),
     manifest,
     registry: { location, status: "indexed" },
   };
+  // A domain's edges come from its own manifest, so they are known even when the registry is not.
+  if (kind === "domain") info.domain = { ...normalizeDomainBlock(manifest.domain), dangling: [] };
   if (!registry) {
     info.registry = { location, status: "unavailable", message: `Local manifest loaded; registry unavailable: ${registryError}. Start the registry service and retry pj doctor.` };
     return info;
@@ -84,10 +97,22 @@ export function readProjectInfo(input: { projectId?: string; cwd?: string; regis
     return info;
   }
   let indexed;
-  try { indexed = getProject(registry, projectId); }
-  catch {
-    info.registry = { location, status: "not-indexed", message: "This project is not indexed. Run pj init --apply from its repository." };
-    return info;
+  if (kind === "domain") {
+    // The manifest's own block is authoritative for what the domain declares; the registry says whether it is indexed.
+    info.domain = { ...normalizeDomainBlock(manifest.domain), dangling: danglingEdges(manifest, registry.projects) };
+    indexed = registry.domains && Object.hasOwn(registry.domains, projectId) ? registry.domains[projectId] : undefined;
+    if (!indexed) {
+      info.registry = { location, status: "not-indexed", message: "This domain is not indexed. Run pj domain init --apply or pj reindex from its repository." };
+      return info;
+    }
+  } else {
+    try { indexed = getProject(registry, projectId); }
+    catch {
+      info.registry = { location, status: "not-indexed", message: "This project is not indexed. Run pj init --apply from its repository." };
+      return info;
+    }
+    const derived = (indexed as { domains?: unknown }).domains;
+    info.domains = Array.isArray(derived) ? derived.filter((id): id is string => typeof id === "string") : [];
   }
   if (resolve(indexed.repo_path) !== resolve(root)) {
     info.registry = { location, status: "stale", message: `The registry points to ${indexed.repo_path}; this manifest is at ${root}. Reindex the repository.` };
@@ -102,7 +127,8 @@ export function doctorCurrentProject(input: { projectId?: string; cwd?: string; 
     return {
       ok: false,
       registryPath: info.registry.location,
-      checkedProjects: [info.project_id],
+      checkedProjects: info.kind === "domain" ? [] : [info.project_id],
+      checkedDomains: info.kind === "domain" ? [info.project_id] : [],
       issues: [{ level: "error", slug: info.project_id, message: `${info.registry.status}: ${info.registry.message}` }],
     };
   }
