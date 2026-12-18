@@ -1238,7 +1238,12 @@ function registerProjectCommands(parent: Command, legacy = false): void {
           console.log("");
         } else {
           console.log("");
-          console.log(`  ${red(glyph.fail)} ${bold("Project registry issues")}  ${dim(glyph.dot)}  ${dim(report.registryPath)}`);
+          // Warnings alone (ok: true, exit 0) are not a failure: a registered domain whose
+          // specialist is not hired yet is a warning, so the header must not read as an error.
+          const header = report.ok
+            ? `${yellow(glyph.warn)} ${bold("Project registry warnings")}`
+            : `${red(glyph.fail)} ${bold("Project registry issues")}`;
+          console.log(`  ${header}  ${dim(glyph.dot)}  ${dim(report.registryPath)}`);
           console.log("");
           for (const issue of report.issues) {
             const mark = issue.level === "error" ? red(glyph.fail) : yellow(glyph.warn);
