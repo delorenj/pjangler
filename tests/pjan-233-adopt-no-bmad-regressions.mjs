@@ -19,7 +19,7 @@ import "./helpers/hermetic-suite.mjs";
 // the blocking phase named.
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { chmodSync, existsSync, lstatSync, mkdirSync, readFileSync, readlinkSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, lstatSync, mkdirSync, readFileSync, readlinkSync, realpathSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { createBmadInstallerFixture, createSkillexMiseFixture } from "./helpers/pack-fixture.mjs";
 import { hermeticEnv, hermeticScratch } from "./helpers/hermetic-env.mjs";
@@ -183,7 +183,11 @@ try {
   });
 
   check("relocating the user's link and re-running init finishes the adoption", () => {
-    rmSync(join(owned.repo, ".agents", "skills", "bmad-custom"));
+    // PJAN-253: the user's link points at a directory. unlinkSync removes the link
+    // itself on every Node; rmSync without `recursive` treats a link to a directory
+    // as the directory it points at and throws ERR_FS_EISDIR on Node 24.0-24.6
+    // (fixed by 24.15), which turned this check red on any host still on 24.6.
+    unlinkSync(join(owned.repo, ".agents", "skills", "bmad-custom"));
     const finished = init(owned);
     assert.equal(finished.report?.ok, true, `init must succeed once the cause is gone:\n${finished.text}`);
     assert.ok(existsSync(join(owned.repo, "_bmad", "_config", "manifest.yaml")));
