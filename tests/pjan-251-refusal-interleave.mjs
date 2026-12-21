@@ -115,11 +115,16 @@ test('missing attr refuses before moving manifest with other tools available', (
   assert.equal(existsSync(join(home, '.local', 'state', 'pjangler', 'status-recovery')), false);
 });
 
-test('npm dry-run package ships the linked recovery guide', () => {
-  const packed = spawnSync('npm', ['pack', '--dry-run', '--ignore-scripts', '--json'], { cwd: root, encoding: 'utf8', env: hermeticEnv(), timeout: 120000 });
+test('npm package ships the linked recovery guide', () => {
+  // Inspect the real archive, not npm's version-dependent JSON shape (npm 11
+  // emits an array; npm 12 emits an object keyed by package name).
+  const packDir = join(work, 'recovery-pack'); mkdirSync(packDir);
+  const packed = spawnSync('npm', ['pack', '--ignore-scripts', '--pack-destination', packDir], { cwd: root, encoding: 'utf8', env: hermeticEnv(), timeout: 120000 });
   assert.equal(packed.status, 0, packed.stderr);
-  const files = JSON.parse(packed.stdout)[0].files.map(file => file.path);
-  assert.ok(files.includes('docs/lifecycle-status-recovery.md'));
+  const archive = join(packDir, packed.stdout.trim().split('\n').at(-1));
+  const listing = spawnSync('tar', ['-tzf', archive], { encoding: 'utf8', env: hermeticEnv(), timeout: 120000 });
+  assert.equal(listing.status, 0, listing.stderr);
+  assert.ok(listing.stdout.split('\n').includes('package/docs/lifecycle-status-recovery.md'));
   assert.match(readFileSync(join(root, 'README.md'), 'utf8'), /\]\(docs\/lifecycle-status-recovery\.md\)/);
 });
 

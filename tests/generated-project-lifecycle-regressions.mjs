@@ -88,9 +88,43 @@ try {
   const tarball = join(packDir, tarballs[0]);
   const tarballBytes = statSync(tarball).size;
   const inventory = run("tar", ["-tzf", tarball]).stdout.trim().split("\n");
-  assert.ok(inventory.includes("package/templates/commonproject/copier.yml"));
-  assert.ok(inventory.includes("package/templates/commonproject/template/.env.op"));
-  assert.ok(inventory.includes("package/templates/commonproject/template/.mise/scripts/materialize-env.sh"));
+  // Assert the artifact itself, not npm's exit status: these are the CLI and
+  // lifecycle recovery contract exercised by consumers of the packed project.
+  const requiredLifecycleFiles = [
+    "package/dist/index.js",
+    "package/docs/lifecycle-status-recovery.md",
+    "package/templates/commonproject/copier.yml",
+    "package/templates/commonproject/template/.env.op",
+    "package/templates/commonproject/template/.mise/scripts/materialize-env.sh",
+  ];
+  function assertLifecycleInventory(paths) {
+    const present = new Set(paths);
+    const missing = requiredLifecycleFiles.filter((path) => !present.has(path));
+    assert.deepEqual(missing, [], `npm tarball missing lifecycle files: ${missing.join(", ")}`);
+  }
+  assertLifecycleInventory(inventory);
+  // Repack the actual artifact without the recovery document: successful tar
+  // creation must not be mistaken for a complete lifecycle package.
+  const negativeDir = join(temporary, "negative-inventory");
+  const negativeTarball = join(temporary, "missing-lifecycle.tgz");
+  mkdirSync(negativeDir, { recursive: true });
+  run("tar", ["-xzf", tarball, "-C", negativeDir]);
+  rmSync(join(negativeDir, "package", "docs", "lifecycle-status-recovery.md"));
+  run("tar", ["-czf", negativeTarball, "-C", negativeDir, "package"]);
+  const negativeInventory = run("tar", ["-tzf", negativeTarball]).stdout.trim().split("\n");
+  assert.throws(
+    () => assertLifecycleInventory(negativeInventory),
+    (error) => error.code === "ERR_ASSERTION" && error.message.includes("package/docs/lifecycle-status-recovery.md"),
+    "an actual incomplete tarball must fail lifecycle inventory validation",
+  );
+  // Prove each other required path is enforced too.
+  for (const missing of requiredLifecycleFiles) {
+    assert.throws(
+      () => assertLifecycleInventory(inventory.filter((path) => path !== missing)),
+      (error) => error.code === "ERR_ASSERTION" && error.message.includes(missing),
+      `inventory check must reject a tarball missing ${missing}`,
+    );
+  }
   for (const forbidden of [
     "package/templates/commonproject/_bmad/",
     "package/templates/commonproject/tests/",
