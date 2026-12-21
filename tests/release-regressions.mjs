@@ -287,28 +287,33 @@ try {
   assert.match(ciSteps[adapters].run, /^echo "PJ_TICKET_PROVIDER_ADAPTERS=\$adapters" >> "\$GITHUB_ENV"$/m, "every later step sees the adapters");
   assert.ok(adapters < npmTestStepIndex, "the adapters are in place before the suite runs");
 
-  // PJAN-259: cover every coverage upload in every workflow, not just this step.
-  const coverageUploads = [];
-  for (const file of workflowFiles) {
-    const parsed = YAML.parse(readFileSync(join(workflowsDir, file), "utf8"));
-    for (const [job, definition] of Object.entries(parsed.jobs)) {
-      for (const step of definition.steps ?? []) {
-        if (!String(step.uses ?? "").startsWith("actions/upload-artifact@")) continue;
-        const path = step.with?.path;
-        assert.equal(typeof path, "string", `${file}/${job}: artifact selection must be explicit`);
-        // A whole-workspace or dynamic selection could include coverage without
-        // mentioning it; reject it rather than silently bypassing this guard.
-        assert.doesNotMatch(path, /\$\{\{|(^|\n)\s*(?:\.|\.\/|\*\*?\/?)[ \t]*(?:\n|$)/, `${file}/${job}: ambiguous artifact selection`);
-        if (/coverage/i.test(`${step.name ?? ""}\n${step.with?.name ?? ""}\n${path}`)) {
-          coverageUploads.push({ file, job, step });
-        }
-      }
-    }
-  }
-  assert.equal(coverageUploads.length, 2, "all coverage uploads must be accounted for");
-  const reportUploads = coverageUploads.filter(({ step }) => step.name === "Upload coverage");
-  assert.equal(reportUploads.length, 1, "exactly one coverage report upload");
-  const reportUpload = reportUploads[0];
+  // PJAN-259: allowlist every artifact upload, regardless of its name. A
+  // generic glob or directory can include coverage without saying so. New
+  // uploads require an explicit review here, not a heuristic name match.
+  const uploads = (workflows) => workflows.flatMap(({ file, parsed }) =>
+    Object.entries(parsed.jobs).flatMap(([job, definition]) =>
+      (definition.steps ?? [])
+        .filter((step) => String(step.uses ?? "").startsWith("actions/upload-artifact@"))
+        .map((step) => ({ file, job, name: step.name, uses: step.uses, path: step.with?.path })),
+    ),
+  );
+  const assertUploadAllowlist = (workflows) => assert.deepEqual(uploads(workflows), [
+    { file: "publish.yml", job: "ci", name: "Upload coverage", uses: "actions/upload-artifact@v4", path: "coverage/coverage-summary.json" },
+    { file: "publish.yml", job: "ci", name: "Hand the coverage floor to the publish job", uses: "actions/upload-artifact@v4", path: ".coverage-floor.json" },
+  ], "every artifact upload must be explicitly reviewed; broad or dynamic selections may include raw coverage");
+  const parsedWorkflows = workflowFiles.map((file) => ({ file, parsed: YAML.parse(readFileSync(join(workflowsDir, file), "utf8")) }));
+  assertUploadAllowlist(parsedWorkflows);
+
+  // Deliberately break a private copy with the generic recursive selection that
+  // previously bypassed the scan. Exercise the same guard as the real workflows.
+  const brokenWorkflows = structuredClone(parsedWorkflows);
+  const brokenWorkflow = brokenWorkflows.find(({ file }) => file === "claude.yml");
+  const brokenJob = Object.values(brokenWorkflow.parsed.jobs)[0];
+  brokenJob.steps.push({ name: "generic", uses: "actions/upload-artifact@v4", with: { name: "generic", path: "**/*.json" } });
+  assert.throws(() => assertUploadAllowlist(brokenWorkflows), /every artifact upload must be explicitly reviewed/);
+  assertUploadAllowlist(parsedWorkflows);
+
+  const reportUpload = { file: "publish.yml", job: "ci", step: ciSteps.find((step) => step.name === "Upload coverage") };
   assert.equal(reportUpload.file, "publish.yml");
   assert.equal(reportUpload.job, "ci");
   assert.equal(reportUpload.step.uses, "actions/upload-artifact@v4");
