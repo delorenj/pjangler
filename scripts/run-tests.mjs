@@ -103,6 +103,7 @@ const SUITES = [
   "tests/pjan-140-dotted-slug-regressions.mjs",
   "tests/pjan-173-agent-key-regressions.mjs",
   "tests/domain-registry-regressions.mjs",
+  "tests/pjan-261-domain-guidance.mjs",
   "tests/pjan-135-skill-roots-safety-regressions.mjs",
   "tests/pjan-135-skill-roots-property.mjs",
   "tests/pjan-135-guidance-commands-regressions.mjs",

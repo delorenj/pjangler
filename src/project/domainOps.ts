@@ -208,7 +208,7 @@ export async function editDomainEdges(input: {
     warnings,
   };
   if (!input.apply || !result.changed) return result;
-  requireService(location, `pj domain ${input.action} --apply`);
+  requireService(location, input.action === "link" ? "pj domain link --apply" : "pj domain unlink --apply");
   const next: Json = structuredClone(read.manifest);
   next.domain = { ...(next.domain as Json), projects };
   try { await writeManifest(read, next); } catch (error) { asDomainError(error); }
