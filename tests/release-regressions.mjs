@@ -6,6 +6,7 @@ import {
   chmodSync,
   cpSync,
   existsSync,
+  globSync,
   mkdtempSync,
   mkdirSync,
   readdirSync,
@@ -286,6 +287,54 @@ try {
   assert.match(ciSteps[adapters].run, /^echo "PJ_TICKET_PROVIDER_ADAPTERS=\$adapters" >> "\$GITHUB_ENV"$/m, "every later step sees the adapters");
   assert.ok(adapters < npmTestStepIndex, "the adapters are in place before the suite runs");
 
+  // PJAN-259: allowlist every artifact upload, regardless of its name. A
+  // generic glob or directory can include coverage without saying so. New
+  // uploads require an explicit review here, not a heuristic name match.
+  const uploads = (workflows) => workflows.flatMap(({ file, parsed }) =>
+    Object.entries(parsed.jobs).flatMap(([job, definition]) =>
+      (definition.steps ?? [])
+        .filter((step) => String(step.uses ?? "").startsWith("actions/upload-artifact@"))
+        .map((step) => ({ file, job, name: step.name, uses: step.uses, path: step.with?.path })),
+    ),
+  );
+  const assertUploadAllowlist = (workflows) => assert.deepEqual(uploads(workflows), [
+    { file: "publish.yml", job: "ci", name: "Upload coverage", uses: "actions/upload-artifact@v4", path: "coverage/coverage-summary.json" },
+    { file: "publish.yml", job: "ci", name: "Hand the coverage floor to the publish job", uses: "actions/upload-artifact@v4", path: ".coverage-floor.json" },
+  ], "every artifact upload must be explicitly reviewed; broad or dynamic selections may include raw coverage");
+  const parsedWorkflows = workflowFiles.map((file) => ({ file, parsed: YAML.parse(readFileSync(join(workflowsDir, file), "utf8")) }));
+  assertUploadAllowlist(parsedWorkflows);
+
+  // Deliberately break a private copy with the generic recursive selection that
+  // previously bypassed the scan. Exercise the same guard as the real workflows.
+  const brokenWorkflows = structuredClone(parsedWorkflows);
+  const brokenWorkflow = brokenWorkflows.find(({ file }) => file === "claude.yml");
+  const brokenJob = Object.values(brokenWorkflow.parsed.jobs)[0];
+  brokenJob.steps.push({ name: "generic", uses: "actions/upload-artifact@v4", with: { name: "generic", path: "**/*.json" } });
+  assert.throws(() => assertUploadAllowlist(brokenWorkflows), /every artifact upload must be explicitly reviewed/);
+  assertUploadAllowlist(parsedWorkflows);
+
+  const reportUpload = { file: "publish.yml", job: "ci", step: ciSteps.find((step) => step.name === "Upload coverage") };
+  assert.equal(reportUpload.file, "publish.yml");
+  assert.equal(reportUpload.job, "ci");
+  assert.equal(reportUpload.step.uses, "actions/upload-artifact@v4");
+  assert.equal(reportUpload.step.if, "always()", "failed suites still retain their summary when c8 produces one");
+  assert.deepEqual(reportUpload.step.with, {
+    name: "coverage-${{ github.run_id }}",
+    path: "coverage/coverage-summary.json",
+    "retention-days": 1,
+    "if-no-files-found": "warn",
+  }, "only the generated final summary is retained, for one day");
+
+  // Exercise the configured selection against nested raw data, bundles and
+  // temp files; a directory or recursive glob would include these fixtures.
+  const coverageFixture = join(temp, "coverage");
+  mkdirSync(join(coverageFixture, "tmp", "nested"), { recursive: true });
+  writeFileSync(join(coverageFixture, "coverage-summary.json"), '{"total":{}}');
+  writeFileSync(join(coverageFixture, "tmp", "nested", "coverage-raw.json"), "raw V8");
+  writeFileSync(join(coverageFixture, "tmp", "nested", "bundle.js.map"), "bundle");
+  writeFileSync(join(coverageFixture, "intermediate.json"), "intermediate");
+  assert.deepEqual(globSync(reportUpload.step.with.path, { cwd: temp }).sort(), ["coverage/coverage-summary.json"]);
+
   // ---- the coverage floor, handed from ci to publish ----
   // The release commit stages .coverage-floor.json; on main, ci's ratchet has
   // just raised it, and the publish job's checkout still has the old one.
@@ -296,6 +345,7 @@ try {
   );
   assert.ok(ratchet < floorUpload, "the floor is handed over after the ratchet raised it");
   assert.equal(ciSteps[floorUpload].with["include-hidden-files"], true, "upload-artifact skips dot-files unless told otherwise");
+  assert.equal(ciSteps[floorUpload].with["retention-days"], 1, "the floor handoff lasts one day");
   assert.equal(ciSteps[floorUpload].with["if-no-files-found"], "error", "a missing floor must fail ci, not ship the old one");
   const floorName = ciSteps[floorUpload].with.name;
   const floorDownload = stepIndex(

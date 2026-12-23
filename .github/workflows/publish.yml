@@ -337,13 +337,14 @@ jobs:
         if: ${{ !cancelled() && steps.test.outcome == 'failure' }}
         run: npm run coverage:check
 
+      # c8's json-summary is the final report; coverage/tmp holds raw V8 data.
       - name: Upload coverage
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: coverage-${{ github.run_id }}
-          path: coverage/
-          retention-days: 14
+          path: coverage/coverage-summary.json
+          retention-days: 1
           if-no-files-found: warn
 
       # The publish job's release commit stages .coverage-floor.json, and on
