@@ -153,6 +153,9 @@ cmd notebook subcommand_required=#true help="Manage the repository companion not
 		}
 	}
 }
+cmd binding help="Read a certified session binding from Krebs" {
+	flag --json help="Read request JSON on stdin and emit JSON"
+}
 cmd init help="Initialize the project manifest, scaffold and registry index" {
 	flag --description help="Project description" {
 		arg <DESCRIPTION>

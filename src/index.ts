@@ -60,6 +60,7 @@ import { exitAfterFlush, guardBrokenPipe, writeStdout } from "./utils/stdout";
 import { bold, cyan, dim, green, red, yellow, glyph, heading } from "./utils/style";
 import type { MigrationReport } from "./parity/index";
 import { isNotebookJsonInvocation, notebookParserFailureEnvelope, registerNotebookCli } from "./notebook/cli";
+import { registerBindingCli } from "./binding/cli";
 import { notebookEnvelopeExitCode, renderNotebookJson } from "./notebook/output";
 import { registerSkillsCli } from "./skills/cli";
 import { registerCrankCli } from "./crank/cli";
@@ -511,6 +512,7 @@ program.configureOutput({
   writeErr: (text) => { if (!isNotebookJsonInvocation(commandArgs)) process.stderr.write(text); },
 });
 registerNotebookCli(program);
+registerBindingCli(program);
 
 program
   .name("pjangler")
