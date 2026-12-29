@@ -10,6 +10,7 @@ import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, wr
 import { join, resolve } from "node:path";
 import { fakeCrank } from "./helpers/fake-crank.mjs";
 import { hermeticEnv, hermeticScratch } from "./helpers/hermetic-env.mjs";
+import { runOnPty } from "./helpers/pty-run.mjs";
 import { freePort } from "./pjan-182-crank-regressions-helpers.mjs";
 
 const root = resolve(import.meta.dirname, "..");
@@ -113,6 +114,8 @@ try {
     assert.deepEqual([down.sessions, down.sessionsError], [null, "Candybar list failed"]);
     crank.answer({ policy: { code: 1 } });
     await refuses(["status"], /crank policy exited 1/);
+    crank.answer({ sessions: { stdout: "not json" } });
+    await refuses(["status", "--json"], /crank status failed: .*not json/); // never printed as "no sessions"
     crank.answer({});
     await refuses(["status"], /not installed/, noCrank);
     crank.calls();
@@ -219,6 +222,36 @@ try {
     assert.equal(json.status, 1);
     assert.equal(JSON.parse(json.stdout).zellijReadable, false);
     assert.match(json.stderr, /from \$ZELLIJ_SESSION_NAME/);
+  }
+
+  console.log("on a real terminal: enable asks for the interval, and the dashboard opens and quits");
+  {
+    const block = () => JSON.parse(readFileSync(join(alpha, ".project.json"), "utf8")).crank;
+    const onTerminal = (args, steps, cwd = alpha) => {
+      const out = runOnPty({ argv: [process.execPath, pj, "crank", ...args], cwd, env: { ...base, TERM: "xterm-256color" }, steps });
+      assert.equal(out.timedOut, false, `${out.reason}\n${out.output}`);
+      return out;
+    };
+    const enable = (...steps) => {
+      const out = onTerminal(["enable", "--no-attach"], steps);
+      assert.equal(out.status, 0, out.output);
+      return out.output;
+    };
+    run(["config", "set", "interval", "20m"]);
+    run(["disable"]);
+    assert.match(enable({ wait: "abort", send: "q" }), /aborted[\s\S]*crank left as it was for alpha/);
+    assert.deepEqual([block().enabled, block().interval], [false, "20m"], "aborting writes nothing");
+    assert.match(enable({ wait: "abort", send: "2" }, { wait: "\\(.\\) 15m 2 .*\\( \\) 20m", send: "\r" }), /ON {2}alpha every 15m \(\.project\.json\)/);
+    assert.deepEqual([block().enabled, block().interval], [true, "15m"]);
+    run(["config", "unset", "interval"]);
+    assert.match(enable({ wait: "abort", send: "\r" }), /ON {2}alpha every 3h \(global crank\.toml\)/);
+    assert.equal(block().interval, undefined, "confirming the inherited interval keeps inheriting it");
+
+    const dashboard = onTerminal(["tui"], [{ wait: "toggle project", send: "q" }]);
+    assert.equal(dashboard.status, 0, dashboard.output);
+    assert.match(dashboard.output, /pj crank . alpha[\s\S]*ON {2}set in \.project\.json/);
+    const nowhere = onTerminal(["tui"], [{ wait: "project" }], outside);
+    assert.equal(nowhere.status, 1, nowhere.output);
   }
 } finally {
   for (const agent of agents) agent.kill("SIGKILL");

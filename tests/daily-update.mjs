@@ -1,5 +1,6 @@
 import "./helpers/hermetic-suite.mjs";
 import assert from "node:assert/strict";
+import { createServer } from "node:http";
 import { existsSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { hermeticScratch } from "./helpers/hermetic-env.mjs";
@@ -7,7 +8,7 @@ import { bundleSrcCli } from "./helpers/bundle-src.mjs";
 const root = resolve(import.meta.dirname, "..");
 const tmp = hermeticScratch("daily-update");
 symlinkSync(join(root, "node_modules"), join(tmp, "node_modules"), "dir");
-writeFileSync(join(tmp, "entry.ts"), `export * from ${JSON.stringify(join(root, "src/daily-update/cli.ts"))}; export { parse } from "smol-toml";`);
+writeFileSync(join(tmp, "entry.ts"), `export * from ${JSON.stringify(join(root, "src/daily-update/cli.ts"))}; export { candybarClient } from ${JSON.stringify(join(root, "src/utils/candybar.ts"))}; export { parse } from "smol-toml";`);
 const outfile = join(tmp, "kit.mjs");
 const built = bundleSrcCli(join(tmp, "entry.ts"), { outfile });
 assert.equal(built.status, 0, built.stderr);
@@ -88,4 +89,27 @@ assert.match(deliveryText(on.activity_report.delivery, last), /week ending 2026-
   assert.equal(lastRunText({ status: "failure", created_at: "T1" }), "last run failure at T1");
   assert.equal(lastRunText({ outcome: "ok", at: "T2" }), "last run ok at T2");
   assert.equal(lastRunText({ id: 1 }), "last run ?");
+}
+// The Candybar client behind the commands: the exact calls, and an error that names the call and the answer.
+{
+  const { candybarClient } = await import(outfile);
+  const seen = [];
+  const answers = [[200, JSON.stringify([row])], [200, ""], [200, JSON.stringify({ invocations: [{ result: "success" }] })], [200, "{}"], [503, "database is down"]];
+  const server = createServer(async (request, response) => {
+    let body = ""; for await (const chunk of request) body += chunk;
+    seen.push([request.method, request.url, body]);
+    const [status, text] = answers.shift();
+    response.writeHead(status).end(text);
+  });
+  await new Promise((done) => server.listen(0, "127.0.0.1", done));
+  try {
+    process.env.CANDYBAR_API_URL = `http://127.0.0.1:${server.address().port}/`;
+    const client = candybarClient();
+    assert.equal((await client.list())[0].name, row.name);
+    assert.equal(await client.setEnabled("1", true), undefined);
+    assert.deepEqual(await client.invocations("1", 1), [{ result: "success" }]);
+    assert.deepEqual(await client.invocations("1", 1), [], "no history yet");
+    await assert.rejects(client.list(), /Candybar list failed: HTTP 503 database is down/);
+  } finally { delete process.env.CANDYBAR_API_URL; server.close(); }
+  assert.deepEqual(seen.map((call) => call.join(" ").trim()), ["GET /candybars", 'POST /candybars/1/enabled {"enabled":true}', "GET /candybars/1/invocations?limit=1", "GET /candybars/1/invocations?limit=1", "GET /candybars"]);
 }

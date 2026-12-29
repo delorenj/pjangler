@@ -68,7 +68,9 @@ console.log("next fire: reads the crons crank writes, wrapping at the hour and t
     ["3-59/7 * * * *", at(18, 13, 3)],
     ["33 10 * * *", at(19, 10, 33)],
     ["50 0-23/6 * * *", at(18, 18, 50)],
+    ["*/5 * * * *", at(18, 13, 0)],
     ["*/5 * 1 * *", undefined],
+    ["0 25 * * *", undefined], // an hour that never comes
   ]) assert.equal(nextFire(cron, now), due, cron);
 }
 
