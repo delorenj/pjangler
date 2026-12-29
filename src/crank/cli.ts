@@ -2,10 +2,12 @@
 // session, clocked by its own Candybar, enabled by the project's `.project.json` `crank` block
 // (or the install default in $XDG_CONFIG_HOME/33god/crank.toml).
 //
-//   policy    enable | disable | interval | config | status       (./policy)
-//   sessions  sessions | attach | detach | reap | log              (./binding, ./sessions)
-//   engine    fire <binding>   (the Candybar exec entry point; runs the crank-pane engine)
+//   policy    enable | disable | interval | config | status       (pj writes, crank resolves)
+//   sessions  sessions | attach | detach | reap | log | fire       (passed on to crank)
+//   ledger    history | goals | flags | periods | stats            (passed on to crank)
 //   views     tui | panes
+//
+// Session bindings, fires and the ledger belong to delorenj/crank: ./command is the door to it.
 //
 // The tab-keyed Redis switches (zcrank:tab:*) of PJAN-174/182 are retired: `enable` turns the
 // project's legacy tab switch off so the old beat never double-drives a session. Their readers
@@ -31,42 +33,22 @@ import {
   type CrankStore,
   type ProjectNames,
 } from "./index";
+import { CrankPolicyError, LEDGER_VIEWS, forwardCrank, recordPeriod, runCrank, type LedgerView } from "./command";
 import {
   CRANK_INTERVAL_CHOICES,
-  CrankPolicyError,
   DEFAULT_GOAL_NOTE,
   GLOBAL_KEYS,
   PROJECT_KEYS,
   coerceValue,
   globalConfigPath,
   loadPolicy,
-  normaliseInterval,
   readGlobalConfig,
   readProjectBlock,
   updateProjectBlock,
   writeGlobalConfig,
   type EffectiveCrankPolicy,
 } from "./policy";
-import { LEDGER_VIEWS, recordPeriod, showLedger, type LedgerView } from "./ledger";
-import { reapBindings, type DetachResult, type EndReason } from "./binding";
-import {
-  agentCwd,
-  attachLiveProjectSessions,
-  attachSession,
-  callerSession,
-  detachProject,
-  detachSession,
-  engineLog,
-  fireBinding,
-  hookLog,
-  hookSession,
-  projectAt,
-  reclockProject,
-  sessionViews,
-  tryProjectAt,
-  type ProjectRef,
-  type SessionView,
-} from "./sessions";
+import { attachLiveProjectSessions, projectAt, type ProjectRef } from "./sessions";
 
 type CrankScreens = typeof import("./tui");
 const loadCrankScreens = () => loadScreen<CrankScreens>("./crank/tui.js", import.meta.url);
@@ -141,21 +123,6 @@ function sourceNote(source: string): string {
   return source === "project" ? ".project.json" : source === "global" ? "global crank.toml" : "built-in default";
 }
 
-export function formatAgo(ms: number, nowMs = Date.now()): string {
-  const s = Math.max(0, Math.round((nowMs - ms) / 1000));
-  if (s < 60) return `${s}s ago`;
-  if (s < 3600) return `${Math.round(s / 60)}m ago`;
-  if (s < 86400) return `${Math.floor(s / 3600)}h${Math.round((s % 3600) / 60)}m ago`;
-  return `${Math.floor(s / 86400)}d ago`;
-}
-
-export function formatIn(ms: number, nowMs = Date.now()): string {
-  const s = Math.max(0, Math.round((ms - nowMs) / 1000));
-  if (s < 60) return `in ${s}s`;
-  if (s < 3600) return `in ${Math.round(s / 60)}m`;
-  return `in ${Math.floor(s / 3600)}h${Math.round((s % 3600) / 60)}m`;
-}
-
 function printPolicy(slug: string, policy: EffectiveCrankPolicy): void {
   console.log(`  ${bold("crank")} ${dim(glyph.dot)} ${cyan(slug)}  ${policy.enabled ? green("ON") : dim("OFF")} ${dim(`(${sourceNote(policy.enabledSource)})`)}`);
   console.log(`  ${dim("interval ")} ${policy.interval} ${dim(`(${sourceNote(policy.intervalSource)})`)}`);
@@ -165,25 +132,35 @@ function printPolicy(slug: string, policy: EffectiveCrankPolicy): void {
   console.log(`  ${dim(`zellij session ${policy.zellijSession} · globals ${policy.globalPath}`)}`);
 }
 
-export function formatSessions(views: SessionView[], nowMs = Date.now()): string {
-  if (!views.length) return `  ${dim("no live crank sessions")}`;
-  const lines: string[] = [];
-  for (const view of views) {
-    const last = view.lastRuns[0];
-    const lastText = last ? `${last.result} ${formatAgo(Date.parse(last.startedAt), nowMs)}` : "never fired";
-    const next = view.nextFireMs ? formatIn(view.nextFireMs, nowMs) : "?";
-    const state = view.alive ? green(glyph.dot) : red(glyph.fail);
-    lines.push(`  ${state} ${bold(view.name)}  ${cyan(view.projectSlug)} ${dim(`${view.cli} ${view.sessionId.slice(0, 8)} · pane terminal_${view.paneId} · every ${view.interval || "?"} · last ${lastText} · next ${next}${view.lastClass ? ` · ${view.lastClass}` : ""}`)}`);
-    if (!view.alive) lines.push(`    ${yellow(glyph.warn)} ${dim("agent process is gone; the next fire or `pj crank reap` ends this crank")}`);
+/** Let crank answer: its output is pj's output, its exit code is pj's exit code. */
+function forward(what: string, args: () => string[]): void {
+  try {
+    const code = forwardCrank(args());
+    if (code) process.exit(code);
+  } catch (error) {
+    fail(error, `crank ${what}`);
   }
-  return lines.join("\n");
 }
 
-function printDetached(results: DetachResult[]): void {
-  for (const result of results) {
-    if (result.archived) console.log(`  ${dim("ended")} ${bold(result.name)} ${dim(`(${result.reason})`)}`);
-    else console.log(`  ${yellow(glyph.warn)} ${result.name}: ${result.error}`);
+/** attach and detach. A session hook never fails, not even when crank is missing. */
+function forwardOrHook(what: "attach" | "detach", options: Record<string, string | boolean>, binding?: string): void {
+  if (!options.hook) return forward(what, () => [what, ...(binding ? [binding] : []), ...given(options)]);
+  try {
+    forwardCrank([what, "--hook"]);
+  } catch (error) {
+    console.error(`${xmark} ${(error as Error).message}`);
   }
+}
+
+/** `--root <this project>`, or nothing for every project. */
+const scope = (all?: boolean): string[] => (all ? [] : ["--root", projectAt(process.cwd()).root]);
+
+/** The flags crank takes under the same name, as they were given. */
+function given(options: Record<string, string | boolean | undefined>): string[] {
+  return Object.entries(options).flatMap(([name, value]) => {
+    const flag = `--${name.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`)}`;
+    return value === true ? [flag] : typeof value === "string" ? [flag, value] : [];
+  });
 }
 
 // ---------------------------------------------------------------------------
@@ -202,22 +179,16 @@ export function registerCrankCli(program: Command): void {
     .action(async (options: { json?: boolean }) => {
       try {
         const project = projectAt(process.cwd());
-        const policy = loadPolicy(project.root);
-        // An unreachable Candybar is "sessions unknown", never "no sessions".
-        let views: SessionView[] = [];
-        let sessionsError: string | undefined;
-        try {
-          views = await sessionViews({ root: project.root });
-        } catch (error) {
-          sessionsError = error instanceof Error ? error.message : String(error);
-        }
+        const policy = await loadPolicy(project.root);
+        // A Candybar that cannot be read is "sessions unknown", never "no sessions".
+        const { stdout, failure } = await runCrank(["sessions", "--root", project.root, ...given({ json: options.json })]);
         if (options.json) {
-          console.log(JSON.stringify({ project, policy, sessions: sessionsError ? null : views, ...(sessionsError ? { sessionsError } : {}) }, null, 2));
+          console.log(JSON.stringify({ project, policy, sessions: failure ? null : JSON.parse(stdout), ...(failure ? { sessionsError: failure } : {}) }, null, 2));
           return;
         }
         printPolicy(project.slug, policy);
         console.log("");
-        console.log(sessionsError ? `  ${yellow(glyph.warn)} sessions unknown: Candybar unreadable (${sessionsError})` : formatSessions(views));
+        console.log(failure ? `  ${yellow(glyph.warn)} sessions unknown: Candybar unreadable (${failure})` : stdout.trimEnd());
       } catch (error) {
         fail(error, "crank status");
       }
@@ -262,11 +233,10 @@ export function registerCrankCli(program: Command): void {
           else delete block.interval;
           return block;
         });
-        const policy = loadPolicy(project.root);
-        recordPeriod(project);
+        const policy = await loadPolicy(project.root);
+        await recordPeriod(project, policy);
         console.log(`  ${cyan(project.slug)} ${dim("interval")} ${bold(policy.interval)} ${dim(`(${sourceNote(policy.intervalSource)})`)}`);
-        const moved = await reclockProject(project.root).catch(() => [] as string[]);
-        for (const name of moved) console.log(`  ${dim(`re-clocked ${name}`)}`);
+        forwardCrank(["reclock", "--root", project.root]); // a live crank it cannot reach is reported, not fatal
       } catch (error) {
         fail(error, "crank interval");
       }
@@ -277,8 +247,8 @@ export function registerCrankCli(program: Command): void {
     .description(`Read or edit the crank block: config | config get <key> | config set <key> <value> | config unset <key>. Project keys: ${PROJECT_KEYS.join(", ")}; --global keys: ${GLOBAL_KEYS.join(", ")}`)
     .option("--global", "Edit the install-wide crank.toml instead of .project.json")
     .option("--json", "Emit JSON")
-    .action((action: string | undefined, key: string | undefined, value: string | undefined, options: { global?: boolean; json?: boolean }) => {
-      runConfig(action, key, value, options);
+    .action(async (action: string | undefined, key: string | undefined, value: string | undefined, options: { global?: boolean; json?: boolean }) => {
+      await runConfig(action, key, value, options);
     });
 
   crankCmd
@@ -287,16 +257,7 @@ export function registerCrankCli(program: Command): void {
     .description("Live crank sessions (one per agent session): this project's, or --all")
     .option("--all", "Every project")
     .option("--json", "Emit JSON")
-    .action(async (options: { all?: boolean; json?: boolean }) => {
-      try {
-        const root = options.all ? undefined : projectAt(process.cwd()).root;
-        const views = await sessionViews({ root });
-        if (options.json) console.log(JSON.stringify(views, null, 2));
-        else console.log(formatSessions(views));
-      } catch (error) {
-        fail(error, "crank sessions");
-      }
-    });
+    .action((options: { all?: boolean; json?: boolean }) => forward("sessions", () => ["sessions", ...scope(options.all), ...given({ json: options.json })]));
 
   crankCmd
     .command("attach")
@@ -306,9 +267,7 @@ export function registerCrankCli(program: Command): void {
     .option("--session-id <id>", "Native session id")
     .option("--pid <pid>", "Agent process id")
     .option("--force", "Attach even when the project's crank is off")
-    .action(async (options: { hook?: boolean; cli?: string; sessionId?: string; pid?: string; force?: boolean }) => {
-      await runAttach(options);
-    });
+    .action((options: Record<string, string | boolean>) => forwardOrHook("attach", options));
 
   crankCmd
     .command("detach [binding]")
@@ -316,64 +275,25 @@ export function registerCrankCli(program: Command): void {
     .option("--hook", "Hook mode: SessionEnd payload on stdin, BB_HOOK_* env; never fails the hook")
     .option("--session-id <id>", "End every crank of this native session")
     .option("--reason <reason>", "explicit|session_end|superseded|disabled|pane_closed|orphan_reaped", "explicit")
-    .action(async (binding: string | undefined, options: { hook?: boolean; sessionId?: string; reason: string }) => {
-      await runDetach(binding, options);
-    });
+    .action((binding: string | undefined, options: Record<string, string | boolean>) => forwardOrHook("detach", options, binding));
 
   crankCmd
     .command("reap")
     .description("End every crank whose agent process is gone, announcing each as bloodbank.crank.binding.ended reason=orphan_reaped")
     .option("--json", "Emit JSON")
-    .action(async (options: { json?: boolean }) => {
-      try {
-        const results = await reapBindings();
-        if (options.json) console.log(JSON.stringify(results, null, 2));
-        else if (!results.length) console.log(`  ${dim("no dangling cranks")}`);
-        else printDetached(results);
-      } catch (error) {
-        fail(error, "crank reap");
-      }
-    });
+    .action((options: { json?: boolean }) => forward("reap", () => ["reap", ...given(options)]));
 
   crankCmd
     .command("fire <binding>")
-    .description("One crank fire (Candybar runs this): verify the session is alive, then run the crank-pane engine")
-    .action(async (binding: string) => {
-      try {
-        const outcome = await fireBinding(binding);
-        console.log(JSON.stringify(outcome));
-        if (outcome.outcome === "fired" && outcome.engineExit && outcome.engineExit !== 0) process.exit(outcome.engineExit);
-      } catch (error) {
-        fail(error, "crank fire");
-      }
-    });
+    .description("One crank fire: verify the session is alive, then run the engine. Candybar runs `crank fire` itself; rows made before that still come through here")
+    .action((binding: string) => forward("fire", () => ["fire", binding]));
 
   crankCmd
     .command("log")
     .description("This project's crank engine log: what each fire saw and did (newest last)")
     .option("--tail <n>", "Show only the last N rows", "20")
     .option("--all", "Every project")
-    .action(async (options: { tail: string; all?: boolean }) => {
-      const tail = Number(options.tail);
-      if (!Number.isInteger(tail) || tail <= 0) {
-        console.error(`${xmark} --tail needs a positive integer, got "${options.tail}"`);
-        process.exit(1);
-      }
-      try {
-        const root = options.all ? undefined : projectAt(process.cwd()).root;
-        const views = await sessionViews({ root });
-        const rows = engineLog(views.map((view) => view.name), tail);
-        if (!rows.length) {
-          console.log(`  ${dim("no crank fires logged yet")}`);
-          return;
-        }
-        for (const row of rows) {
-          console.log(`  ${dim(row.ts)} ${cyan(row.binding)} ${row.state.padEnd(9)} ${row.action}${row.detail ? dim(` · ${row.detail.split("\n").pop()}`) : ""}`);
-        }
-      } catch (error) {
-        fail(error, "crank log");
-      }
-    });
+    .action((options: { tail: string; all?: boolean }) => forward("log", () => ["log", ...scope(options.all), "--tail", options.tail]));
 
   const views: Record<LedgerView, string> = {
     history: "What crank did: each crank-agent turn, what the agent had been doing, and what was said",
@@ -388,16 +308,11 @@ export function registerCrankCli(program: Command): void {
     else command.option("--limit <n>", "How many rows", "30");
     if (view === "history") command.option("--skipped", "Include fires that needed no crank agent");
     command.action((options: { all?: boolean; json?: boolean; days?: string; limit?: string; skipped?: boolean }) => {
-      try {
-        const args = options.all ? [] : ["--project", projectAt(process.cwd()).slug];
-        for (const flag of ["days", "limit"] as const) if (options[flag]) args.push(`--${flag}`, options[flag]);
-        if (options.json) args.push("--json");
-        if (options.skipped) args.push("--all");
-        const code = showLedger(view, args);
-        if (code) process.exit(code);
-      } catch (error) {
-        fail(error, `crank ${view}`);
-      }
+      forward(view, () => [
+        view,
+        ...(options.all ? [] : ["--project", projectAt(process.cwd()).slug]),
+        ...given({ days: options.days, limit: options.limit, json: options.json, all: options.skipped }),
+      ]);
     });
   }
 
@@ -429,7 +344,7 @@ async function pickInterval(project: ProjectRef, policy: EffectiveCrankPolicy): 
     slug: project.slug,
     effective: policy.interval,
     inherited: policy.intervalSource !== "project",
-    global: normaliseInterval(readGlobalConfig().default_interval) ?? policy.interval,
+    global: policy.globalInterval,
   });
 }
 
@@ -446,7 +361,7 @@ async function runEnable(options: { interval?: string; global?: boolean; attach?
     const project = projectAt(process.cwd());
     let interval = options.interval ? (coerceValue("interval", options.interval) as string) : undefined;
     if (!interval) {
-      const before = loadPolicy(project.root);
+      const before = await loadPolicy(project.root);
       const picked = await pickInterval(project, before);
       if (picked === null) {
         console.log(`  ${yellow(glyph.warn)} aborted ${dim(glyph.dot)} crank left as it was for ${cyan(project.slug)}`);
@@ -456,18 +371,17 @@ async function runEnable(options: { interval?: string; global?: boolean; attach?
       if (picked && !(before.intervalSource !== "project" && picked === before.interval)) interval = picked;
     }
     updateProjectBlock(project.root, (block) => ({ ...block, enabled: true, ...(interval ? { interval } : {}) }));
-    const policy = loadPolicy(project.root);
+    const policy = await loadPolicy(project.root);
     console.log(`  ${green("ON")}  ${cyan(project.slug)} ${dim(`every ${policy.interval} (${sourceNote(policy.intervalSource)})`)}`);
-    recordPeriod(project);
+    await recordPeriod(project, policy);
     const legacy = retireLegacyTab();
     if (legacy) console.log(`  ${dim(`legacy tab switch zcrank:tab:${legacy} turned off (sessions are cranked one by one now)`)}`);
     if (options.attach === false) return;
-    const { attached, skipped } = await attachLiveProjectSessions(project);
-    // The caller is attached here only when its own agent runs in THIS project (PJAN-216).
-    const caller = callerSession();
-    if (caller && !attached.length && tryProjectAt(caller.cwd)?.root === project.root) {
-      const own = await attachSession(caller);
-      if (own.status === "attached" || own.status === "already") attached.push(own.name ?? "");
+    const { attached, skipped } = await attachLiveProjectSessions(project, policy.zellijSession);
+    if (!attached.length) {
+      // The agent this runs in, if zellij could not list it. Only when it runs in THIS project (PJAN-216).
+      const { stdout, failure } = await runCrank(["attach", "--only-root", project.root, "--json"]);
+      if (!failure) attached.push((JSON.parse(stdout) as { name: string }).name);
     }
     for (const name of attached) console.log(`  ${dim("crank")} ${bold(name)}`);
     for (const note of skipped) console.log(`  ${dim(`not attached: ${note}`)}`);
@@ -488,12 +402,12 @@ async function runDisable(options: { global?: boolean }): Promise<void> {
     }
     const project = projectAt(process.cwd());
     updateProjectBlock(project.root, (block) => ({ ...block, enabled: false }));
-    recordPeriod(project);
+    await recordPeriod(project, await loadPolicy(project.root));
     console.log(`  ${dim("OFF")}  ${cyan(project.slug)}`);
     retireLegacyTab();
     // Policy first: if Candybar cannot be reached now, every live crank still ends itself on
-    // its next fire (pj crank fire sees the policy OFF and detaches with reason "disabled").
-    printDetached(await detachProject(project.root, "disabled"));
+    // its next fire (it sees the policy OFF and detaches with reason "disabled").
+    forward("disable", () => ["detach", "--root", project.root, "--reason", "disabled"]);
   } catch (error) {
     fail(error, "crank disable");
   }
@@ -503,7 +417,7 @@ async function runDisable(options: { global?: boolean }): Promise<void> {
 // config
 // ---------------------------------------------------------------------------
 
-function runConfig(action: string | undefined, key: string | undefined, value: string | undefined, options: { global?: boolean; json?: boolean }): void {
+async function runConfig(action: string | undefined, key: string | undefined, value: string | undefined, options: { global?: boolean; json?: boolean }): Promise<void> {
   try {
     const verb = action ?? "show";
     const keys: readonly string[] = options.global ? GLOBAL_KEYS : PROJECT_KEYS;
@@ -533,7 +447,7 @@ function runConfig(action: string | undefined, key: string | undefined, value: s
         console.log(options.json || typeof out === "object" ? JSON.stringify(out ?? null, null, 2) : String(out ?? ""));
         return;
       }
-      const policy = loadPolicy(project.root);
+      const policy = await loadPolicy(project.root);
       if (options.json) console.log(JSON.stringify({ block: readProjectBlock(project.root) ?? null, effective: policy }, null, 2));
       else printPolicy(project.slug, policy);
       return;
@@ -547,78 +461,10 @@ function runConfig(action: string | undefined, key: string | undefined, value: s
       else throw new CrankPolicyError(`unknown config action "${verb}" (get|set|unset)`);
       return block;
     });
-    if (key === "enabled" || key === "interval") recordPeriod(project);
+    if (key === "enabled" || key === "interval") await recordPeriod(project, await loadPolicy(project.root));
     console.log(`  ${cyan(project.slug)} crank.${key} = ${JSON.stringify(next?.[key] ?? null)}`);
   } catch (error) {
     fail(error, "crank config");
-  }
-}
-
-// ---------------------------------------------------------------------------
-// attach / detach (hook entry points never exit non-zero)
-// ---------------------------------------------------------------------------
-
-async function runAttach(options: { hook?: boolean; cli?: string; sessionId?: string; pid?: string; force?: boolean }): Promise<void> {
-  if (options.hook) {
-    const input = hookSession();
-    try {
-      const result = await attachSession(input);
-      hookLog({ hook: "attach", cli: input.cli, session: input.sessionId, pid: input.pid, cwd: input.cwd, source: input.source, status: result.status, name: "name" in result ? result.name : undefined, reason: "reason" in result ? result.reason : undefined, superseded: result.superseded, reaped: result.reaped });
-    } catch (error) {
-      hookLog({ hook: "attach", cli: input.cli, session: input.sessionId, error: error instanceof Error ? error.message : String(error) });
-    }
-    return;
-  }
-  try {
-    const caller = callerSession();
-    const pid = options.pid ? Number(options.pid) : caller?.pid;
-    const input = options.sessionId || options.cli
-      ? { cli: options.cli ?? caller?.cli, sessionId: options.sessionId ?? caller?.sessionId, pid, cwd: agentCwd(pid) }
-      : caller;
-    if (!input) throw new CrankPolicyError("not running inside an agent session: pass --cli and --session-id (and --pid for CLIs without a session file)");
-    const result = await attachSession(input, { force: options.force });
-    if (result.status === "attached" || result.status === "already") {
-      console.log(`  ${green(glyph.dot)} ${bold(result.name ?? "")} ${dim(`${result.status} · ${result.schedule ?? ""}`)}`);
-    } else {
-      console.error(`${xmark} not attached: ${"reason" in result ? result.reason : result.status}`);
-      process.exit(1);
-    }
-    for (const name of result.superseded) console.log(`  ${dim(`ended ${name} (superseded)`)}`);
-    for (const name of result.reaped) console.log(`  ${dim(`ended ${name} (orphan_reaped)`)}`);
-  } catch (error) {
-    fail(error, "crank attach");
-  }
-}
-
-async function runDetach(binding: string | undefined, options: { hook?: boolean; sessionId?: string; reason: string }): Promise<void> {
-  if (options.hook) {
-    const input = hookSession();
-    try {
-      const results = input.sessionId ? await detachSession({ cli: input.cli, sessionId: input.sessionId }, "session_end") : [];
-      hookLog({ hook: "detach", cli: input.cli, session: input.sessionId, reason: input.reason, ended: results.map((r) => r.name) });
-    } catch (error) {
-      hookLog({ hook: "detach", cli: input.cli, session: input.sessionId, error: error instanceof Error ? error.message : String(error) });
-    }
-    return;
-  }
-  try {
-    const reason = options.reason as EndReason;
-    if (!["explicit", "session_end", "superseded", "disabled", "pane_closed", "orphan_reaped"].includes(reason)) throw new CrankPolicyError(`unknown reason "${options.reason}"`);
-    let results: DetachResult[] = [];
-    if (binding) {
-      const { listBindings, detachBinding } = await import("./binding");
-      const record = (await listBindings()).find((candidate) => candidate.name === binding);
-      if (!record) throw new CrankPolicyError(`no live crank named ${binding}`);
-      results = [await detachBinding(record, reason)];
-    } else {
-      const sessionId = options.sessionId ?? callerSession()?.sessionId;
-      if (!sessionId) throw new CrankPolicyError("name a binding, or --session-id");
-      results = await detachSession({ sessionId }, reason);
-    }
-    if (!results.length) console.log(`  ${dim("no live crank matched")}`);
-    printDetached(results);
-  } catch (error) {
-    fail(error, "crank detach");
   }
 }
 

@@ -9,16 +9,14 @@ import "./helpers/hermetic-suite.mjs";
 //     an interval change in the v2 grammar (7m, 2h) is an edge and moves the TTL, end drops the pointer
 //   - the legacy engine cannot clobber a v2 pane: crank_scan and crank_apply never touch crank:b/idx
 //   - crank_get refuses a pointer whose hash now names another pane
-//   - pj's store and projector write through it, and a dead Redis is a receipt, never a throw
 //   - the prompt: a bound pane renders from the binding (wins over the legacy hash), counts down to
 //     next_due, goes "stalled" after two intervals + 5m, and an arbiter without crank_get falls back
 // Never 6379: the live Redis.
 
 import assert from "node:assert/strict";
-import { existsSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
-import { spawnSync } from "node:child_process";
+import { existsSync, symlinkSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
-import { hermeticEnv, hermeticScratch } from "./helpers/hermetic-env.mjs";
+import { hermeticScratch } from "./helpers/hermetic-env.mjs";
 import { bundleSrcCli } from "./helpers/bundle-src.mjs";
 import { startThrowawayRedis } from "./pjan-182-crank-regressions-helpers.mjs";
 
@@ -28,9 +26,7 @@ symlinkSync(join(root, "node_modules"), join(workspace, "node_modules"), "dir");
 writeFileSync(
   join(workspace, "entry.ts"),
   [
-    `export { redis } from ${JSON.stringify(join(root, "src/crank/index.ts"))};`,
-    `export { redisProjector, projectionFacts } from ${JSON.stringify(join(root, "src/crank/binding.ts"))};`,
-    `export { intervalCron, nextFire } from ${JSON.stringify(join(root, "src/crank/policy.ts"))};`,
+    `export { nextFire } from ${JSON.stringify(join(root, "src/crank/schedule.ts"))};`,
     `export { crankFromBinding, formatCrank, readPaneCrank, v2IntervalMs } from ${JSON.stringify(join(root, "src/prompt-pipeline.ts"))};`,
   ].join("\n"),
 );
@@ -40,7 +36,7 @@ if (built.status !== 0) {
   console.error(`failed to bundle the crank projection kit:\n${built.stderr}`);
   process.exit(1);
 }
-const { redis, redisProjector, projectionFacts, intervalCron, nextFire, crankFromBinding, formatCrank, readPaneCrank, v2IntervalMs } = await import(kitOut);
+const { nextFire, crankFromBinding, formatCrank, readPaneCrank, v2IntervalMs } = await import(kitOut);
 
 let failures = 0;
 const results = [];
@@ -112,14 +108,6 @@ await test("a reclock restarts the stall clock; an expired pointer is stalled, n
   const expired = crankFromBinding({ binding: NAME, pane: "terminal_19", expired: "1" }, now);
   assert.deepEqual(expired, { enabled: true, scope: "session", stalled: true });
   assert.equal(formatCrank(expired, now), "⚠ crank stalled");
-});
-
-await test("projectionFacts derives the staggered schedule and next fire when the record has none (a fire from runner env)", () => {
-  const now = Date.parse("2026-11-18T12:00:30Z");
-  const out = projectionFacts({ name: NAME, cli: "claude", sessionId: "s", pid: 1, pidStart: "2", projectSlug: "p", projectRoot: "/r", zellijSession: "Workspace", paneId: "19", interval: "5m", schedule: "", candybarId: "c" }, now);
-  assert.equal(out.schedule, intervalCron("5m", NAME));
-  assert.equal(out.next_due, nextFire(out.schedule, now));
-  assert.equal(out.pane, "19");
 });
 
 // ---------------------------------------------------------------------------
@@ -271,48 +259,13 @@ try {
   });
 
   // -------------------------------------------------------------------------
-  // pj's writers
-  // -------------------------------------------------------------------------
-
-  await test("the store's binding() writes through the arbiter and throws on a refusal", () => {
-    const store = redis({ port: rs.port });
-    const n2 = "crank-claude-22222222-2";
-    assert.equal(store.binding("crank_attach", facts({ binding: n2 })).created, true);
-    assert.throws(() => store.binding("crank_attach", facts({ binding: "nope" })), /refused crank_attach/);
-    assert.equal(store.binding("crank_end", { binding: n2, reason: "explicit" }).ended, true);
-    assert.equal(store.binding("crank_fire", facts({ binding: n2 })).refused, "ended", "a refusal by tombstone is an answer, not a throw");
-  });
-
-  await test("redisProjector is fail-open: a dead Redis leaves a receipt in projection.jsonl, never a throw", () => {
-    const saved = { port: process.env.ZCRANK_REDIS_PORT, state: process.env.CRANK_STATE_DIR };
-    const state = join(workspace, "state");
-    process.env.CRANK_STATE_DIR = state;
-    try {
-      process.env.ZCRANK_REDIS_PORT = String(rs.port);
-      redisProjector("crank_attach", facts({ binding: N4 }));
-      assert.equal(rs.cli("GET", ptr), N4, "the live path wrote");
-      process.env.ZCRANK_REDIS_PORT = "1";
-      assert.doesNotThrow(() => redisProjector("crank_fire", facts({ binding: N4 })));
-      const rows = readFileSync(join(state, "projection.jsonl"), "utf8").trim().split("\n").map((l) => JSON.parse(l));
-      assert.equal(rows.length, 1);
-      assert.equal(rows[0].fn, "crank_fire");
-      assert.equal(rows[0].binding, N4);
-      assert.match(rows[0].error, /not answering/);
-    } finally {
-      for (const [k, v] of [["ZCRANK_REDIS_PORT", saved.port], ["CRANK_STATE_DIR", saved.state]]) {
-        if (v === undefined) delete process.env[k];
-        else process.env[k] = v;
-      }
-    }
-  });
-
-  // -------------------------------------------------------------------------
   // The prompt's read
   // -------------------------------------------------------------------------
 
   const paneEnv = { ZELLIJ_SESSION_NAME: "Workspace", ZELLIJ_PANE_ID: "19", ZCRANK_REDIS_HOST: "127.0.0.1", ZCRANK_REDIS_PORT: String(rs.port) };
 
   await test("prompt: a bound pane renders from its binding, over the legacy hash the engine wrote OFF", async () => {
+    fcall("crank_attach", facts({ binding: N4 }));
     rs.cli("FCALL", "crank_scan", "0", JSON.stringify({ session: "Workspace", panes: [{ pane: "terminal_19", tab: "pjangler", tab_key: "pjangler", keys: [], owners: [] }] }), "zcrank");
     assert.equal(hash("crank:p:Workspace:terminal_19").on, "0");
     const state = await readPaneCrank(paneEnv, Date.now());

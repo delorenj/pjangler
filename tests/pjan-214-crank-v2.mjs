@@ -4,21 +4,19 @@ import "./helpers/hermetic-suite.mjs";
 // over the install's crank.toml decides whether and how often. The tab model is gone.
 //
 // Pinned here:
-//   - policy resolution and its provenance (project > global > default), interval grammar
-//   - cron generation (staggered, Candybar-legal) and the next-fire reader agree
-//   - the manifest pj writes is TOML Candybar can read back field for field
-//   - identity refuses anything that is not a proven interactive agent (this test process)
+//   - the interval grammar and the next-fire reader (crank's tests hold the same cases)
+//   - the project block and crank.toml pj writes, key by key
 //   - the built CLI: enable/interval/config/status/disable against a real temp project, a
-//     throwaway redis-server (the legacy tab switch it retires) and a Candybar that is down
-//   - hook mode never fails a session start
-// Never 6379: the live Redis. Candybar is pointed at a closed port, never the live API.
+//     throwaway redis-server (the legacy tab switch it retires) and a crank that cannot reach Candybar
+// Policy resolution, bindings and fires are crank's (delorenj/crank); tests/crank-cli-surface.mjs
+// holds what pj passes on to it. Never 6379: the live Redis.
 
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
-import { createServer } from "node:net";
 import { join, resolve } from "node:path";
 import { hermeticEnv, hermeticScratch } from "./helpers/hermetic-env.mjs";
+import { fakeCrank } from "./helpers/fake-crank.mjs";
 import { bundleSrcCli } from "./helpers/bundle-src.mjs";
 import { startThrowawayRedis } from "./pjan-182-crank-regressions-helpers.mjs";
 
@@ -32,10 +30,8 @@ writeFileSync(
   join(workspace, "entry.ts"),
   [
     `export * from ${JSON.stringify(join(root, "src/crank/policy.ts"))};`,
-    `export { bindingName, identifyAgent, manifestSpec, renderManifest, manifestPath, BINDING_TAG, CRANK_TAG } from ${JSON.stringify(join(root, "src/crank/binding.ts"))};`,
-    `export { nextFire } from ${JSON.stringify(join(root, "src/crank/sessions.ts"))};`,
+    `export { nextFire } from ${JSON.stringify(join(root, "src/crank/schedule.ts"))};`,
     `export { createCrankController } from ${JSON.stringify(join(root, "src/crank/controller.ts"))};`,
-    `export { parse as parseToml } from "smol-toml";`,
   ].join("\n"),
 );
 const kitOut = join(workspace, "kit.mjs");
@@ -45,11 +41,8 @@ if (built.status !== 0) {
   process.exit(1);
 }
 const kit = await import(kitOut);
-const {
-  normaliseInterval, intervalSeconds, intervalCron, resolvePolicy, coerceValue, updateProjectBlock, readProjectBlock,
-  bindingName, identifyAgent, manifestSpec, renderManifest, manifestPath, nextFire, createCrankController, parseToml,
-  CrankPolicyError,
-} = kit;
+const { normaliseInterval, coerceValue, updateProjectBlock, readProjectBlock, nextFire, createCrankController } = kit;
+const crank = fakeCrank(workspace);
 
 const project = (name, extra = {}) => {
   const dir = join(workspace, "repos", name);
@@ -65,52 +58,18 @@ console.log("interval grammar: <N>m (1-59), <N>h (1-23), 1d; spelled-out units n
   assert.equal(normaliseInterval("2hr"), "2h");
   assert.equal(normaliseInterval("1day"), "1d");
   for (const bad of ["0m", "60m", "24h", "2d", "5s", "", "fast", 5, null, undefined]) assert.equal(normaliseInterval(bad), undefined, String(bad));
-  assert.equal(intervalSeconds("15m"), 900);
-  assert.equal(intervalSeconds("6h"), 21600);
-  assert.equal(intervalSeconds("1d"), 86400);
 }
 
-console.log("cron: staggered by the binding name, Candybar-legal 5 fields, and the next-fire reader agrees with the step");
+console.log("next fire: reads the crons crank writes, wrapping at the hour and the day; anything else is not guessed at");
 {
-  const seed = "crank-claude-1c2336c3-3407216";
-  assert.equal(intervalCron("1m", seed), "* * * * *");
-  const five = intervalCron("5m", seed);
-  assert.match(five, /^[0-4]-59\/5 \* \* \* \*$/);
-  assert.equal(intervalCron("5m", seed), five, "same seed, same phase");
-  assert.match(intervalCron("1h", seed), /^\d{1,2} \* \* \* \*$/);
-  assert.match(intervalCron("6h", seed), /^\d{1,2} [0-5]-23\/6 \* \* \*$/);
-  assert.match(intervalCron("1d", seed), /^\d{1,2} (9|1[0-8]) \* \* \*$/);
-  assert.throws(() => intervalCron("90m", seed), CrankPolicyError);
-  // two different sessions on 5m do not all land on the same minute
-  const phases = new Set(Array.from({ length: 20 }, (_, i) => intervalCron("5m", `crank-claude-x-${i}`).split("-")[0]));
-  assert.ok(phases.size > 1, "stagger spreads phases");
-  // the reader walks the same cron: consecutive fires are exactly one interval apart
-  const now = new Date(2026, 10, 18, 10, 7, 30).getTime();
-  for (const interval of ["5m", "15m", "1h", "6h"]) {
-    const cron = intervalCron(interval, seed);
-    const a = nextFire(cron, now);
-    const b = nextFire(cron, a);
-    assert.ok(a > now, `${interval}: next fire is in the future`);
-    assert.equal(b - a, intervalSeconds(interval) * 1000, `${interval}: ${cron}`);
-  }
-  assert.equal(nextFire("*/5 * 1 * *", now), undefined, "day-of-month crons are not guessed at");
-}
-
-console.log("policy: project block > global crank.toml > built-in default, each value with its source");
-{
-  const none = resolvePolicy(undefined, {}, "/g");
-  assert.deepEqual([none.enabled, none.enabledSource, none.interval, none.intervalSource, none.declared], [false, "default", "5m", "default", false]);
-  const global = { enabled_by_default: true, default_interval: "1h", prompt: "keep going", goal: "work the board", zellij_session: "Desk" };
-  const inherit = resolvePolicy({}, global, "/g");
-  assert.deepEqual([inherit.enabled, inherit.enabledSource, inherit.interval, inherit.intervalSource, inherit.prompt, inherit.promptSource], [true, "global", "1h", "global", "keep going", "global"]);
-  assert.deepEqual([inherit.goal, inherit.goalSource, inherit.zellijSession, inherit.declared], ["work the board", "global", "Desk", true]);
-  const own = resolvePolicy({ enabled: false, interval: "15m", prompt: "ship PJAN-214", target: "v2 live", rules: ["no force push", "", 3] }, global, "/g");
-  assert.deepEqual([own.enabled, own.enabledSource, own.interval, own.intervalSource, own.prompt, own.promptSource, own.goal, own.goalSource], [false, "project", "15m", "project", "ship PJAN-214", "project", "v2 live", "project"], "`target`, the older name, still reads as the goal");
-  assert.equal(resolvePolicy({ goal: "new", target: "old" }, global, "/g").goal, "new");
-  assert.equal(none.goal, undefined, "no goal set: the engine picks the launch line or the board");
-  assert.deepEqual(own.rules, ["no force push"], "non-string and blank rules are dropped");
-  const garbage = resolvePolicy({ interval: "every so often" }, { default_interval: "nope" }, "/g");
-  assert.deepEqual([garbage.interval, garbage.intervalSource], ["5m", "default"], "a bad value falls through, never sticks");
+  const at = (day, h, m, s = 0) => new Date(2026, 10, day, h, m, s).getTime();
+  const now = at(18, 12, 59, 30);
+  for (const [cron, due] of [
+    ["3-59/7 * * * *", at(18, 13, 3)],
+    ["33 10 * * *", at(19, 10, 33)],
+    ["50 0-23/6 * * *", at(18, 18, 50)],
+    ["*/5 * 1 * *", undefined],
+  ]) assert.equal(nextFire(cron, now), due, cron);
 }
 
 console.log("config values: typed per key, with the reason when refused");
@@ -143,57 +102,20 @@ console.log(".project.json edits: keep every other key, the file's indent and th
   assert.throws(() => readProjectBlock(dir), /"crank" must be an object/);
 }
 
-console.log("naming + manifest: crank-<cli>-<sid8>-<pid>, and the TOML reads back as the spec");
-{
-  assert.equal(bindingName({ cli: "claude", sessionId: "1C2336C3-6819-407b", pid: 3407216 }), "crank-claude-1c2336c3-3407216");
-  assert.equal(bindingName({ cli: "open-code", sessionId: "ses_ABCdef123456", pid: 7 }), "crank-opencode-abcdef12-7");
-  assert.equal(bindingName({ cli: "", sessionId: "", pid: 1 }), "crank-agent-nosid-1");
-  const identity = { cli: "claude", sessionId: "1c2336c3-6819-407b-85c9-f3b4ac1bf37b", pid: 3407216, pidStart: "123456789", zellijSession: "Desk", paneId: "56", cwd: "/x" };
-  const policy = resolvePolicy({ enabled: true, interval: "15m" }, {}, "/g");
-  const spec = manifestSpec(identity, policy, { root: "/repo/alpha", slug: "alpha" }, new Date("2026-11-18T12:00:00Z"));
-  assert.equal(spec.name, "crank-claude-1c2336c3-3407216");
-  assert.deepEqual(spec.argv.slice(-3), ["crank", "fire", spec.name]);
-  assert.equal(manifestPath("/repo/alpha", spec.name), "/repo/alpha/.candybars/crank-claude-1c2336c3-3407216.candybar.toml");
-  const doc = parseToml(renderManifest(spec)).candybar;
-  assert.equal(doc.name, spec.name);
-  assert.equal(doc.schedule, intervalCron("15m", spec.name));
-  assert.deepEqual([...doc.tags], ["crank", "crank-session", "cli:claude"]);
-  assert.equal(doc.runner.kind, "exec");
-  assert.deepEqual([...doc.runner.argv], spec.argv);
-  assert.equal(doc.runner.workdir, "/repo/alpha");
-  assert.deepEqual({ ...doc.runner.env }, {
-    CRANK_BINDING: spec.name, CRANK_CLI: "claude", CRANK_SESSION_ID: identity.sessionId, CRANK_PID: "3407216", CRANK_PID_START: "123456789",
-    CRANK_ZELLIJ_SESSION: "Desk", CRANK_PANE_ID: "56", CRANK_PROJECT_ROOT: "/repo/alpha", CRANK_PROJECT: "alpha", CRANK_INTERVAL: "15m",
-  });
-  assert.ok(!doc.tags.some((t) => t.startsWith("project:")), "Candybar adds project:<repo> itself");
-}
-
-console.log("identity: this test process is not an interactive agent, and every refusal says why");
-{
-  const notAgent = identifyAgent({ cli: "claude", sessionId: "00000000-0000-0000-0000-000000000000", pid: process.pid }, "Desk");
-  assert.equal(notAgent.ok, false);
-  assert.ok(notAgent.reason && notAgent.reason.length > 5, notAgent.reason);
-  const dead = identifyAgent({ cli: "codex", sessionId: "x", pid: 2 ** 22 + 7 }, "Desk");
-  assert.equal(dead.ok, false);
-  const nothing = identifyAgent({ cli: "kimi" }, "Desk");
-  assert.equal(nothing.ok, false);
-}
-
 console.log("controller: toggle and interval go through the project block, then attach / detach / re-clock");
 {
   const dir = project("ctl");
   const calls = [];
-  const ledger = join(workspace, "ledger.log");
-  const fakeCrank = join(workspace, "fake-crank");
-  writeFileSync(fakeCrank, `#!/bin/sh\necho "$@" >> ${ledger}\nexit 1\n`, { mode: 0o755 });
-  process.env.CRANK_BIN = fakeCrank;
+  process.env.CRANK_BIN = crank.path;
+  process.env.XDG_CONFIG_HOME = join(workspace, "no-config");
+  crank.answer({ period: { code: 1 } });
   const controller = createCrankController({
     project: { root: dir, slug: "ctl" },
     sessions: async () => [],
     attach: async (p) => { calls.push(["attach", p.slug]); return { attached: ["crank-claude-a-1"], skipped: ["pane 9: not an agent"] }; },
     detach: async (r) => { calls.push(["detach", r]); return [{ name: "crank-claude-a-1", reason: "disabled", archived: true }]; },
     reclock: async (r) => { calls.push(["reclock", r]); return ["crank-claude-a-1"]; },
-    log: () => [],
+    log: async () => [],
   });
   assert.match(await controller.toggle(), /crank ON · 1 session\(s\) attached, 1 wait/);
   assert.equal(readProjectBlock(dir).enabled, true);
@@ -205,25 +127,28 @@ console.log("controller: toggle and interval go through the project block, then 
   assert.equal(readProjectBlock(dir).enabled, false);
   assert.deepEqual(calls.map((c) => c[0]), ["attach", "reclock", "reclock", "detach"]);
   const who = `--root ${dir} --project ctl`;
-  assert.deepEqual(readFileSync(ledger, "utf8").trim().split("\n"),
+  assert.deepEqual(crank.calls().map((call) => call.args.join(" ")).filter((line) => line.startsWith("period")),
     [`period open --interval 5m ${who}`, `period open --interval 1h ${who}`, `period open --interval 5m ${who}`, `period close ${who}`],
     "every change is recorded, and a failing ledger never stops one");
-  delete process.env.CRANK_BIN;
-  const view = await createCrankController({ project: { root: dir, slug: "ctl" }, sessions: async () => { throw new Error("candybar down"); }, log: () => [] }).read();
+  // The controller's own defaults: everything through the crank command, sessions apart from the log.
+  const plain = createCrankController({ project: { root: dir, slug: "ctl" } });
+  assert.match(await plain.setInterval("2h"), /interval 2h · 0 live/);
+  await controller.toggle();
+  assert.match(await plain.toggle(), /crank OFF · 0 crank/);
+  const ok = await plain.read();
+  assert.deepEqual([ok.sessionsReadable, ok.sessions, ok.log, ok.policy.globalInterval], [true, [], [], "5m"]);
+  crank.answer({ sessions: { code: 1, stderr: "✗ candybar down\n" }, log: { code: 1 } });
+  const view = await plain.read();
+  crank.answer({});
   assert.equal(view.sessionsReadable, false);
   assert.equal(view.sessionsError, "candybar down");
+  assert.deepEqual(view.log, []);
 }
 
 // ---------------------------------------------------------------------------
 // The built CLI, end to end
 // ---------------------------------------------------------------------------
 
-const closedPort = await new Promise((done) => {
-  const server = createServer().listen(0, "127.0.0.1", () => {
-    const { port } = server.address();
-    server.close(() => done(port));
-  });
-});
 const rs = await startThrowawayRedis();
 let failed;
 try {
@@ -235,20 +160,21 @@ try {
   const registry = join(workspace, "registry.yaml");
   writeFileSync(registry, `schema_version: 1\nprojects:\n  alpha:\n    name: Alpha Project\n    slug: alpha\n    repo_path: ${alpha}\n    source_artifacts: []\n    ticket_provider: {}\n    agents: {}\n`);
   const config = join(workspace, "config");
-  const state = join(workspace, "state");
   const env = hermeticEnv({
     PATH: bin,
     HOME: workspace,
     XDG_CONFIG_HOME: config,
-    CRANK_STATE_DIR: state,
     GIT_CEILING_DIRECTORIES: workspace,
     NO_COLOR: "1",
     ZCRANK_REDIS_HOST: "127.0.0.1",
     ZCRANK_REDIS_PORT: String(rs.port),
-    CANDYBAR_API_URL: `http://127.0.0.1:${closedPort}`,
+    CRANK_BIN: crank.path,
     PJ_PROJECT_REGISTRY: registry,
   });
   const run = (args, opts = {}) => spawnSync(process.execPath, [pj, "crank", ...args], { cwd: opts.cwd ?? alpha, encoding: "utf8", timeout: 30_000, env: { ...env, ...(opts.env ?? {}) }, input: opts.input ?? "" });
+
+  const down = { code: 1, stderr: "✗ Candybar is not reachable\n" };
+  crank.answer({ sessions: down, detach: down, reclock: down });
 
   console.log("cli: status outside any crank config is OFF from the built-in default, and an unreachable Candybar is 'unknown', not 'none'");
   {
@@ -321,20 +247,7 @@ try {
     assert.equal(readProjectBlock(alpha).enabled, false, "the policy is OFF whatever Candybar said");
     assert.match(out.stdout, /OFF {2}alpha/);
     assert.equal(out.status, 1, "the unreachable Candybar is reported, not swallowed");
-    assert.match(out.stderr, /crank disable failed/);
-  }
-
-  console.log("cli: hook mode never fails a session start: outside a project it skips, logs a line, exits 0");
-  {
-    const elsewhere = join(workspace, "not-a-project");
-    mkdirSync(elsewhere, { recursive: true });
-    const out = run(["attach", "--hook"], { cwd: elsewhere, input: JSON.stringify({ session_id: "abc", cwd: elsewhere, hook_event_name: "SessionStart" }) });
-    assert.equal(out.status, 0, out.stderr);
-    const log = readFileSync(join(state, "hooks.jsonl"), "utf8").trim().split("\n").map((l) => JSON.parse(l));
-    const last = log.at(-1);
-    assert.equal(last.status, "skipped", JSON.stringify(last));
-    const detach = run(["detach", "--hook"], { cwd: elsewhere, input: JSON.stringify({ session_id: "abc", cwd: elsewhere, reason: "exit" }) });
-    assert.equal(detach.status, 0, detach.stderr);
+    assert.match(out.stderr, /Candybar is not reachable/);
   }
 } catch (error) {
   failed = error;

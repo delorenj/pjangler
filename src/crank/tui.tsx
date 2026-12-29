@@ -100,13 +100,13 @@ export function CrankDashboard({ controller, initial, refreshMs = 5000, clock = 
     if (inflight.current) return;
     inflight.current = true;
     try {
-      setView(await controller.read(clock()));
+      setView(await controller.read());
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : String(caught));
     } finally {
       inflight.current = false;
     }
-  }, [controller, clock]);
+  }, [controller]);
   useInterval(() => void refresh(), refreshMs);
   useEffect(() => {
     void refresh();
@@ -158,9 +158,9 @@ export function CrankDashboard({ controller, initial, refreshMs = 5000, clock = 
       </Box>
       <Box>
         <Text color={themeColor("muted")}>{"Interval   "}</Text>
-        <RadioGroup options={intervalOptions(view.globalInterval, policy.interval)} value={policy.interval} onChange={onInterval} isActive={!busy} />
+        <RadioGroup options={intervalOptions(policy.globalInterval, policy.interval)} value={policy.interval} onChange={onInterval} isActive={!busy} />
       </Box>
-      <Text color={themeColor("muted")}>{"           "}{inheritanceNote(inherited, view.globalInterval)}</Text>
+      <Text color={themeColor("muted")}>{"           "}{inheritanceNote(inherited, policy.globalInterval)}</Text>
       {policy.prompt ? <Text wrap="truncate-end"><Text color={themeColor("muted")}>{"Guidance   "}</Text>{policy.prompt}</Text> : null}
       <Text wrap="truncate-end"><Text color={themeColor("muted")}>{"Then       "}</Text>{policy.goal ?? <Text color={themeColor("muted")}>{DEFAULT_GOAL_NOTE}</Text>}</Text>
 

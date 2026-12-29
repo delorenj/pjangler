@@ -1,18 +1,15 @@
 // The crank dashboard's door to policy + sessions (PJAN-214). The Ink screens in ./tui.tsx never
-// touch .project.json, Candybar or the engine logs themselves: they call this controller.
+// touch .project.json or the crank command themselves: they call this controller.
 // No ink/react here, so the CLI and the tests can use it without loading either.
 
-import { type DetachResult } from "./binding";
-import { loadPolicy, normaliseInterval, readGlobalConfig, updateProjectBlock, DEFAULT_INTERVAL, type EffectiveCrankPolicy } from "./policy";
-import { recordPeriod } from "./ledger";
-import { attachLiveProjectSessions, detachProject, engineLog, reclockProject, sessionViews, type LogRow, type ProjectRef, type SessionView } from "./sessions";
+import { crankJson, recordPeriod } from "./command";
+import { loadPolicy, updateProjectBlock, type EffectiveCrankPolicy } from "./policy";
+import { attachLiveProjectSessions, type DetachResult, type LogRow, type ProjectRef, type SessionView } from "./sessions";
 
 export interface CrankView {
   slug: string;
   root: string;
   policy: EffectiveCrankPolicy;
-  /** The install default the project inherits when it sets no interval. */
-  globalInterval: string;
   sessions: SessionView[];
   /** False when Candybar could not be read: `sessions` then means nothing. */
   sessionsReadable: boolean;
@@ -22,7 +19,7 @@ export interface CrankView {
 
 export interface CrankController {
   slug: string;
-  read(nowMs?: number): Promise<CrankView>;
+  read(): Promise<CrankView>;
   /** Flip crank.enabled; ON attaches live sessions, OFF ends them. Returns a one-line note. */
   toggle(): Promise<string>;
   /** undefined = follow the global default. */
@@ -31,44 +28,44 @@ export interface CrankController {
 
 export interface ControllerDeps {
   project: ProjectRef;
-  sessions?: (root: string, nowMs: number) => Promise<SessionView[]>;
-  attach?: (project: ProjectRef) => Promise<{ attached: string[]; skipped: string[] }>;
+  sessions?: (root: string) => Promise<SessionView[]>;
+  attach?: (project: ProjectRef, zellijSession: string) => Promise<{ attached: string[]; skipped: string[] }>;
   detach?: (root: string) => Promise<DetachResult[]>;
-  log?: (names: string[], tail: number) => LogRow[];
+  log?: (root: string) => Promise<LogRow[]>;
   reclock?: (root: string) => Promise<string[]>;
-  clock?: () => number;
 }
 
 export function createCrankController(deps: ControllerDeps): CrankController {
-  const clock = deps.clock ?? Date.now;
-  const readSessions = deps.sessions ?? ((root: string, nowMs: number) => sessionViews({ root }, undefined, nowMs));
-  const attach = deps.attach ?? attachLiveProjectSessions;
-  const detach = deps.detach ?? ((root: string) => detachProject(root, "disabled"));
-  const readLog = deps.log ?? engineLog;
-  const reclock = deps.reclock ?? ((root: string) => reclockProject(root));
-  const { project } = deps;
+  const {
+    project,
+    sessions = (root) => crankJson(["sessions", "--root", root]),
+    attach = attachLiveProjectSessions,
+    detach = (root) => crankJson(["detach", "--root", root, "--reason", "disabled"]),
+    log = (root) => crankJson(["log", "--root", root, "--tail", "30"]),
+    reclock = (root) => crankJson(["reclock", "--root", root]),
+  } = deps;
   return {
     slug: project.slug,
-    async read(nowMs = clock()) {
-      const policy = loadPolicy(project.root);
-      const globalInterval = normaliseInterval(readGlobalConfig(policy.globalPath).default_interval) ?? DEFAULT_INTERVAL;
-      let sessions: SessionView[] = [];
-      let sessionsReadable = true;
-      let sessionsError: string | undefined;
-      try {
-        sessions = await readSessions(project.root, nowMs);
-      } catch (error) {
-        sessionsReadable = false;
-        sessionsError = error instanceof Error ? error.message : String(error);
-      }
-      return { slug: project.slug, root: project.root, policy, globalInterval, sessions, sessionsReadable, sessionsError, log: readLog(sessions.map((s) => s.name), 30) };
+    async read() {
+      const policy = await loadPolicy(project.root);
+      const [live, rows] = await Promise.allSettled([sessions(project.root), log(project.root)]);
+      return {
+        slug: project.slug,
+        root: project.root,
+        policy,
+        sessions: live.status === "fulfilled" ? live.value : [],
+        sessionsReadable: live.status === "fulfilled",
+        ...(live.status === "rejected" ? { sessionsError: live.reason instanceof Error ? live.reason.message : String(live.reason) } : {}),
+        log: rows.status === "fulfilled" ? rows.value : [],
+      };
     },
     async toggle() {
-      const on = !loadPolicy(project.root).enabled;
+      const on = !(await loadPolicy(project.root)).enabled;
       updateProjectBlock(project.root, (block) => ({ ...block, enabled: on }));
-      recordPeriod(project);
+      const policy = await loadPolicy(project.root);
+      await recordPeriod(project, policy);
       if (on) {
-        const { attached, skipped } = await attach(project);
+        const { attached, skipped } = await attach(project, policy.zellijSession);
         return `crank ON · ${attached.length} session(s) attached${skipped.length ? `, ${skipped.length} wait for their next start` : ""}`;
       }
       const ended = await detach(project.root);
@@ -80,8 +77,8 @@ export function createCrankController(deps: ControllerDeps): CrankController {
         else delete block.interval;
         return block;
       });
-      const policy = loadPolicy(project.root);
-      recordPeriod(project);
+      const policy = await loadPolicy(project.root);
+      await recordPeriod(project, policy);
       const moved = await reclock(project.root);
       return `interval ${policy.interval}${interval ? "" : " (global default)"} · ${moved.length} live crank(s) re-clocked`;
     },

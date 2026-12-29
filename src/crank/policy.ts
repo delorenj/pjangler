@@ -1,29 +1,22 @@
-// Crank v2 policy (PJAN-214): WHETHER and HOW OFTEN agent sessions in a project get cranked.
+// The crank settings pj writes: a project's `.project.json` `crank` block and the install's
+// `$XDG_CONFIG_HOME/33god/crank.toml`. Which value wins, and what every fire goes by, is answered by
+// `crank policy` (delorenj/crank); loadPolicy asks it.
 //
-// Two layers, resolved with provenance like the notebook block:
-//   - the project's `.project.json` `crank` block   { enabled, interval, goal, prompt, rules }
-//   - the install's `$XDG_CONFIG_HOME/33god/crank.toml` (enabled_by_default, default_interval, …)
-// A project block value always wins; an absent one falls back to the global file, then to the
-// built-in default. Unknown keys in either layer are preserved, so later fields (triggers,
-// alerts) can land without a migration.
+// Unknown keys in either file are kept, so a later field can land without a migration.
 //
-// The project block is the standing opt-in for every interactive agent session that starts in
-// the project (recorded against I-8 AD-3 on 2026-11-18). A session is never cranked because of
-// a tab name or a pane: see ./binding for the session-keyed half.
+// The project block is the standing opt-in for every interactive agent session that starts in the
+// project (recorded against I-8 AD-3 on 2026-11-18).
 
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { parse as parseToml, stringify as stringifyToml } from "smol-toml";
-
-export { nextFire } from "./schedule";
+import { CrankPolicyError, crankJson } from "./command";
 
 /** The radio choices the TUI and the `enable` picker offer. Any `<N>m|<N>h|1d` is accepted on the CLI. */
 export const CRANK_INTERVAL_CHOICES = ["5m", "15m", "1h", "6h", "1d"] as const;
-export const DEFAULT_INTERVAL = "5m";
 /** Shown when no goal is set; the crank engine holds the real default. */
 export const DEFAULT_GOAL_NOTE = "after your prompt is done: the launch finish line, else the next tickets on the board";
-const DEFAULT_ZELLIJ_SESSION = "Workspace";
 
 export interface CrankProjectBlock {
   [key: string]: unknown;
@@ -68,17 +61,18 @@ export interface EffectiveCrankPolicy {
   rules: string[];
   zellijSession: string;
   globalPath: string;
+  /** What a project without its own interval gets. */
+  globalInterval: string;
   /** True when the project block exists at all (even `{}`). */
   declared: boolean;
 }
-
-export class CrankPolicyError extends Error {}
 
 // ---------------------------------------------------------------------------
 // Interval
 // ---------------------------------------------------------------------------
 
-/** Normalised interval (`15m`, `2h`, `1d`) or undefined. Candybar's floor is one minute. */
+/** Normalised interval (`15m`, `2h`, `1d`) or undefined. Candybar's floor is one minute. crank's
+ *  policy.py reads by the same grammar: keep the test cases the same. */
 export function normaliseInterval(raw: unknown): string | undefined {
   if (typeof raw !== "string") return undefined;
   const match = /^\s*(\d+)\s*(m|min|h|hr|d|day)\s*$/i.exec(raw);
@@ -89,37 +83,6 @@ export function normaliseInterval(raw: unknown): string | undefined {
   if (unit === "h" && n >= 1 && n <= 23) return `${n}h`;
   if (unit === "d" && n === 1) return "1d";
   return undefined;
-}
-
-export function intervalSeconds(interval: string): number {
-  const n = Number(interval.slice(0, -1));
-  const unit = interval.slice(-1);
-  return unit === "m" ? n * 60 : unit === "h" ? n * 3600 : 86400;
-}
-
-/** Small stable hash, used to stagger cranks so N sessions do not all fire on the same minute. */
-export function stagger(seed: string, modulo: number): number {
-  let h = 2166136261;
-  for (let i = 0; i < seed.length; i++) h = Math.imul(h ^ seed.charCodeAt(i), 16777619) >>> 0;
-  return h % modulo;
-}
-
-/** The 5-field cron for an interval, phase-shifted by `seed` (Candybar rejects hashed H fields). */
-export function intervalCron(interval: string, seed: string): string {
-  const norm = normaliseInterval(interval);
-  if (!norm) throw new CrankPolicyError(`not an interval: "${interval}" (use <N>m, <N>h or 1d)`);
-  const n = Number(norm.slice(0, -1));
-  const unit = norm.slice(-1);
-  const minute = stagger(seed, 60);
-  if (unit === "m") {
-    if (n === 1) return "* * * * *";
-    return `${minute % n}-59/${n} * * * *`;
-  }
-  if (unit === "h") {
-    if (n === 1) return `${minute} * * * *`;
-    return `${minute} ${stagger(`${seed}:h`, n)}-23/${n} * * *`;
-  }
-  return `${minute} ${9 + stagger(`${seed}:d`, 10)} * * *`;
 }
 
 // ---------------------------------------------------------------------------
@@ -186,45 +149,9 @@ export function updateProjectBlock(root: string, edit: (block: CrankProjectBlock
   return next;
 }
 
-// ---------------------------------------------------------------------------
-// Resolution
-// ---------------------------------------------------------------------------
-
-function str(value: unknown): string | undefined {
-  return typeof value === "string" && value.trim() ? value.trim() : undefined;
-}
-
-export function resolvePolicy(project: CrankProjectBlock | undefined, global: CrankGlobalConfig, globalPath = globalConfigPath()): EffectiveCrankPolicy {
-  const block = project ?? {};
-  const enabled: [boolean, ValueSource] = typeof block.enabled === "boolean"
-    ? [block.enabled, "project"]
-    : typeof global.enabled_by_default === "boolean" ? [global.enabled_by_default, "global"] : [false, "default"];
-  const projectInterval = normaliseInterval(block.interval);
-  const globalInterval = normaliseInterval(global.default_interval);
-  const interval: [string, ValueSource] = projectInterval
-    ? [projectInterval, "project"]
-    : globalInterval ? [globalInterval, "global"] : [DEFAULT_INTERVAL, "default"];
-  const prompt = str(block.prompt) ? ([str(block.prompt), "project"] as const) : str(global.prompt) ? ([str(global.prompt), "global"] as const) : undefined;
-  const own = str(block.goal) ?? str(block.target);
-  const goal = own ? ([own, "project"] as const) : str(global.goal) ? ([str(global.goal), "global"] as const) : undefined;
-  return {
-    enabled: enabled[0],
-    enabledSource: enabled[1],
-    interval: interval[0],
-    intervalSource: interval[1],
-    prompt: prompt?.[0],
-    promptSource: prompt?.[1],
-    goal: goal?.[0],
-    goalSource: goal?.[1],
-    rules: Array.isArray(block.rules) ? block.rules.filter((rule): rule is string => typeof rule === "string" && rule.trim() !== "") : [],
-    zellijSession: str(global.zellij_session) ?? process.env.ZCRANK_SESSION?.trim() ?? DEFAULT_ZELLIJ_SESSION,
-    globalPath,
-    declared: project !== undefined,
-  };
-}
-
-export function loadPolicy(root: string, globalPath = globalConfigPath()): EffectiveCrankPolicy {
-  return resolvePolicy(readProjectBlock(root), readGlobalConfig(globalPath), globalPath);
+/** Whether, how often and towards what this project is cranked, and where each value came from. */
+export function loadPolicy(root: string): Promise<EffectiveCrankPolicy> {
+  return crankJson(["policy", "--root", root]);
 }
 
 // ---------------------------------------------------------------------------

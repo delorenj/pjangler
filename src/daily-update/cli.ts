@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { spawnSync } from "node:child_process";
 import { stringify } from "smol-toml";
 import type { Command } from "commander";
-import { candybarClient, type CandybarClient } from "../crank/binding";
+import { candybarClient, type CandybarClient } from "../utils/candybar";
 import { resolveProject } from "../project/boardQuery";
 import { getProject, loadProjectRegistry, projectRegistryPath } from "../project/index";
 
