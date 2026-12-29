@@ -41,8 +41,9 @@ import { ensureKrebsScope, KREBS_SCOPE_RULE_ID, krebsScopeDisabled } from "../pa
 import {
   AGENT_ENROLLMENT_SKIP_ENV,
   agentEnrollmentDisabled,
-  BOARD_AGENT_SESSION_ENROLLMENT_ID,
-  ensureAgentSessionEnrollment,
+  BOARD_MEMBERSHIPS,
+  BOARD_MEMBERSHIP_IDS,
+  ensureBoardMembership,
 } from "../parity/board-enrollment";
 import { applyStandardSchemaToNewBoard } from "../parity/rules";
 
@@ -482,7 +483,7 @@ export class ProjectRecipe extends Recipe<ProjectRecipeInput | ProjectInitPlan> 
       }
 
       if (errors.length === 0 && mode === "create") {
-        const projectLifecycle = await this.initializeOwnedChecks(transactionContext, this.checks.filter((check) => check.id !== BOARD_AGENT_SESSION_ENROLLMENT_ID));
+        const projectLifecycle = await this.initializeOwnedChecks(transactionContext, this.checks.filter((check) => !BOARD_MEMBERSHIP_IDS.includes(check.id)));
         logs.push(...projectLifecycle.logs);
         errors.push(...projectLifecycle.errors);
         changedFiles.push(...projectLifecycle.changedFiles);
@@ -502,7 +503,7 @@ export class ProjectRecipe extends Recipe<ProjectRecipeInput | ProjectInitPlan> 
         }
       }
 
-      const selectedInitRules = normalized.selectedRuleIds?.filter((id) => id !== BOARD_AGENT_SESSION_ENROLLMENT_ID) ?? [];
+      const selectedInitRules = normalized.selectedRuleIds?.filter((id) => !BOARD_MEMBERSHIP_IDS.includes(id)) ?? [];
       if (errors.length === 0 && selectedInitRules.length) {
         migrationReport = publicMigration(await this.registry.migrateRules(
           { ...transactionContext, dryRun: false },
@@ -753,29 +754,21 @@ export class ProjectRecipe extends Recipe<ProjectRecipeInput | ProjectInitPlan> 
       }
 
       if (errors.length === 0 && registryFinalizerEligible && !ctx.dryRun && plan.project.ticket_provider.state === "linked") {
-        // PJAN-250: every linked board gets the Agent Session user (owner-approved
-        // default, 2026-12-14). Optional like the Krebs scope: a failure is a
-        // warning, never an error or a rollback.
-        if (agentEnrollmentDisabled()) {
-          phases.push({
-            id: "project.optional:agent-session-enrollment",
-            status: "skipped",
-            changedFiles: [],
-            message: `Agent Session enrollment disabled by ${AGENT_ENROLLMENT_SKIP_ENV}`,
-          });
-        } else {
-          try {
-            const enrollment = ensureAgentSessionEnrollment({ repoRoot: targetDir, dryRun: false });
-            logs.push(`Agent Session enrollment (${enrollment.status}): ${enrollment.summary}`, ...enrollment.details);
-            // Blocked, or a workspace px has no Agent Session identity for: the board
-            // stays unenrolled, so say so instead of passing it off as a quiet skip.
-            if (enrollment.status === "blocked" || enrollment.notApplicable) warnings.push(`${BOARD_AGENT_SESSION_ENROLLMENT_ID}: ${enrollment.summary}`);
-            phases.push({ id: "project.optional:agent-session-enrollment", status: enrollment.status === "applied" ? "changed" : enrollment.status === "noop" ? "unchanged" : "skipped", changedFiles: [], message: enrollment.summary });
-          } catch (error) {
-            const message = `Agent Session enrollment failed: ${error instanceof Error ? error.message : String(error)}`;
-            warnings.push(`${BOARD_AGENT_SESSION_ENROLLMENT_ID}: ${message}`);
-            phases.push({ id: "project.optional:agent-session-enrollment", status: "skipped", changedFiles: [], message });
+        // PJAN-250, PJAN-267: every linked board gets the Agent Session user and the
+        // operator (owner-approved defaults, 2026-12-14 and 2026-12-29). Optional like
+        // the Krebs scope: a failure is a warning, never an error or a rollback.
+        for (const kind of BOARD_MEMBERSHIPS) {
+          const id = `project.optional:${kind.slug}`;
+          if (agentEnrollmentDisabled()) {
+            phases.push({ id, status: "skipped", changedFiles: [], message: `${kind.what} disabled by ${AGENT_ENROLLMENT_SKIP_ENV}` });
+            continue;
           }
+          const enrollment = ensureBoardMembership(kind, { repoRoot: targetDir, dryRun: false });
+          logs.push(`${kind.what} (${enrollment.status}): ${enrollment.summary}`, ...enrollment.details);
+          // Blocked, or a workspace px has no such account for: the board stays
+          // without it, so say so instead of passing it off as a quiet skip.
+          if (enrollment.status === "blocked" || enrollment.notApplicable) warnings.push(`${kind.id}: ${enrollment.summary}`);
+          phases.push({ id, status: enrollment.status === "applied" ? "changed" : enrollment.status === "noop" ? "unchanged" : "skipped", changedFiles: [], message: enrollment.summary });
         }
       }
 

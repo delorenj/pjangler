@@ -411,22 +411,24 @@ test("Agent Session init warns when px has no Agent Session identity for the wor
 test("Agent Session init reconciles a newly linked board and a rerun, but not a dry run", () => {
   const f = fakes("enroll-success", { before: UNCOVERED, after: COVERED });
   const log = join(f.dir, "px.log"), px = join(f.dir, "fake-px");
-  writeFileSync(px, `#!${process.execPath}\nconst fs=require('node:fs'); const log=${JSON.stringify(log)}; const manifest=JSON.parse(fs.readFileSync('.project.json','utf8')); fs.appendFileSync(log, JSON.stringify({argv:process.argv.slice(2),binding:manifest.ticket_provider})+'\\n'); console.log(JSON.stringify({ok:true,applied:true,user:{id:'agent'},boards:[{identifier:'FIX',project_id:${JSON.stringify(BOARD)},role:15,action:fs.readFileSync(log,'utf8').trim().split('\\n').length===1?'created':'unchanged'}],verified:{boards:[{identifier:'FIX',project_id:${JSON.stringify(BOARD)}}]}}));\n`);
+  writeFileSync(px, `#!${process.execPath}\nconst fs=require('node:fs'); const log=${JSON.stringify(log)}; const manifest=JSON.parse(fs.readFileSync('.project.json','utf8')); fs.appendFileSync(log, JSON.stringify({argv:process.argv.slice(2),binding:manifest.ticket_provider})+'\\n'); console.log(JSON.stringify({ok:true,applied:true,user:{id:'agent'},boards:[{identifier:'FIX',project_id:${JSON.stringify(BOARD)},role:15,action:fs.readFileSync(log,'utf8').trim().split('\\n').length<=2?'created':'unchanged'}],verified:{boards:[{identifier:'FIX',project_id:${JSON.stringify(BOARD)}}]}}));\n`);
   chmodSync(px, 0o755);
   const env = { PJ_SKIP_AGENT_ENROLLMENT: undefined, PJ_SKIP_KREBS_SCOPE: "1", PX_BIN: px };
   const first = init("enroll-success", f, { env });
   assert.equal(first.result.status, 0, first.result.stdout + first.result.stderr);
   const calls = () => readFileSync(log, "utf8").trim().split("\n").map(JSON.parse);
   assert.deepEqual(calls()[0].argv, ["identity", "enroll", "--agent-session", "--workspace", "33god", "--board", BOARD, "--apply", "--json"]);
+  assert.deepEqual(calls()[1].argv, ["identity", "ensure-owner", "--workspace", "33god", "--board", BOARD, "--apply", "--json"]);
   assert.equal(calls()[0].binding.board_id, BOARD);
   assert.equal(calls()[0].binding.state, "linked");
   const second = init("enroll-success", f, { env });
   assert.equal(second.result.status, 0, second.result.stdout + second.result.stderr);
-  assert.equal(calls().length, 2);
-  assert.match(second.result.stdout, /membership unchanged/);
+  assert.equal(calls().length, 4);
+  assert.match(second.result.stdout, /Agent Session membership unchanged/);
+  assert.match(second.result.stdout, /Operator membership unchanged/);
   const dry = init("enroll-success", f, { env, extra: ["--dry-run"] });
   assert.equal(dry.result.status, 0, dry.result.stdout + dry.result.stderr);
-  assert.equal(calls().length, 2, "dry run does not call px");
+  assert.equal(calls().length, 4, "dry run does not call px");
 });
 
 test("pj init: PJ_SKIP_KREBS_SCOPE=1, a dry run and an exempt board run no hire", () => {

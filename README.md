@@ -171,6 +171,13 @@ outside the repo under `$XDG_STATE_HOME/pjangler/agent-session-enrollment/` (or
 `~/.local/state`). The audit passes on that record and warns without one; the
 record can go stale if membership is removed later, which a migrate re-checks.
 
+`board.owner-membership` (PJAN-267) does the same for the operator's own Plane
+account, through `px identity ensure-owner`. Plane adds only the creator to a new
+board, so without it a board an agent created answers unattended Krebs runs 403
+and is never triaged. Same switch, same warning-not-failure behaviour; its record
+is under `$XDG_STATE_HOME/pjangler/owner-membership/`, and
+`pj migrate board.owner-membership` repairs an existing board.
+
 Subsystem presence and subsystem correctness are reported separately: presence
 comes from marker files on disk, parity from the recipe's own audit rules. A
 subsystem that was never installed reads `absent`, not `broken`.

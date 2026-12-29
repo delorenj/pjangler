@@ -30,35 +30,75 @@ import type { Context, RecipeOwnedCheck } from "./rules";
  * environment on purpose: px's PX_AGENT_KEY_REF=none turns the Agent Session
  * identity off in px, so px answers not applicable and init warns rather than
  * enrolling a user px will not write as.
+ *
+ * board.owner-membership (PJAN-267) is the same rule for the operator's own
+ * account: Plane adds only the creator to a new board, so a board an agent
+ * created answered every unattended Krebs run, which reads as the operator, 403
+ * (GLOW, 33GOD-212). Approved as the default on 2026-12-29. px resolves the
+ * account from the owner's key (`px identity ensure-owner`); pj never names it.
  */
 export const BOARD_AGENT_SESSION_ENROLLMENT_ID = "board.agent-session-enrollment";
-export const TITLE = "Agent Session user enrolled on board";
+export const BOARD_OWNER_MEMBERSHIP_ID = "board.owner-membership";
 export const AGENT_ENROLLMENT_SKIP_ENV = "PJ_SKIP_AGENT_ENROLLMENT";
 
 const PX_TIMEOUT_MS = 180_000;
 const MEMBER_ROLES: unknown[] = [15, 20, "member", "admin"];
 const CONFIRMED_ACTIONS = ["created", "updated", "reactivated", "unchanged"];
 
+/** One account every linked board must have, and the px command that puts it there. */
+export interface BoardMembership {
+  id: string;
+  title: string;
+  /** The account, as messages name it. */
+  who: string;
+  /** What messages call the operation: "Agent Session enrollment". */
+  what: string;
+  px: string[];
+  /** Directory under $XDG_STATE_HOME/pjangler, and the init phase suffix. */
+  slug: string;
+}
+
+const AGENT_SESSION: BoardMembership = {
+  id: BOARD_AGENT_SESSION_ENROLLMENT_ID,
+  title: "Agent Session user enrolled on board",
+  who: "Agent Session",
+  what: "Agent Session enrollment",
+  px: ["identity", "enroll", "--agent-session"],
+  slug: "agent-session-enrollment",
+};
+
+const OWNER: BoardMembership = {
+  id: BOARD_OWNER_MEMBERSHIP_ID,
+  title: "Operator is a member of the board",
+  who: "Operator",
+  what: "Operator board membership",
+  px: ["identity", "ensure-owner"],
+  slug: "owner-membership",
+};
+
+export const BOARD_MEMBERSHIPS: readonly BoardMembership[] = [AGENT_SESSION, OWNER];
+export const BOARD_MEMBERSHIP_IDS: readonly string[] = BOARD_MEMBERSHIPS.map((kind) => kind.id);
+
 type Binding = { board_id: string; workspace: string; identifier: string };
 
-export interface AgentSessionEnrollmentOutcome {
+export interface BoardMembershipOutcome {
   status: "applied" | "noop" | "skipped" | "blocked";
   summary: string;
   details: string[];
   changedFiles: string[];
   wroteNothing: boolean;
-  /** px said this board's workspace has no Agent Session identity, so nothing was enrolled. */
+  /** px said this board's workspace has no such account, so nothing was enrolled. */
   notApplicable?: boolean;
 }
 
-const outcome = (status: AgentSessionEnrollmentOutcome["status"], summary: string, details: string[] = []): AgentSessionEnrollmentOutcome =>
+const outcome = (status: BoardMembershipOutcome["status"], summary: string, details: string[] = []): BoardMembershipOutcome =>
   ({ status, summary, details, changedFiles: [], wroteNothing: true });
 
 export const agentEnrollmentDisabled = (): boolean => process.env[AGENT_ENROLLMENT_SKIP_ENV]?.trim() === "1";
 
 /** The linked Plane board this repo binds, or why there is nothing to enrol. */
-function binding(repoRoot: string): Binding | string {
-  if (agentEnrollmentDisabled()) return `Agent Session enrollment disabled by ${AGENT_ENROLLMENT_SKIP_ENV}`;
+function binding(kind: BoardMembership, repoRoot: string): Binding | string {
+  if (agentEnrollmentDisabled()) return `${kind.what} disabled by ${AGENT_ENROLLMENT_SKIP_ENV}`;
   try {
     const project = JSON.parse(readFileSync(join(repoRoot, ".project.json"), "utf8"));
     const provider = project?.ticket_provider;
@@ -71,15 +111,15 @@ function binding(repoRoot: string): Binding | string {
   }
 }
 
-function recordPath(board: Binding): string {
+function recordPath(kind: BoardMembership, board: Binding): string {
   const stateHome = process.env.XDG_STATE_HOME || join(homedir(), ".local", "state");
-  return join(stateHome, "pjangler", "agent-session-enrollment", `${board.board_id}.json`);
+  return join(stateHome, "pjangler", kind.slug, `${board.board_id}.json`);
 }
 
 /** The confirmation record for this exact binding, or null. */
-function readRecord(board: Binding): { enrolled_at: string; role: unknown } | null {
+function readRecord(kind: BoardMembership, board: Binding): { enrolled_at: string; role: unknown } | null {
   try {
-    const record = JSON.parse(readFileSync(recordPath(board), "utf8"));
+    const record = JSON.parse(readFileSync(recordPath(kind, board), "utf8"));
     const matches = record.board_id === board.board_id && record.workspace === board.workspace && record.identifier === board.identifier;
     if (!matches || !MEMBER_ROLES.includes(record.role) || typeof record.enrolled_at !== "string" || !record.enrolled_at) return null;
     return record;
@@ -100,8 +140,8 @@ function confirmed(result: any, board: Binding): { role: unknown; action: string
   return verified ? { role: entry.role, action: entry.action } : null;
 }
 
-function writeRecord(board: Binding, userId: unknown, role: unknown, action: string): string | null {
-  const path = recordPath(board);
+function writeRecord(kind: BoardMembership, board: Binding, userId: unknown, role: unknown, action: string): string | null {
+  const path = recordPath(kind, board);
   const tmp = `${path}.${randomUUID()}.tmp`;
   try {
     mkdirSync(dirname(path), { recursive: true });
@@ -116,25 +156,24 @@ function writeRecord(board: Binding, userId: unknown, role: unknown, action: str
 }
 
 /**
- * Enrol the Agent Session user on the linked board through px, and record it
- * once px confirms. Never throws. A dry run runs nothing.
+ * Put one account on the linked board through px, and record it once px confirms. Never throws. A dry run runs nothing.
  */
-export function ensureAgentSessionEnrollment(ctx: Pick<Context, "repoRoot" | "dryRun">): AgentSessionEnrollmentOutcome {
+export function ensureBoardMembership(kind: BoardMembership, ctx: Pick<Context, "repoRoot" | "dryRun">): BoardMembershipOutcome {
   try {
-    return enrollAgentSession(ctx);
+    return enrol(kind, ctx);
   } catch (error) {
-    return outcome("blocked", `Agent Session enrollment failed: ${error instanceof Error ? error.message : String(error)}`);
+    return outcome("blocked", `${kind.what} failed: ${error instanceof Error ? error.message : String(error)}`);
   }
 }
 
-function enrollAgentSession(ctx: Pick<Context, "repoRoot" | "dryRun">): AgentSessionEnrollmentOutcome {
-  const board = binding(ctx.repoRoot);
+function enrol(kind: BoardMembership, ctx: Pick<Context, "repoRoot" | "dryRun">): BoardMembershipOutcome {
+  const board = binding(kind, ctx.repoRoot);
   if (typeof board === "string") return outcome("skipped", board);
   const bin = process.env.PX_BIN?.trim() || "px";
   // Address the board by its UUID, never the mutable identifier: a renamed or
   // reassigned identifier would otherwise enrol the user on a different board
   // before pj could notice (review finding on d1e47dc).
-  const args = ["identity", "enroll", "--agent-session", "--workspace", board.workspace, "--board", board.board_id, "--apply", "--json"];
+  const args = [...kind.px, "--workspace", board.workspace, "--board", board.board_id, "--apply", "--json"];
   if (ctx.dryRun) return outcome("applied", `would run ${bin} ${args.join(" ")}`, ["dry run: nothing was run"]);
 
   const run = spawnSync(bin, args, { cwd: ctx.repoRoot, encoding: "utf8", shell: false, timeout: PX_TIMEOUT_MS, maxBuffer: 4 * 1024 * 1024 });
@@ -155,48 +194,52 @@ function enrollAgentSession(ctx: Pick<Context, "repoRoot" | "dryRun">): AgentSes
     return outcome("blocked", "px enrollment returned invalid JSON", [tail]);
   }
   if (result?.ok === true && result.applicable === false) {
-    return { ...outcome("skipped", `Agent Session not enrolled on ${board.identifier}: ${String(result.reason || "px reports no Agent Session identity for this workspace")}`), notApplicable: true };
+    return { ...outcome("skipped", `${kind.who} not enrolled on ${board.identifier}: ${String(result.reason || `px reports no ${kind.who} identity for this workspace`)}`), notApplicable: true };
   }
 
   const membership = confirmed(result, board);
-  if (!membership) return outcome("blocked", "px did not confirm Agent Session membership", [tail]);
-  const failure = writeRecord(board, result.user?.id, membership.role, membership.action);
+  if (!membership) return outcome("blocked", `px did not confirm ${kind.who} membership`, [tail]);
+  const failure = writeRecord(kind, board, result.user?.id, membership.role, membership.action);
   if (failure) return outcome("blocked", `Could not save enrollment record: ${failure}`);
-  return outcome(membership.action === "unchanged" ? "noop" : "applied", `Agent Session membership ${membership.action} for ${board.identifier}`);
+  return outcome(membership.action === "unchanged" ? "noop" : "applied", `${kind.who} membership ${membership.action} for ${board.identifier}`);
 }
 
-export function createBoardAgentSessionEnrollmentChecks(): RecipeOwnedCheck[] {
+export function createBoardMembershipChecks(): RecipeOwnedCheck[] {
+  return BOARD_MEMBERSHIPS.map(membershipCheck);
+}
+
+function membershipCheck(kind: BoardMembership): RecipeOwnedCheck {
   // Project-scoped: it is about this project's board, not $HOME (pjan-84 holds
   // host scope to the $HOME rules). It never fails, so it can never gate a project.
-  const base = { id: BOARD_AGENT_SESSION_ENROLLMENT_ID, title: TITLE, scope: "project" as const };
-  return [{
+  const base = { id: kind.id, title: kind.title, scope: "project" as const };
+  return {
     ...base,
     audit(ctx) {
-      const board = binding(ctx.repoRoot);
+      const board = binding(kind, ctx.repoRoot);
       if (typeof board === "string") return { ...base, status: "skip", summary: board, details: [], fixable: false };
       // The record is px's confirmation, kept so the audit stays offline and fast.
       // It can go stale (membership removed later); migrate always re-asks px.
-      const record = readRecord(board);
+      const record = readRecord(kind, board);
       if (record) {
         return {
           ...base,
           status: "pass",
-          summary: `Agent Session membership of ${board.identifier} confirmed by px on ${record.enrolled_at}`,
-          details: [`pj migrate ${BOARD_AGENT_SESSION_ENROLLMENT_ID} re-checks it against Plane`],
+          summary: `${kind.who} membership of ${board.identifier} confirmed by px on ${record.enrolled_at}`,
+          details: [`pj migrate ${kind.id} re-checks it against Plane`],
           fixable: false,
         };
       }
       return {
         ...base,
         status: "warn",
-        summary: `Agent Session membership of ${board.identifier} is not confirmed`,
-        details: [`run pj migrate ${BOARD_AGENT_SESSION_ENROLLMENT_ID}`, "it enrols the user through px (identity enroll, Agent Session preset)"],
+        summary: `${kind.who} membership of ${board.identifier} is not confirmed`,
+        details: [`run pj migrate ${kind.id}`, `it adds the account through px (${kind.px.join(" ")})`],
         fixable: true,
       };
     },
     migrate(ctx) {
-      const { notApplicable: _notApplicable, ...result } = ensureAgentSessionEnrollment(ctx);
+      const { notApplicable: _notApplicable, ...result } = ensureBoardMembership(kind, ctx);
       return { ...base, ...result };
     },
-  }];
+  };
 }

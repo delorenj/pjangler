@@ -13,7 +13,7 @@ after(() => rmSync(dir, { recursive: true, force: true }));
 const bundle = join(dir, "rule.mjs");
 bundleSrc({ entryPoints: [join(root, "src/parity/board-enrollment.ts")], outfile: bundle });
 const runner = join(dir, "runner.mjs");
-writeFileSync(runner, `import { ensureAgentSessionEnrollment, createBoardAgentSessionEnrollmentChecks } from ${JSON.stringify(bundle)}; const ctx = {repoRoot: process.env.REPO, dryRun: process.env.DRY === '1'}; console.log(JSON.stringify(process.env.AUDIT === '1' ? createBoardAgentSessionEnrollmentChecks()[0].audit(ctx) : ensureAgentSessionEnrollment(ctx)));`);
+writeFileSync(runner, `import { ensureBoardMembership, createBoardMembershipChecks, BOARD_MEMBERSHIPS } from ${JSON.stringify(bundle)}; const kind = BOARD_MEMBERSHIPS[process.env.KIND === 'owner' ? 1 : 0]; const ctx = {repoRoot: process.env.REPO, dryRun: process.env.DRY === '1'}; console.log(JSON.stringify(process.env.AUDIT === '1' ? createBoardMembershipChecks().find((check) => check.id === kind.id).audit(ctx) : ensureBoardMembership(kind, ctx)));`);
 const px = join(dir, "px.cjs");
 writeFileSync(px, `#!${process.execPath}\nconst fs=require('node:fs'); fs.appendFileSync(process.env.LOG,JSON.stringify(process.argv.slice(2))+'\\n'); if(process.env.MODE==='exit') process.exit(1); if(process.env.MODE==='archived') { console.log(JSON.stringify({ok:false,error:'archived, so an employee there would read an empty board: TEST',code:'board_archived',boards:['TEST']})); process.exit(1); } if(process.env.MODE==='refused') { console.log(JSON.stringify({ok:false,error:'token rejected',code:'auth'})); process.exit(1); } if(process.env.MODE==='bad') { console.log('bad'); process.exit(0); } if(process.env.MODE==='false') { console.log(JSON.stringify({ok:false})); process.exit(0); } if(process.env.MODE==='inapplicable') { console.log(JSON.stringify({ok:true,applicable:false,reason:'outside workspace'})); process.exit(0); } console.log(JSON.stringify({ok:true,applied:true,user:{id:'user'},boards:[{identifier:'TEST',project_id:'board-1',role:15,action:process.env.MODE==='unchanged'?'unchanged':'created'}],verified:{boards:[{identifier:'TEST',project_id:'board-1'}]}}));`);
 chmodSync(px, 0o755);
@@ -22,12 +22,25 @@ function fixture(name, manifest = {status:"active"}) {
   writeFileSync(join(repo, ".project.json"), JSON.stringify({...manifest,ticket_provider:{type:"plane",state:"linked",board_id:"board-1",workspace:"33god",identifier:"TEST"}}));
   const state = join(repo, "state"), log = join(repo, "calls");
   const run = (extra = {}) => { const r = spawnSync(process.execPath, [runner], {encoding:"utf8",env:hermeticEnv({REPO:repo,LOG:log,PX_BIN:px,XDG_STATE_HOME:state,PJ_SKIP_AGENT_ENROLLMENT:undefined,...extra})}); assert.equal(r.status,0,r.stderr); return JSON.parse(r.stdout); };
-  return {run, repo, log, record:join(state,"pjangler/agent-session-enrollment/board-1.json")};
+  return {run, repo, log, record:join(state,"pjangler/agent-session-enrollment/board-1.json"), ownerRecord:join(state,"pjangler/owner-membership/board-1.json")};
 }
 test("verified creation reconciles again rather than trusting a stale record", () => {
   const f=fixture("create"); assert.equal(f.run().status,"applied");
   assert.deepEqual(JSON.parse(readFileSync(f.log,"utf8").trim()),["identity","enroll","--agent-session","--workspace","33god","--board","board-1","--apply","--json"]);
   assert.equal(JSON.parse(readFileSync(f.record,"utf8")).user_id,"user"); assert.equal(f.run({MODE:"unchanged",PX_AGENT_KEY_REF:"different-ref"}).status,"noop"); assert.equal(f.run().status,"applied", "removed membership is restored"); assert.equal(f.run({MODE:"inapplicable",PX_AGENT_KEY_REF:"none"}).status,"skipped"); assert.equal(f.run({DRY:"1"}).status,"applied"); assert.equal(readFileSync(f.log,"utf8").trim().split("\n").length,4); assert.equal(f.run({AUDIT:"1"}).status,"pass", "a confirmed record passes the offline audit"); rmSync(f.record); assert.equal(f.run({AUDIT:"1"}).status,"warn", "no record: membership is not confirmed");
+});
+test("PJAN-267: the operator is put on the board by px ensure-owner, with its own record and the same switch", () => {
+  const f = fixture("owner");
+  assert.equal(f.run({KIND:"owner",AUDIT:"1"}).status, "warn");
+  assert.equal(f.run({KIND:"owner",DRY:"1"}).status, "applied"); assert.equal(existsSync(f.log), false);
+  assert.equal(f.run({KIND:"owner",PJ_SKIP_AGENT_ENROLLMENT:"1"}).status, "skipped"); assert.equal(existsSync(f.log), false);
+  const applied = f.run({KIND:"owner"});
+  assert.equal(applied.status, "applied"); assert.match(applied.summary, /^Operator membership created for TEST$/);
+  assert.deepEqual(JSON.parse(readFileSync(f.log,"utf8").trim()), ["identity","ensure-owner","--workspace","33god","--board","board-1","--apply","--json"]);
+  assert.ok(existsSync(f.ownerRecord)); assert.equal(existsSync(f.record), false, "the Agent Session record is separate");
+  assert.equal(f.run({KIND:"owner",AUDIT:"1"}).status, "pass"); assert.equal(f.run({AUDIT:"1"}).status, "warn");
+  const na = fixture("owner-na").run({KIND:"owner",MODE:"inapplicable"});
+  assert.equal(na.notApplicable, true); assert.match(na.summary, /^Operator not enrolled on TEST: outside workspace$/);
 });
 test("unchanged membership records noop",()=>{const f=fixture("unchanged"); assert.equal(f.run({MODE:"unchanged"}).status,"noop"); assert.ok(existsSync(f.record));});
 for (const mode of ["exit","false","bad","missing"]) test(`${mode} blocks without record`,()=>{const f=fixture(mode); assert.equal(f.run(mode === "missing" ? {PX_BIN:join(dir,"missing-px")} : {MODE:mode}).status,"blocked"); assert.equal(existsSync(f.record),false);});
@@ -73,8 +86,8 @@ test("synchronous spawn exception is blocked and never records membership", () =
 });
 
 test("unexpected enrollment exceptions are reported as blocked", async () => {
-  const { ensureAgentSessionEnrollment } = await import(bundle);
-  const result = ensureAgentSessionEnrollment({ get repoRoot() { throw new Error("fixture failure"); }, dryRun:false });
+  const { ensureBoardMembership, BOARD_MEMBERSHIPS } = await import(bundle);
+  const result = ensureBoardMembership(BOARD_MEMBERSHIPS[0], { get repoRoot() { throw new Error("fixture failure"); }, dryRun:false });
   assert.equal(result.status, "blocked");
   assert.match(result.summary, /fixture failure/);
   assert.deepEqual(result.changedFiles, []);
@@ -131,9 +144,13 @@ test("real init links before enrolling, reruns idempotently, and keeps exception
       for (const result of [first, second, failure]) assert.equal(result.ok, true, JSON.stringify(result.errors));
       assert.ok(failure.warnings.some((warning) => warning.includes("board.agent-session-enrollment")));
       const invocations = readFileSync(log,"utf8").trim().split("\n").map(JSON.parse);
-      assert.equal(invocations.length, 3);
+      assert.equal(invocations.length, 6, "each init asks for both accounts");
       assert.ok(invocations.every((call) => call.state === "linked"));
       assert.deepEqual(invocations[0].argv.slice(0,3), ["identity","enroll","--agent-session"]);
+      assert.deepEqual(invocations[1].argv.slice(0,2), ["identity","ensure-owner"]);
+      assert.ok(failure.warnings.some((warning) => warning.includes("board.owner-membership")));
+      assert.deepEqual(readdirSync(join(state,"pjangler/owner-membership")), ["board-1.json"]);
+      assert.equal(second.phases.find((phase) => phase.id === "project.optional:owner-membership").status, "unchanged");
       assert.equal(JSON.parse(readFileSync(join(state,"pjangler/agent-session-enrollment/board-1.json"),"utf8")).px_action, "unchanged");
       assert.deepEqual(readdirSync(join(state,"pjangler/agent-session-enrollment")), ["board-1.json"]);
       assert.equal(second.phases.find((phase) => phase.id === "project.optional:agent-session-enrollment").status, "unchanged");
@@ -148,7 +165,7 @@ test("real init links before enrolling, reruns idempotently, and keeps exception
       assert.equal(JSON.parse(readFileSync(manifestPath,"utf8")).ticket_provider.workspace, invalid.workspace);
       assert.equal(calls.filter((actions) => actions.includes("registry.upsert")).length, finalizersBefore + 1);
       assert.equal(exceptional.phases.find((phase) => phase.id === "project.registry:finalizer").status, "unchanged");
-      assert.equal(readFileSync(log,"utf8").trim().split("\n").length, 3, "exception cannot execute px");
+      assert.equal(readFileSync(log,"utf8").trim().split("\n").length, 6, "exception cannot execute px");
     } finally {
       for (const [key, value] of saved) {
         if (value === undefined) delete process.env[key];
