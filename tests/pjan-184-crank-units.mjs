@@ -408,7 +408,7 @@ try {
 
       // Both sides, ONE memory file: whatever pj writes the engine's resolve_panes reads, and back.
       // Skipped where the engine is not installed (CI); on the dev box this is the real module.
-      const engineBin = join(process.env.HOME ?? "", ".agents/tools/jev-clairic/bin");
+      const engineBin = join(process.env.HOME ?? "", "code/33GOD/crank/bin");
       if (existsSync(join(engineBin, "zcrank_identity.py"))) {
         const engine = (cache, panesJson, now) => {
           const py = [

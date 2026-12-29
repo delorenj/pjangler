@@ -73,7 +73,7 @@ try {
     const store = redis({ port: rs.port });
     const WT = "WRONGTYPE Operation against a key holding the wrong kind of value";
     throws(() => store.tabRoot("victim"), new RegExp(`^Redis error reply at 127\\.0\\.0\\.1:${rs.port}: ${WT} \\(HGET zcrank:tab:victim root\\)$`));
-    // the rule is the arbiter's, and the arbiter reads with pcall (jev-clairic engine-4, 2026-11-18): a
+    // the rule is the arbiter's, and the arbiter reads with pcall (crank.lua engine-4, 2026-11-18): a
     // wrong-typed registry key is ABSENT to the rule (not "1"), so that tab reads closed and one
     // malformed key no longer fails every pane's resolve. The error reply is not swallowed for the
     // operator's own reads above (tabRoot/tabInterval/getKey/logRows still throw).

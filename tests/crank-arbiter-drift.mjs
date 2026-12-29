@@ -11,7 +11,7 @@ import { VENDORED_ARBITER_DIR, composeArbiter } from "./helpers/crank-arbiter.mj
 
 const home = operatorHome();
 const sources = {
-  "crank.lua": join(home, ".agents", "tools", "jev-clairic", "bin", "crank.lua"),
+  "crank.lua": join(home, "code", "33GOD", "crank", "bin", "crank.lua"),
   "statekit_prelude.lua": join(home, "code", "33GOD", "bloodbank", "services", "agent-hooks", "core", "statekit_prelude.lua"),
 };
 

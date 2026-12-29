@@ -64,3 +64,28 @@ writeFileSync(join(weekly, "2026-12-13.delivery.json"), JSON.stringify({ week_en
 const last = lastDelivery(join(tmp, "deliv"), base, "sample");
 assert.equal(last.week_end, "2026-12-13");
 assert.match(deliveryText(on.activity_report.delivery, last), /week ending 2026-12-13 drafted \("Texts work"\)/);
+// Refusals and fallbacks: every one leaves the files alone or says "unknown", never a guess.
+{
+  const { cron } = await import(outfile);
+  assert.equal(cron("23:05"), "5 23 * * *");
+  assert.throws(() => cron("24:00"), /HH:MM/);
+  assert.throws(() => deliveryBlock(base, { account: "op@example.com", to: [] }), /at least one address/);
+  assert.equal(deliveryBlock({ activity_report: { delivery: { ...on.activity_report.delivery, day: "wed" } } }, {}).activity_report.delivery.day, "wed");
+  assert.throws(() => renderManifest(tmp, "Not A Slug", updated, "/bin/true"), /Invalid project slug/);
+  assert.equal(parse(renderManifest(tmp, "example", { activity_report: { timezone: "UTC" } }, "/bin/true")).candybar.timezone, "UTC");
+  assert.equal(parse(renderManifest(tmp, "example", {}, "/bin/true")).candybar.schedule, "30 3 * * *");
+  await assert.rejects(change(dir, "example", true, undefined, api, join(tmp, "missing"), register), /activity-report init/);
+  const kept = ["example/.project.json", "example/.candybars/daily-update-example.candybar.toml"].map((file) => join(tmp, file));
+  const was = kept.map((file) => readFileSync(file, "utf8"));
+  await assert.rejects(change(dir, "example", true, undefined, { ...api, list: async () => [] }, "/bin/true", register), /found 0/);
+  await assert.rejects(change(dir, "example", true, "05:00", api, "/bin/true", register), /readback mismatch/);
+  assert.deepEqual(kept.map((file) => readFileSync(file, "utf8")), was);
+  assert.equal(lastDelivery(join(tmp, "deliv"), {}, "sample"), null);
+  mkdirSync(join(tmp, "deliv", "rt", "blank", "weekly"), { recursive: true });
+  assert.equal(lastDelivery(join(tmp, "deliv"), base, "blank"), null);
+  assert.match(deliveryText({ account: "op@example.com" }, null), /weekly email mon: draft in op@example\.com to ; none yet/);
+  assert.match(deliveryText({ day: "fri", account: "a@b.co", to: ["c@d.co"], cc: [] }, { week_end: "2026-12-06", state: "quiet" }), /to c@d\.co; week ending 2026-12-06 quiet$/);
+  assert.equal(lastRunText({ status: "failure", created_at: "T1" }), "last run failure at T1");
+  assert.equal(lastRunText({ outcome: "ok", at: "T2" }), "last run ok at T2");
+  assert.equal(lastRunText({ id: 1 }), "last run ?");
+}

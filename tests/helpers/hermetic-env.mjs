@@ -296,7 +296,7 @@ export function suiteGrants(suite, { required = false } = {}) {
  */
 export const OPERATOR_HOME_READERS = new Map([
   ["tests/crank-arbiter-drift.mjs",
-    "compares the vendored crank arbiter (tests/data/crank-arbiter) with the installed sources (~/.agents/tools/jev-clairic/bin/crank.lua, bloodbank's statekit_prelude.lua), read-only; skipped when they are not installed (CI)"],
+    "compares the vendored crank arbiter (tests/data/crank-arbiter) with the installed sources (~/code/33GOD/crank/bin/crank.lua, bloodbank's statekit_prelude.lua), read-only; skipped when they are not installed (CI)"],
   ["tests/pjan-67-trusted-lifecycle-regressions.mjs",
     "locates the UV-tool Copier under the OS account home (~/.local/share/uv/tools/copier and its canonical ~/.local/bin/copier entry point, read-only), the same anchor src/lifecycle/preflight.ts trusts via userInfo(); a PATH or HOME lookup would find a different, untrusted copier. Its shim-skip case never writes ~/.local/share/mise/shims: it runs that one server under bwrap with a fixture directory bind-mounted over it (skipped without bwrap or without the directory)"],
   ["tests/pjan-67-lifecycle-preflight-regressions.mjs",

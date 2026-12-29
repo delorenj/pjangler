@@ -66,6 +66,8 @@ const GATES = [
 const SUITES = [
   "tests/pjan-264-binding-regressions.mjs",
   "tests/daily-update.mjs",
+  "tests/crank-cli-surface.mjs",
+  "tests/domain-views.mjs",
   "tests/pjan-247-graveyard-regressions.mjs",
   "tests/usage-portability.test.mjs",
   "tests/pjan-165-import-regressions.mjs",

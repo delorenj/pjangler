@@ -267,7 +267,7 @@ export function redis(deps: { shell?: Shell; host?: string; port?: number } = {}
     return result.stdout.replace(/\r?\n$/, "");
   };
   const lines = (out: string): string[] => out.split("\n").map((line) => line.replace(/\r$/, "")).filter(Boolean);
-  // The crank arbiter (a Redis Functions library, bin/crank.lua in ~/.agents jev-clairic) is the ONLY
+  // The crank arbiter (a Redis Functions library, bin/crank.lua in delorenj/crank) is the ONLY
   // writer of crank state and the ONLY copy of the on/off + interval rule. Redis forgets functions
   // when it loses its dataset, so a "Function not found" reply is met ONCE with `zcrankctl
   // arbiter-load` and a retry; with no zcrankctl on PATH (or a load that fails) the error names the fix.
