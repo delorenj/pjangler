@@ -7,7 +7,7 @@ import { fileURLToPath } from "node:url";
  * shapes the real one prints and logs every call as {args, input}:
  *   - `policy` resolves project block > crank.toml > default, enough for what pj shows
  *   - everything else prints `crank: <args>`, or `[]` with --json
- * `answers` overrides a command: {sessions: {code, stdout, stderr}}. How crank itself decides is
+ * `answers` overrides a command: {sessions: {code, stdout, stderr, hang}}. How crank itself decides is
  * tested in its own repo.
  */
 export function fakeCrank(dir) {
@@ -25,6 +25,7 @@ if (answer) {
   process.stdout.write(answer.stdout ?? "");
   process.stderr.write(answer.stderr ?? "");
   process.exitCode = answer.code ?? 0;
+  if (answer.hang) setInterval(() => {}, 1000);
 } else if (args[0] === "policy") {
   const globalPath = join(process.env.XDG_CONFIG_HOME, "33god", "crank.toml");
   const own = JSON.parse(fs.readFileSync(join(args[args.indexOf("--root") + 1], ".project.json"), "utf8")).crank;

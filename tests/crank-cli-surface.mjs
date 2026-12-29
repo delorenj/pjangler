@@ -174,6 +174,8 @@ try {
     assert.match(out.stdout, /not attached: terminal_9: already ended/);
     crank.answer({ attach: { code: 1, stderr: "✗ Candybar list failed\n" } });
     await refuses(["enable"], /Candybar list failed/);
+    crank.answer({ sessions: { hang: true } });
+    assert.match(run(["status"], { env: { CRANK_DEADLINE_MS: "1500" } }).stdout, /sessions unknown: .*crank sessions was stopped: no answer in time/);
     crank.answer({});
     assert.equal(run(["config", "unset", "zellij_session", "--global"]).status, 0);
     run(["config", "set", "interval", "20m"]);

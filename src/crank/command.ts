@@ -25,17 +25,23 @@ export function forwardCrank(args: string[]): number {
   return run.status ?? 1;
 }
 
-/** Run crank and collect what it prints. `failure` is set when it exited non-zero. */
+const DEADLINE_MS = 60_000;
+
+/** Run crank and collect what it prints. `failure` is set when it exited non-zero, or gave no answer in a
+ *  minute: the dashboard must never hang on it. */
 export function runCrank(args: string[], input = ""): Promise<{ stdout: string; failure?: string }> {
   return new Promise((done, reject) => {
-    const child = spawn(crankBin(), args, { stdio: "pipe" });
+    const child = spawn(crankBin(), args, { stdio: "pipe", timeout: Number(process.env.CRANK_DEADLINE_MS) || DEADLINE_MS, killSignal: "SIGKILL" });
     let stdout = "";
     let stderr = "";
     child.stdout.on("data", (chunk) => (stdout += chunk));
     child.stderr.on("data", (chunk) => (stderr += chunk));
     child.stdin.on("error", () => {}); // crank may exit without reading it
     child.on("error", () => reject(missing()));
-    child.on("close", (code) => done(code === 0 ? { stdout } : { stdout, failure: stderr.trim().replace(/^✗ /, "") || `crank ${args[0]} exited ${code}` }));
+    child.on("close", (code) => {
+      const why = child.killed ? `crank ${args[0]} was stopped: no answer in time` : stderr.trim().replace(/^✗ /, "") || `crank ${args[0]} exited ${code}`;
+      done(code === 0 ? { stdout } : { stdout, failure: why });
+    });
     child.stdin.end(input);
   });
 }
