@@ -27,7 +27,7 @@
 import { readFileSync, readdirSync, readlinkSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, join } from "node:path";
-import { ZCRANK_SESSION, defaultShell, parseListPanes, projectIdentity, runListPanes, type IdentityBudget, type IdentityCache, type Shell } from "./index";
+import { ZCRANK_SESSION, defaultShell, parseListPanes, projectIdentity, runListPanes, type IdentityBudget, type IdentityCache, type Shell } from "./zellij";
 
 // ---------------------------------------------------------------------------
 // Agent classification (port of deckard-mux/src/proc.rs `AGENT_CLIS` / `agent_cli`)

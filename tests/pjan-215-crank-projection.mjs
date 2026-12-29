@@ -1,16 +1,14 @@
 import "./helpers/hermetic-suite.mjs";
-// PJAN-215: crank v2's live projection in Redis. A v2 binding (one crank per agent session, its own
-// Candybar) is mirrored by the arbiter (crank.lua crank_attach / crank_fire / crank_end / crank_get)
-// into crank:b:<binding> + crank:idx:pane:<session>:<pane>, which the shell prompt reads in the same
-// pipelined round trip as the legacy crank:p hash.
+// PJAN-215: a crank binding (one per agent session, with its own Candybar) as Redis holds it. crank
+// writes crank:b:<binding> and the crank:idx:pane:<session>:<pane> pointer through crank.lua; the
+// shell prompt reads them back with crank_get.
 //
-// Pinned here, against a throwaway redis-server running the vendored arbiter:
-//   - attach is idempotent (since kept, no edge), fire stamps last_fire and re-creates an expired hash,
-//     an interval change in the v2 grammar (7m, 2h) is an edge and moves the TTL, end drops the pointer
-//   - the legacy engine cannot clobber a v2 pane: crank_scan and crank_apply never touch crank:b/idx
+// Pinned here, against a throwaway redis-server running the vendored crank.lua:
+//   - attach is idempotent (since kept, no edge); a fire stamps last_fire and re-creates an expired
+//     hash; an interval change is an edge and moves the TTL; end drops the pointer and stays ended
 //   - crank_get refuses a pointer whose hash now names another pane
-//   - the prompt: a bound pane renders from the binding (wins over the legacy hash), counts down to
-//     next_due, goes "stalled" after two intervals + 5m, and an arbiter without crank_get falls back
+//   - the prompt: a bound pane renders from its binding, counts down on its own cron, and reads as
+//     stalled after two intervals + 5m; no crank_get, no segment
 // Never 6379: the live Redis.
 
 import assert from "node:assert/strict";
@@ -73,7 +71,7 @@ await test("crankFromBinding: empty reply is no binding; a binding is ON with it
   assert.equal(crankFromBinding(undefined, 0), undefined);
   const now = 1_800_000_000_000;
   const state = crankFromBinding({ binding: NAME, interval: "7m", since: String(now - 3_600_000), last_fire: String(now - 60_000), next_due: String(now + 120_000) }, now);
-  assert.deepEqual(state, { enabled: true, scope: "session", interval: "7m", intervalMs: 420_000, onSinceMs: now - 3_600_000, lastRunMs: now - 60_000, nextDueMs: now + 120_000, engineScanMs: now - 60_000 });
+  assert.deepEqual(state, { interval: "7m", intervalMs: 420_000, onSinceMs: now - 3_600_000, nextDueMs: now + 120_000, lastBeatMs: now - 60_000 });
   assert.equal(formatCrank(state, now), "⚡ crank ↑1h ↻7m ⏳2m");
 });
 
@@ -106,7 +104,7 @@ await test("a reclock restarts the stall clock; an expired pointer is stalled, n
   const reclocked = crankFromBinding({ binding: NAME, interval: "5m", since: String(now - 3 * 3_600_000), last_fire: String(now - 2 * 3_600_000), reclocked_ms: String(now - 60_000) }, now);
   assert.equal(reclocked.stalled, undefined);
   const expired = crankFromBinding({ binding: NAME, pane: "terminal_19", expired: "1" }, now);
-  assert.deepEqual(expired, { enabled: true, scope: "session", stalled: true });
+  assert.deepEqual(expired, { stalled: true });
   assert.equal(formatCrank(expired, now), "⚠ crank stalled");
 });
 
@@ -180,15 +178,6 @@ try {
     rs.cli("DEL", "crank:idx:pane:Workspace:terminal_7");
   });
 
-  await test("the legacy engine cannot clobber a v2 pane: crank_scan and crank_apply leave crank:b and its pointer alone", () => {
-    const before = hash(bkey);
-    rs.cli("FCALL", "crank_scan", "0", JSON.stringify({ session: "Workspace", panes: [{ pane: "terminal_19", tab: "pjangler", tab_key: "pjangler", keys: [], owners: [] }] }), "zcrank");
-    rs.cli("FCALL", "crank_scan", "0", JSON.stringify({ session: "Workspace", panes: [] }), "zcrank");
-    rs.cli("FCALL", "crank_apply", "0", JSON.stringify([{ op: "tab", key: "pjangler", enabled: false }]), "pj");
-    assert.deepEqual(hash(bkey), before);
-    assert.equal(rs.cli("GET", ptr), NAME);
-  });
-
   await test("a fire after the hash expired re-creates it (cause reappear) from the facts it carries", () => {
     rs.cli("DEL", bkey);
     const out = fcall("crank_fire", facts({ interval: "2h" }));
@@ -255,7 +244,7 @@ try {
   });
 
   await test("a malformed binding name is refused", () => {
-    assert.equal(fcall("crank_attach", facts({ binding: "zcrank:tab:x" })).error, "binding must be crank-<cli>-<sid8>-<pid>");
+    assert.equal(fcall("crank_attach", facts({ binding: "invalid" })).error, "binding must be crank-<cli>-<sid8>-<pid>");
   });
 
   // -------------------------------------------------------------------------
@@ -264,35 +253,23 @@ try {
 
   const paneEnv = { ZELLIJ_SESSION_NAME: "Workspace", ZELLIJ_PANE_ID: "19", ZCRANK_REDIS_HOST: "127.0.0.1", ZCRANK_REDIS_PORT: String(rs.port) };
 
-  await test("prompt: a bound pane renders from its binding, over the legacy hash the engine wrote OFF", async () => {
+  await test("prompt reads a bound pane and omits an ended binding", async () => {
     fcall("crank_attach", facts({ binding: N4 }));
-    rs.cli("FCALL", "crank_scan", "0", JSON.stringify({ session: "Workspace", panes: [{ pane: "terminal_19", tab: "pjangler", tab_key: "pjangler", keys: [], owners: [] }] }), "zcrank");
-    assert.equal(hash("crank:p:Workspace:terminal_19").on, "0");
     const state = await readPaneCrank(paneEnv, Date.now());
-    assert.equal(state.scope, "session");
-    assert.equal(state.enabled, true);
     assert.equal(state.interval, "5m");
-  });
-
-  await test("prompt: once the binding ends the legacy hash decides again", async () => {
     fcall("crank_end", { binding: N4, reason: "explicit" });
-    const state = await readPaneCrank(paneEnv, Date.now());
-    assert.equal(state.enabled, false);
-    assert.equal(state.scope, "tab");
+    assert.equal(await readPaneCrank(paneEnv, Date.now()), undefined);
   });
 
-  await test("prompt: an arbiter without crank_get (not reloaded yet) falls back to the legacy hash", async () => {
+  await test("prompt omits state when crank_get is unavailable", async () => {
     const bare = await startThrowawayRedis({ arbiter: false });
     try {
-      bare.cli("HSET", "crank:p:Workspace:terminal_19", "on", "1", "decided_by", "tab", "interval", "5m", "since", String(Date.now() - 60_000));
-      bare.cli("HSET", "crank:engine", "scan_ms", String(Date.now()), "session", "Workspace");
-      const state = await readPaneCrank({ ...paneEnv, ZCRANK_REDIS_PORT: String(bare.port) }, Date.now());
-      assert.equal(state.enabled, true);
-      assert.equal(state.scope, "tab");
+      assert.equal(await readPaneCrank({ ...paneEnv, ZCRANK_REDIS_PORT: String(bare.port) }, Date.now()), undefined);
     } finally {
       await bare.stop();
     }
   });
+
 } finally {
   await rs.stop();
 }

@@ -3,15 +3,13 @@ import "./helpers/hermetic-suite.mjs";
 //   - the cache contract: a foreign/garbage/wrong-version cache is ignored, an expired one is
 //     hidden, a stale one is shown AND refreshed;
 //   - the refresh lock: exclusive, and a dead child's lock is taken over;
-//   - the formatting: `<candy U+10EF0D> project/total`, `⚡ crank ↑3d4h ↻5m ⏳2m` / `◌ crank off`, parts
-//     omitted when unknown, `⚠ crank stalled` for a v2 binding whose crank stopped firing;
-//   - the LEGACY crank segment of a zellij pane (retired by crank v2, PJAN-216): read DIRECTLY from the arbiter's
-//     resolved hash (crank:p:<session>:terminal_<N>) and believed only while the engine heartbeat (crank:engine)
-//     is fresh and from this session, over a tiny RESP2 client, against a throwaway redis-server with crank.lua
-//     loaded: ON / OFF / not-watched / engine quiet = no segment / Redis down;
-//   - the refresher's halves: candybar counting, and the project's crank outside zellij (the arbiter's verdict);
-//   - end to end: the built dist/prompt.js prints the cached segments, reads crank straight from Redis in a
-//     pane, and stays silent off-project.
+//   - the formatting: `<candy U+10EF0D> project/total`, `⚡ crank ↑3d4h ↻5m ⏳2m`, parts omitted when
+//     unknown (tests/pjan-215-crank-projection.mjs holds how a binding becomes those facts);
+//   - the crank segment of a zellij pane: read live from the pane's binding on every prompt, in one
+//     command over a tiny RESP2 client, and never waited for past a hard limit;
+//   - the refresher's halves: candybar counting and the PM's identity;
+//   - end to end: the built dist/prompt.js prints the cached segments, reads crank straight from
+//     Redis in a pane, and stays silent off-project.
 
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
@@ -34,7 +32,7 @@ writeFileSync(
     `export * from ${JSON.stringify(join(root, "src/prompt-pipeline.ts"))};`,
     `export { formatPromptLine, formatPm, readProjectPm, formatMode, readProjectMode } from ${JSON.stringify(join(root, "src/prompt.ts"))};`,
     `export { normalizeMode, readPolishMetrics } from ${JSON.stringify(join(root, "src/prompt-mode.ts"))};`,
-    `export { candybarProjectName, countCandybars, readArbiterFacts, readCandybars, readCrank, readPmIdentity, sweepCacheDir, tabOnSinceMs, writeCacheAtomically } from ${JSON.stringify(join(root, "src/prompt-refresh.ts"))};`,
+    `export { candybarProjectName, countCandybars, readCandybars, readPmIdentity, sweepCacheDir, writeCacheAtomically } from ${JSON.stringify(join(root, "src/prompt-refresh.ts"))};`,
     `export { encodeCommand, parseResp, redisPipeline, replyToHash } from ${JSON.stringify(join(root, "src/crank/resp.ts"))};`,
   ].join("\n"),
 );
@@ -49,9 +47,9 @@ const {
   PIPELINE_CACHE_VERSION, PIPELINE_REFRESH_AFTER_MS, PIPELINE_EXPIRE_AFTER_MS, PIPELINE_LOCK_STALE_MS,
   pipelineCacheDir, pipelineCachePath, readPipelineCache, freshSegments, needsRefresh,
   formatCandybars, formatCrank, formatIdentity, takeRefreshLock, CANDYBAR_GLYPH, maybeRefresh, formatPromptLine, formatPm, readProjectPm,
-  countCandybars, readArbiterFacts, readCandybars, readCrank, readPmIdentity, sweepCacheDir, writeCacheAtomically, candybarProjectName,
-  formatSpan, formatCountdown, CRANK_STALL_AFTER_MS, CRANK_READ_TIMEOUT_MS,
-  crankFromArbiter, readPaneCrank, zellijPane, tabOnSinceMs,
+  countCandybars, readCandybars, readPmIdentity, sweepCacheDir, writeCacheAtomically, candybarProjectName,
+  formatSpan, formatCountdown, CRANK_READ_TIMEOUT_MS,
+  readPaneCrank, zellijPane,
   encodeCommand, parseResp, redisPipeline, replyToHash,
   formatMode, readProjectMode, normalizeMode, readPolishMetrics,
 } = kit;
@@ -78,7 +76,6 @@ function cacheFile(extra = {}) {
     writtenAtMs: NOW,
     root: projectRoot,
     candybars: { project: 3, total: 124 },
-    crank: { enabled: true, interval: "5m", scope: "tab" },
     ...extra,
   };
 }
@@ -89,13 +86,13 @@ await test("PJ_PROMPT_CACHE_DIR wins, then XDG_CACHE_HOME, then ~/.cache", () =>
   assert.equal(pipelineCacheDir({ XDG_CACHE_HOME: "/xdg" }), "/xdg/pjangler/prompt");
   assert.equal(pipelineCacheDir({ HOME: "/h" }), "/h/.cache/pjangler/prompt");
 });
-await test("one file per (root, in-a-pane or not): a pane's cache holds no crank, so panes share it; outside a pane it is separate", () => {
+await test("one file per project root regardless of pane", () => {
   const env = { PJ_PROMPT_CACHE_DIR: cacheDir };
   const a = pipelineCachePath(projectRoot, { ...env, ZELLIJ_SESSION_NAME: "Workspace", ZELLIJ_PANE_ID: "3" });
   const b = pipelineCachePath(projectRoot, { ...env, ZELLIJ_SESSION_NAME: "Workspace", ZELLIJ_PANE_ID: "4" });
   const off = pipelineCachePath(projectRoot, env);
   assert.equal(a, b, "crank is read live per pane now, so the cache is not keyed per pane id");
-  assert.notEqual(a, off, "the project-scope crank outside a pane never overwrites the pane's cache");
+  assert.equal(a, off, "all panes and non-pane prompts share the project cache");
   assert.equal(a, pipelineCachePath(projectRoot, { ...env, ZELLIJ_SESSION_NAME: "Workspace", ZELLIJ_PANE_ID: "3" }));
   assert.notEqual(off, pipelineCachePath(join(workspace, "other"), env));
 });
@@ -118,21 +115,16 @@ await test("absent, garbage, wrong version or another root's cache is ignored", 
   writeFileSync(path, JSON.stringify(cacheFile({ writtenAtMs: "soon" })));
   assert.equal(readPipelineCache(path, projectRoot), undefined);
 });
-await test("a malformed segment degrades to null alone, never the whole line", () => {
-  writeFileSync(path, JSON.stringify(cacheFile({ candybars: { project: -1, total: 2 }, crank: { enabled: "yes", scope: "tab" } })));
-  const cache = readPipelineCache(path, projectRoot);
-  assert.equal(cache.candybars, null);
-  assert.equal(cache.crank, null);
-  writeFileSync(path, JSON.stringify(cacheFile({ crank: { enabled: true, scope: "moon" } })));
-  assert.equal(readPipelineCache(path, projectRoot).crank, null);
+await test("a malformed candybar segment degrades alone", () => {
+  writeFileSync(path, JSON.stringify(cacheFile({ candybars: { project: -1, total: 2 } })));
+  assert.equal(readPipelineCache(path, projectRoot).candybars, null);
 });
 await test("fresh and stale caches are shown; an expired or future one is hidden", () => {
   const cache = cacheFile();
-  assert.deepEqual(freshSegments(cache, NOW + 1), { candybars: cache.candybars, crank: cache.crank });
-  assert.deepEqual(freshSegments(cache, NOW + PIPELINE_REFRESH_AFTER_MS + 1).crank, cache.crank);
-  assert.deepEqual(freshSegments(cache, NOW + PIPELINE_EXPIRE_AFTER_MS + 1), { candybars: null, crank: null });
-  assert.deepEqual(freshSegments(cache, NOW - PIPELINE_REFRESH_AFTER_MS - 1), { candybars: null, crank: null });
-  assert.deepEqual(freshSegments(undefined, NOW), { candybars: null, crank: null });
+  assert.deepEqual(freshSegments(cache, NOW + 1), { candybars: cache.candybars });
+  assert.deepEqual(freshSegments(cache, NOW + PIPELINE_EXPIRE_AFTER_MS + 1), { candybars: null });
+  assert.deepEqual(freshSegments(cache, NOW - PIPELINE_REFRESH_AFTER_MS - 1), { candybars: null });
+  assert.deepEqual(freshSegments(undefined, NOW), { candybars: null });
 });
 await test("refresh is wanted when absent, stale or from the future — not while fresh", () => {
   assert.equal(needsRefresh(undefined, NOW), true);
@@ -166,21 +158,20 @@ await test("segments follow the mode and the age, in order, joined by ·", () =>
   assert.equal(formatPromptLine(base), "pjangler (PJAN) · ⚙ develop · 3m", "a facts object with no mode renders the default: the segment is never omitted");
   assert.equal(formatPromptLine({ ...base, mode: { mode: "launch" } }), "pjangler (PJAN) · 🚀 launch · 3m");
   assert.equal(
-    formatPromptLine({ ...base, mode: { mode: "develop" }, candybars: { project: 3, total: 124 }, crank: { enabled: true, interval: "1h", scope: "tab" } }, NOW + 60_000),
-    `pjangler (PJAN) · ⚙ develop · 3m · ${CANDYBAR_GLYPH} 3/124 · ⚡ crank ↻1h ⏳4m`,
-    "crank is the LAST segment: a 1h tab that never ran is due at the next 5m tick",
+    formatPromptLine({ ...base, mode: { mode: "develop" }, candybars: { project: 3, total: 124 }, crank: { interval: "1h" } }, NOW + 60_000),
+    `pjangler (PJAN) · ⚙ develop · 3m · ${CANDYBAR_GLYPH} 3/124 · ⚡ crank ↻1h`,
+    "crank is the last segment",
   );
-  assert.equal(formatPromptLine({ ...base, age: undefined, mode: { mode: "develop" }, candybars: null, crank: { enabled: false, scope: "pane" } }), "pjangler (PJAN) · ⚙ develop · ◌ crank off");
+  assert.equal(formatPromptLine({ ...base, age: undefined, mode: { mode: "develop" }, candybars: null }), "pjangler (PJAN) · ⚙ develop");
 });
-await test("unknown is omitted, OFF is explicit", () => {
+await test("unknown segments are omitted", () => {
   assert.equal(CANDYBAR_GLYPH, String.fromCodePoint(0x10ef0d), "the candy glyph font's codepoint (scripts/build-prompt-font.py)");
   const fontScript = readFileSync(join(root, "scripts", "build-prompt-font.py"), "utf8");
   assert.match(fontScript, /"candy": \("candy\.svg", 0x10EF0D\)/, "the font builder puts the candy where the prompt prints it");
   assert.match(readFileSync(join(root, "assets", "prompt-glyphs", "candy.svg"), "utf8"), /<path d=/);
   assert.equal(formatCandybars({ project: 0, total: 7 }, {}), `${CANDYBAR_GLYPH} 0/7`);
   assert.equal(formatCandybars({ project: 0, total: 7 }, { PJ_PROMPT_CANDYBAR_GLYPH: "🍫" }), "🍫 0/7", "override for a machine without the font");
-  assert.equal(formatCrank({ enabled: false, interval: "5m", scope: "tab" }), "◌ crank off");
-  assert.equal(formatCrank({ enabled: true, scope: "project" }), "⚡ crank");
+  assert.equal(formatCrank({}), "⚡ crank");
 });
 await test("uptime spans: two largest units, a zero second unit dropped", () => {
   const m = 60_000, h = 60 * m, d = 24 * h;
@@ -204,37 +195,6 @@ await test("countdown: minutes, then seconds in the last minute, then now", () =
   assert.equal(formatCountdown(65 * 60_000), "1h5m");
   assert.equal(formatCountdown(6 * 3600_000), "6h");
 });
-await test("ON: uptime, interval, countdown — each from its own fact, each omitted when unknown", () => {
-  const tick = 300_000;
-  const on = { enabled: true, interval: "5m", scope: "tab", onSinceMs: NOW - (3 * 24 + 4) * 3600_000, engineScanMs: NOW - 60_000 };
-  assert.equal(formatCrank(on, NOW + 2 * 60_000 + 30_000), "⚡ crank ↑3d4h ↻5m ⏳2m");
-  assert.equal(formatCrank(on, NOW + tick - 42_000), "⚡ crank ↑3d4h ↻5m ⏳42s");
-  assert.equal(formatCrank(on, NOW), "⚡ crank ↑3d4h ↻5m ⏳now", "a tick landing on now is the cron firing");
-  assert.equal(formatCrank({ ...on, onSinceMs: undefined }, NOW + 1_000), "⚡ crank ↻5m ⏳4m");
-  // A 1h tab that ran 20m ago: next at the first tick at/after last + 55m.
-  const hourly = { enabled: true, interval: "1h", scope: "pane", lastRunMs: NOW - 20 * 60_000, onSinceMs: NOW - 22 * 60_000 };
-  assert.equal(formatCrank(hourly, NOW), "⚡ crank ↑22m ↻1h ⏳35m");
-  assert.equal(formatCrank({ ...hourly, interval: "banana" }, NOW), "⚡ crank ↑22m ↻banana", "no countdown for an interval we cannot schedule");
-  assert.equal(formatCrank({ enabled: false, scope: "tab", onSinceMs: NOW - 1 }, NOW), "◌ crank off");
-});
-await test("an engine that stopped scanning is not cranking: stalled, judged when the cache was written", () => {
-  const on = { enabled: true, interval: "5m", scope: "tab", onSinceMs: NOW - 3600_000, engineScanMs: NOW - 4 * 60_000 };
-  assert.match(formatCrank(on, NOW + 14 * 60_000), /^⚡ crank ↑1h/, "an old cache of a healthy engine is not an alarm");
-  assert.equal(formatCrank({ ...on, stalled: true, engineScanMs: NOW - 25 * 60_000 }, NOW), "⚠ crank stalled 25m ↻5m");
-  assert.equal(formatCrank({ enabled: true, scope: "tab", stalled: true }, NOW), "⚠ crank stalled");
-});
-await test("the cache carries the timing facts, and drops garbage ones with the whole crank", () => {
-  mkdirSync(cacheDir, { recursive: true });
-  const path = join(cacheDir, "timing.json");
-  const crank = { enabled: true, interval: "5m", scope: "pane", onSinceMs: NOW - 1, lastRunMs: NOW - 2, engineScanMs: NOW - 3 };
-  writeFileSync(path, JSON.stringify(cacheFile({ crank })));
-  assert.deepEqual(readPipelineCache(path, projectRoot).crank, crank);
-  for (const bad of [{ onSinceMs: "yesterday" }, { lastRunMs: -1 }, { engineScanMs: Number.POSITIVE_INFINITY }, { onSinceMs: 0 }, { stalled: "yes" }]) {
-    writeFileSync(path, JSON.stringify(cacheFile({ crank: { ...crank, ...bad } })));
-    assert.equal(readPipelineCache(path, projectRoot).crank, null, JSON.stringify(bad));
-  }
-});
-
 console.log("mode: the declared .launch.yaml mode and the polish metrics ledger");
 const modeProj = join(workspace, "mode-proj");
 mkdirSync(modeProj, { recursive: true });
@@ -325,74 +285,12 @@ await test("end to end: dist/prompt.js shows the declared mode, and defaults to 
   assert.equal(run().stdout, "mode-e2e (MOD) · 🚀 launch");
 });
 
-console.log("crank, from the arbiter's resolved hash (pure)");
 await test("zellijPane: the session and terminal_<N>, only when both are usable", () => {
   assert.deepEqual(zellijPane({ ZELLIJ_SESSION_NAME: "Workspace", ZELLIJ_PANE_ID: "9" }), { session: "Workspace", pane: "terminal_9" });
   assert.equal(zellijPane({ ZELLIJ_PANE_ID: "9" }), undefined, "no session: cannot address the hash");
   assert.equal(zellijPane({ ZELLIJ_SESSION_NAME: "Workspace" }), undefined);
   assert.equal(zellijPane({ ZELLIJ_SESSION_NAME: "Workspace", ZELLIJ_PANE_ID: "plugin-3" }), undefined);
   assert.equal(zellijPane({}), undefined);
-});
-const W = "Workspace";
-const fresh = (ms = NOW) => ({ scan_ms: String(ms), session: W });
-await test("on=1: since, interval and last_run map straight over; the engine heartbeat is the scan age", () => {
-  const hash = { on: "1", since: String(NOW - 3 * 86_400_000), interval: "1h", last_run: String(NOW - 20 * 60_000), decided_by: "tab", scan_ms: String(NOW - 60_000) };
-  const state = crankFromArbiter(hash, fresh(NOW - 90_000), NOW, W);
-  assert.deepEqual(state, { enabled: true, scope: "tab", interval: "1h", onSinceMs: NOW - 3 * 86_400_000, lastRunMs: NOW - 20 * 60_000, engineScanMs: NOW - 90_000 });
-  assert.equal(formatCrank(state, NOW), "⚡ crank ↑3d ↻1h ⏳35m");
-  assert.equal(crankFromArbiter({ ...hash, decided_by: "pane" }, fresh(), NOW, W).scope, "pane");
-  assert.equal(crankFromArbiter({ ...hash, decided_by: "unlisted" }, fresh(), NOW, W).scope, "tab");
-  const bare = crankFromArbiter({ on: "1", last_run: "", since: "", interval: "soon" }, fresh(), NOW, W);
-  assert.deepEqual(bare, { enabled: true, scope: "tab", engineScanMs: NOW }, "an empty or junk fact is unknown and left out, never guessed");
-});
-await test("on=0 renders OFF (no timing); a hash that says neither is no segment", () => {
-  assert.deepEqual(crankFromArbiter({ on: "0", interval: "5m", decided_by: "pane" }, fresh(), NOW, W), { enabled: false, scope: "pane", interval: "5m" });
-  assert.equal(formatCrank(crankFromArbiter({ on: "0" }, fresh(), NOW, W), NOW), "◌ crank off");
-  assert.equal(crankFromArbiter({ on: "maybe" }, fresh(), NOW, W), undefined);
-});
-await test("legacy is retired (PJAN-216): the hash is believed ONLY under a fresh heartbeat from this session, never stalled", () => {
-  // the last legacy scan leaves every crank:p frozen at on=0 and nothing refreshes crank:engine again
-  const frozenOff = { on: "0", interval: "5m", decided_by: "tab" };
-  const frozenOn = { on: "1", since: String(NOW - 3600_000), interval: "5m", scan_ms: String(NOW - 30 * 60_000) };
-  const stale = fresh(NOW - 25 * 60_000);
-  assert.equal(crankFromArbiter(frozenOff, stale, NOW, W), undefined, "a frozen OFF under a dead engine says nothing (was '◌ crank off' forever)");
-  assert.equal(crankFromArbiter(frozenOn, stale, NOW, W), undefined, "a frozen ON under a dead engine is not 'stalled': stall belongs to v2");
-  assert.equal(crankFromArbiter(frozenOn, {}, NOW, W), undefined, "the heartbeat key gone (TTL)");
-  assert.equal(crankFromArbiter(frozenOn, undefined, NOW, W), undefined);
-  assert.equal(crankFromArbiter(frozenOff, { scan_ms: String(NOW) }, NOW, W), undefined, "a heartbeat that names no session");
-  assert.equal(crankFromArbiter(frozenOff, fresh(), NOW, "Other"), undefined, "another session's heartbeat");
-  assert.equal(crankFromArbiter(frozenOff, fresh(NOW + 25 * 60_000), NOW, W), undefined, "a heartbeat from the future is not fresh");
-  assert.equal(crankFromArbiter(frozenOff, fresh(NOW - CRANK_STALL_AFTER_MS), NOW, W).enabled, false, "exactly at the limit is still fresh");
-});
-await test("no hash: never a segment, whatever the heartbeat", () => {
-  assert.equal(crankFromArbiter({}, fresh(NOW - 60_000), NOW, W), undefined);
-  assert.equal(crankFromArbiter(undefined, fresh(NOW - CRANK_STALL_AFTER_MS), NOW, W), undefined);
-  assert.equal(crankFromArbiter({}, fresh(NOW - 25 * 60_000), NOW, W), undefined, "was '⚠ crank stalled 25m'");
-});
-await test("no hash and the heartbeat is not this session's (or there is none): no segment, never stalled (pjangler-1)", () => {
-  const old = { scan_ms: String(NOW - 25 * 60_000) };
-  // the engine watches Workspace only: a pane in another zellij session was never going to be cranked
-  assert.equal(crankFromArbiter({}, { ...old, session: "Workspace" }, NOW, "Other"), undefined, "another session's pane");
-  assert.equal(crankFromArbiter(undefined, { ...old, session: "Workspace" }, NOW, "Other"), undefined);
-  // a heartbeat that names no session, or none at all (a machine without the engine): nothing to compare, nothing to say
-  assert.equal(crankFromArbiter({}, old, NOW, "Workspace"), undefined, "a heartbeat with no session");
-  assert.equal(crankFromArbiter({}, {}, NOW, "Workspace"), undefined, "no heartbeat at all");
-  assert.equal(crankFromArbiter({}, undefined, NOW, "Workspace"), undefined);
-  assert.equal(crankFromArbiter({}, { ...old, session: "" }, NOW, ""), undefined, "an empty session never matches an empty session");
-});
-await test("project outside zellij: the oldest `since` among the ON panes this tab governs", () => {
-  const panes = [
-    { on: "1", since: String(NOW - 9e6), tab: "HeyMa", tab_key: "heyma", keys: JSON.stringify(["HeyMa"]) },
-    { on: "1", since: String(NOW - 5e6), tab: "HeyMa", tab_key: "heyma", keys: JSON.stringify(["HeyMa"]) },
-    { on: "0", since: String(NOW - 9e8), tab: "HeyMa", tab_key: "heyma", keys: JSON.stringify(["HeyMa"]) },
-    { on: "1", since: String(NOW - 9e7), tab: "Other", tab_key: "other", keys: JSON.stringify(["Other"]) },
-    { on: "1", since: String(NOW - 8e6), tab: "renamed scratch", tab_key: "renamedscratch", keys: JSON.stringify(["james-brennan"]) },
-  ];
-  assert.equal(tabOnSinceMs(panes, "HeyMa 🟢", ["HeyMa"]), NOW - 9e6, "by governing key, and OFF panes never count");
-  assert.equal(tabOnSinceMs(panes, "heyma", []), NOW - 9e6, "by tab name when no key is known");
-  assert.equal(tabOnSinceMs(panes, "ipm", ["james-brennan"]), NOW - 8e6, "a rooted key governs a tab that is named something else");
-  assert.equal(tabOnSinceMs(panes, "Nowhere", ["Nowhere"]), undefined);
-  assert.equal(tabOnSinceMs([], "HeyMa", ["HeyMa"]), undefined);
 });
 
 console.log("RESP2 client (builtins only)");
@@ -476,183 +374,104 @@ await test("project name is candybar's: worktree -> main checkout, subdir -> top
   assert.deepEqual(countCandybars([{ tags: ["project:x"] }], undefined), { project: 0, total: 1 });
 });
 
-console.log("the prompt reads crank straight from a throwaway redis-server with the arbiter loaded");
+console.log("crank: the pane's binding, read live from a throwaway redis-server running crank.lua");
 {
   const redisServer = await startThrowawayRedis();
   const port = redisServer.port;
   const SESSION = "Workspace";
-  const cli = (...args) => redisServer.cli(...args);
-  const paneEnv = (pane, extra = {}) => ({ ZELLIJ_SESSION_NAME: SESSION, ZELLIJ_PANE_ID: String(pane), ZCRANK_REDIS_PORT: String(port), ...extra });
-  /** The engine's scan of one pane, through the arbiter's own crank_scan (stamps since / last_run / the heartbeat). */
-  const scan = (panes) => cli("FCALL", "crank_scan", "0", JSON.stringify({ session: SESSION, panes }), "test");
-  const apply = (ops) => cli("FCALL", "crank_apply", "0", JSON.stringify(ops), "test");
-  const pane = (n, tab, extra = {}) => ({ pane: `terminal_${n}`, tab, tab_key: tab.toLowerCase(), keys: [tab], owners: [tab], ...extra });
+  const HOUR = 3_600_000;
+  const paneEnv = (pane, extra = {}) => ({ ZELLIJ_SESSION_NAME: SESSION, ZELLIJ_PANE_ID: String(pane), ZCRANK_REDIS_HOST: "127.0.0.1", ZCRANK_REDIS_PORT: String(port), ...extra });
+  const attach = (binding, pane) => {
+    const out = JSON.parse(redisServer.cli("FCALL", "crank_attach", "0", JSON.stringify({ binding, zellij_session: SESSION, pane: String(pane), interval: "1h", schedule: "7 * * * *" }), "test"));
+    assert.equal(out.created, true);
+  };
+  /** A TCP server standing in for Redis; `onCommand` sees each chunk a prompt sends. */
+  const standIn = async (onCommand, use) => {
+    const { createServer: createTcpServer } = await import("node:net");
+    const sockets = [];
+    const server = createTcpServer((socket) => {
+      sockets.push(socket);
+      socket.on("error", () => {});
+      socket.on("data", (chunk) => onCommand(socket, chunk));
+    });
+    await new Promise((r) => server.listen(0, "127.0.0.1", r));
+    try {
+      await use(String(server.address().port));
+    } finally {
+      for (const socket of sockets) socket.destroy();
+      await new Promise((r) => server.close(r));
+    }
+  };
   try {
-    const day = 86_400_000;
-    const ranAt = Date.now() - 20 * 60_000;
-    /** A pane that just appeared with a known history: the seed only applies to a new hash, so start clean. */
-    const reseed = () => {
-      cli("DEL", `crank:p:${SESSION}:terminal_9`, `crank:p:${SESSION}:terminal_10`);
-      scan([pane(9, "HeyMa", { seed_since_ms: Date.now() - 3 * day, last_run_ms: ranAt }), pane(10, "Quiet")]);
-    };
-    apply([{ op: "tab", key: "HeyMa", enabled: true, interval: "1h" }, { op: "tab", key: "Quiet", enabled: false }]);
-    reseed();
-    await test("ON: ↑ uptime from the arbiter's since, ↻ interval, ⏳ countdown from last_run", async () => {
+    attach("crank-claude-aaaaaaaa-9", 9);
+    redisServer.cli("HSET", "crank:b:crank-claude-aaaaaaaa-9", "since", String(Date.now() - 3 * HOUR), "last_fire", String(Date.now() - HOUR / 3));
+    attach("crank-codex-bbbbbbbb-12", 12);
+    redisServer.cli("DEL", "crank:b:crank-codex-bbbbbbbb-12"); // its hash expired, its pane pointer is still there
+
+    await test("a bound pane has a crank; an unbound pane, another session and no pane at all have none", async () => {
       const state = await readPaneCrank(paneEnv(9), Date.now());
-      assert.equal(state.enabled, true);
-      assert.equal(state.interval, "1h");
-      assert.equal(state.scope, "tab");
-      assert.equal(state.lastRunMs, ranAt);
-      assert.ok(Math.abs(state.onSinceMs - (Date.now() - 3 * day)) < 10_000, "since is the seeded 3d ago");
-      assert.ok(state.engineScanMs > Date.now() - 10_000, "the heartbeat of the scan that just ran");
-      assert.equal(state.stalled, undefined);
-      assert.match(formatCrank(state, Date.now()), /^⚡ crank ↑3d ↻1h ⏳\d+m$/);
-    });
-    await test("OFF renders '◌ crank off'", async () => {
-      const state = await readPaneCrank(paneEnv(10), Date.now());
-      assert.equal(state.enabled, false);
-      assert.equal(formatCrank(state, Date.now()), "◌ crank off");
-    });
-    await test("a pane override OFF is the arbiter's verdict on that pane, decided_by pane", async () => {
-      apply([{ op: "pane", owner: "HeyMa", pane: "terminal_9", value: "0" }]);
-      scan([pane(9, "HeyMa"), pane(10, "Quiet")]);
-      const state = await readPaneCrank(paneEnv(9), Date.now());
-      assert.deepEqual([state.enabled, state.scope], [false, "pane"]);
-      apply([{ op: "pane", owner: "HeyMa", pane: "terminal_9", value: "" }]);
-      reseed();
-      assert.equal((await readPaneCrank(paneEnv(9), Date.now())).enabled, true);
-    });
-    await test("no hash for this pane + a fresh heartbeat: the engine does not watch it, no segment", async () => {
+      assert.deepEqual([state.interval, state.schedule, state.stalled], ["1h", "7 * * * *", undefined]);
+      assert.match(formatCrank(state, Date.now()), /^⚡ crank ↑3h ↻1h ⏳\w+$/u);
       assert.equal(await readPaneCrank(paneEnv(77), Date.now()), undefined);
-      assert.equal(await readPaneCrank({ ...paneEnv(9), ZELLIJ_SESSION_NAME: "Elsewhere" }, Date.now()), undefined, "another session's hash is not this one");
+      assert.equal(await readPaneCrank(paneEnv(9, { ZELLIJ_SESSION_NAME: "Elsewhere" }), Date.now()), undefined);
+      assert.equal(await readPaneCrank({}, Date.now()), undefined);
     });
-    await test("legacy retired (PJAN-216): a dead or quiet engine leaves frozen hashes unbelieved, no segment and never stalled", async () => {
-      const hb = cli("HGETALL", "crank:engine");
-      cli("DEL", "crank:engine");
-      assert.equal(await readPaneCrank(paneEnv(77), Date.now()), undefined, "no engine on this machine: nothing to say");
-      assert.equal(await readPaneCrank(paneEnv(9), Date.now()), undefined, "an ON hash with no heartbeat");
-      cli("HSET", "crank:engine", "scan_ms", String(Date.now() - 25 * 60_000), "session", SESSION);
-      assert.equal(await readPaneCrank(paneEnv(77), Date.now()), undefined, "no hash under an old heartbeat (was stalled 25m)");
-      assert.equal(await readPaneCrank(paneEnv(9), Date.now()), undefined, "a frozen ON under a quiet engine (was stalled ↻1h)");
-      assert.equal(await readPaneCrank(paneEnv(10), Date.now()), undefined, "a frozen OFF under a quiet engine (was '◌ crank off' forever)");
-      reseed();
-      assert.ok(hb.length > 0);
+    await test("one prompt sends exactly one command", async () => {
+      const seen = [];
+      await standIn((socket, chunk) => { seen.push(chunk); socket.write("*0\r\n"); }, async (standInPort) => {
+        assert.equal(await readPaneCrank(paneEnv(9, { ZCRANK_REDIS_PORT: standInPort }), Date.now()), undefined);
+      });
+      assert.deepEqual(Buffer.concat(seen), encodeCommand(["FCALL_RO", "crank_get", "0", SESSION, "terminal_9"]));
     });
-    await test("Redis down: no segment (never OFF), and it answers inside the budget", async () => {
+    await test("Redis down: no segment, and it answers inside the budget", async () => {
       const t0 = Date.now();
       assert.equal(await readPaneCrank(paneEnv(9, { ZCRANK_REDIS_PORT: "1" }), Date.now()), undefined);
       assert.ok(Date.now() - t0 < CRANK_READ_TIMEOUT_MS + 100, `refused at once (${Date.now() - t0}ms)`);
-      assert.equal(await readPaneCrank({}, Date.now()), undefined, "not in a zellij pane: nothing to read");
     });
     await test("a server that accepts and never answers is cut off at the hard timeout", async () => {
-      const { createServer } = await import("node:net");
-      const held = [];
-      const mute = createServer((socket) => { held.push(socket); });
-      await new Promise((r) => mute.listen(0, "127.0.0.1", r));
-      try {
+      await standIn(() => {}, async (standInPort) => {
         const t0 = Date.now();
-        assert.equal(await readPaneCrank(paneEnv(9, { ZCRANK_REDIS_PORT: String(mute.address().port) }), Date.now()), undefined);
+        assert.equal(await readPaneCrank(paneEnv(9, { ZCRANK_REDIS_PORT: standInPort }), Date.now()), undefined);
         const took = Date.now() - t0;
         assert.ok(took >= CRANK_READ_TIMEOUT_MS - 10 && took < CRANK_READ_TIMEOUT_MS + 150, `${took}ms`);
-      } finally {
-        for (const socket of held) socket.destroy();
-        await new Promise((r) => mute.close(r));
-      }
+      });
     });
     await test("redisPipeline: ordered replies for a pipeline, a server error is a reply, not a failure", async () => {
-      const replies = await redisPipeline({ host: "127.0.0.1", port }, [["PING"], ["HGET", "zcrank:tab:HeyMa", "interval"], ["NOSUCHCOMMAND"]], 1000);
-      assert.equal(replies[0], "PONG");
-      assert.equal(replies[1], "1h");
+      const replies = await redisPipeline({ host: "127.0.0.1", port }, [["PING"], ["HGET", "crank:b:crank-claude-aaaaaaaa-9", "interval"], ["NOSUCHCOMMAND"]], 1000);
+      assert.deepEqual(replies.slice(0, 2), ["PONG", "1h"]);
       assert.match(replies[2].error, /unknown command/i);
     });
 
-    console.log("refresher: a project outside zellij — the arbiter's verdict for its tab, the oldest ON since, the heartbeat");
-    const proj = join(workspace, "crank-proj");
-    mkdirSync(proj, { recursive: true });
-    writeFileSync(join(proj, ".project.json"), JSON.stringify({ project_id: "heyma", project_name: "HeyMa" }));
-    const savedPath = process.env.PATH;
-    const savedPort = process.env.ZCRANK_REDIS_PORT;
-    const savedCwd = process.cwd();
-    // no zellij on PATH: the tab resolves by name from the stored key
-    process.env.ZCRANK_REDIS_PORT = String(port);
-    process.chdir(proj);
-    try {
-      cli("RPUSH", "zcrank:log:HeyMa", JSON.stringify({ ts: new Date(ranAt).toISOString().replace(/\.\d{3}Z$/, "Z"), state: "sent", action: "x" }));
-      await test("ON: interval from the arbiter, last run from the beat log, since from the oldest ON pane, heartbeat fresh", async () => {
-        const state = await readCrank(process.env, Date.now());
-        assert.equal(state.scope, "project");
-        assert.equal(state.enabled, true);
-        assert.equal(state.interval, "1h");
-        assert.ok(Math.abs(state.lastRunMs - ranAt) < 1000);
-        assert.ok(Math.abs(state.onSinceMs - (Date.now() - 3 * day)) < 10_000);
-        assert.equal(state.stalled, undefined);
-        const facts = await readArbiterFacts(process.env);
-        assert.ok(facts.panes.length >= 2);
-      });
-      await test("no engine heartbeat: stalled; OFF carries no timing; Redis down is null, not OFF", async () => {
-        const saved = cli("HGET", "crank:engine", "scan_ms");
-        cli("DEL", "crank:engine");
-        assert.equal((await readCrank(process.env, Date.now())).stalled, true);
-        cli("HSET", "crank:engine", "scan_ms", saved);
-        apply([{ op: "tab", key: "HeyMa", enabled: false }]);
-        assert.deepEqual(await readCrank(process.env, Date.now()), { enabled: false, interval: "1h", scope: "project" });
-        process.env.ZCRANK_REDIS_PORT = "1";
-        assert.equal(await readCrank(process.env, Date.now()), null);
-      });
-    } finally {
-      process.chdir(savedCwd);
-      process.env.PATH = savedPath;
-      if (savedPort === undefined) delete process.env.ZCRANK_REDIS_PORT;
-      else process.env.ZCRANK_REDIS_PORT = savedPort;
-    }
-
-    console.log("end to end: dist/prompt.js in a zellij pane reads the arbiter directly (no cache, no refresher)");
-    apply([{ op: "tab", key: "HeyMa", enabled: true }]);
-    reseed();
-    await test("a pane outside every project prints the crank segment alone: ON, OFF, nothing, engine quiet, Redis down", () => {
-      const bin = join(root, "dist", "prompt.js");
-      assert.ok(existsSync(bin), "dist/prompt.js is built (npm run build)");
-      const cacheDirE2e = join(workspace, "direct-cache");
-      const run = (pane, extra = {}) => spawnSync(process.execPath, [bin], {
-        cwd: workspace,
-        encoding: "utf8",
-        env: hermeticEnv({ PJ_PROMPT_CACHE_DIR: cacheDirE2e, PJ_PROMPT_NO_REFRESH: "1", ...paneEnv(pane), ...extra }),
-      });
-      const on = run(9);
+    console.log("end to end: dist/prompt.js in a zellij pane");
+    const bin = join(root, "dist", "prompt.js");
+    assert.ok(existsSync(bin), "dist/prompt.js is built (npm run build)");
+    const prompt = (cwd, env) => spawnSync(process.execPath, [bin], { cwd, encoding: "utf8", env: hermeticEnv({ PJ_PROMPT_NO_REFRESH: "1", ...env }) });
+    await test("outside every project a bound pane prints the crank segment alone, and nothing is cached", () => {
+      const untouched = join(workspace, "direct-cache");
+      const run = (env) => prompt(workspace, { PJ_PROMPT_CACHE_DIR: untouched, ...env });
+      const on = run(paneEnv(9));
       assert.equal(on.status, 0, on.stderr);
-      assert.match(on.stdout, /^⚡ crank ↑3d ↻1h ⏳\d+m$/u, on.stdout);
-      assert.equal(run(10).stdout, "◌ crank off");
-      assert.equal(run(77).stdout, "", "a pane the engine does not watch");
-      assert.equal(existsSync(cacheDirE2e), false, "no cache directory was even created: nothing cached, nothing refreshed");
-      const saved = cli("HGET", "crank:engine", "scan_ms");
-      cli("DEL", "crank:engine");
-      assert.equal(run(77).stdout, "", "no engine on this machine: nothing to be stalled (pjangler-1)");
-      cli("HSET", "crank:engine", "scan_ms", String(Date.now() - 25 * 60_000), "session", SESSION);
-      assert.equal(run(77).stdout, "", "the engine of THIS session went quiet: legacy is retired, no stall (PJAN-216)");
-      assert.equal(run(9).stdout, "", "a frozen ON hash under a quiet engine says nothing");
-      assert.equal(run(10).stdout, "", "a frozen OFF hash under a quiet engine says nothing");
-      assert.equal(run(3, { ZELLIJ_SESSION_NAME: "Other" }).stdout, "", "a pane in another zellij session");
-      cli("HSET", "crank:engine", "scan_ms", saved);
-      const t0 = Date.now();
-      assert.equal(run(9, { ZCRANK_REDIS_PORT: "1" }).stdout, "", "Redis down: no segment, never OFF");
-      assert.ok(Date.now() - t0 < 1500, "and it stays fast");
+      assert.match(on.stdout, /^⚡ crank ↑3h ↻1h ⏳\w+$/u);
+      assert.equal(run(paneEnv(12)).stdout, "⚠ crank stalled", "it stopped firing and was never ended");
+      assert.equal(run(paneEnv(77)).stdout, "", "no crank in this pane");
+      assert.equal(run(paneEnv(9, { ZELLIJ_SESSION_NAME: "Elsewhere" })).stdout, "", "the same pane number in another session");
+      assert.equal(run(paneEnv(9, { ZCRANK_REDIS_PORT: "1" })).stdout, "", "Redis down");
+      assert.equal(existsSync(untouched), false, "not even the cache directory was created");
     });
-    await test("inside a project in a pane: identity, the cached candybars, and crank from Redis, not from the cache", () => {
-      const e2e = join(workspace, "direct-proj");
-      mkdirSync(e2e, { recursive: true });
-      writeFileSync(join(e2e, ".project.json"), JSON.stringify({ project_id: "direct", ticket_provider: { identifier: "DIR" } }));
-      const env = hermeticEnv({ PJ_PROMPT_CACHE_DIR: join(workspace, "direct-proj-cache"), PJ_PROMPT_NO_REFRESH: "1", ...paneEnv(10) });
-      const cachePath = pipelineCachePath(e2e, env);
-      mkdirSync(join(workspace, "direct-proj-cache"), { recursive: true });
-      // a cache that CLAIMS crank is ON: the pane's own answer (OFF) must win
-      writeFileSync(cachePath, JSON.stringify({ ...cacheFile(), root: e2e, writtenAtMs: Date.now(), crank: { enabled: true, interval: "5m", scope: "tab" } }));
-      const out = spawnSync(process.execPath, [join(root, "dist", "prompt.js")], { cwd: e2e, env, encoding: "utf8" });
-      assert.match(out.stdout, new RegExp(`^direct \\(DIR\\) · ⚙ develop( · \\S+)? · ${CANDYBAR_GLYPH} 3/124 · ◌ crank off$`, "u"), out.stdout);
-      const silent = spawnSync(process.execPath, [join(root, "dist", "prompt.js")], { cwd: e2e, env: { ...env, ZCRANK_REDIS_PORT: "1" }, encoding: "utf8" });
-      assert.match(silent.stdout, new RegExp(`^direct \\(DIR\\) · ⚙ develop( · \\S+)? · ${CANDYBAR_GLYPH} 3/124$`, "u"), "Redis down: the cached crank is NOT shown in a pane either");
-      const dir = { PJ_PROMPT_CACHE_DIR: join(workspace, "direct-proj-cache") };
-      assert.notEqual(pipelineCachePath(e2e, env), pipelineCachePath(e2e, dir), "a pane's cache is its own (it holds no crank)");
-      assert.equal(pipelineCachePath(e2e, env), pipelineCachePath(e2e, { ...dir, ...paneEnv(99) }), "...but not one per pane id: crank is no longer cached per pane");
+    await test("inside a project: identity, the cached candybars, and crank from Redis, never from the cache", () => {
+      const proj = join(workspace, "direct-proj");
+      const projCache = join(workspace, "direct-proj-cache");
+      mkdirSync(proj, { recursive: true });
+      mkdirSync(projCache, { recursive: true });
+      writeFileSync(join(proj, ".project.json"), JSON.stringify({ project_id: "direct", ticket_provider: { identifier: "DIR" } }));
+      // a cache file that claims a crank: only the pane's own binding counts
+      writeFileSync(pipelineCachePath(proj, { PJ_PROMPT_CACHE_DIR: projCache }), JSON.stringify({ ...cacheFile(), root: proj, writtenAtMs: Date.now(), crank: { enabled: true, interval: "5m", scope: "tab" } }));
+      const run = (env) => prompt(proj, { PJ_PROMPT_CACHE_DIR: projCache, ...env }).stdout;
+      const line = `direct \\(DIR\\) · ⚙ develop( · \\S+)? · ${CANDYBAR_GLYPH} 3/124`;
+      assert.match(run(paneEnv(9)), new RegExp(`^${line} · ⚡ crank ↑3h ↻1h ⏳\\w+$`, "u"));
+      assert.match(run(paneEnv(77)), new RegExp(`^${line}$`, "u"), "an unbound pane");
+      assert.match(run(paneEnv(9, { ZCRANK_REDIS_PORT: "1" })), new RegExp(`^${line}$`, "u"), "Redis down");
+      assert.match(run({}), new RegExp(`^${line}$`, "u"), "outside zellij");
     });
   } finally {
     await redisServer.stop();
@@ -690,7 +509,7 @@ await test("prints cached segments inside a project; nothing outside", () => {
   const run = (cwd) => spawnSync(process.execPath, [bin], { cwd, env, encoding: "utf8" });
   const inside = run(proj);
   assert.equal(inside.status, 0);
-  assert.match(inside.stdout, new RegExp(`^e2e \\(E2E\\) · ⚙ develop( · \\S+)? · ${CANDYBAR_GLYPH} 3/124 · ⚡ crank ↻5m ⏳\\S+$`, "u"));
+  assert.match(inside.stdout, new RegExp(`^e2e \\(E2E\\) · ⚙ develop( · \\S+)? · ${CANDYBAR_GLYPH} 3/124$`, "u"));
   const outside = run(workspace);
   assert.equal(outside.stdout, "");
   assert.equal(run(workspace).stdout, "", "no pane, no project: silent");
@@ -727,7 +546,7 @@ await test("a stale cache spawns the detached refresher, which writes the cache 
     const cache = readPipelineCache(cachePath, proj);
     assert.ok(cache, "the detached child wrote the cache");
     assert.deepEqual(cache.candybars, { project: 1, total: 2 });
-    assert.equal(cache.crank, null, "Redis down => crank unknown");
+    assert.equal(cache.crank, undefined, "crank is never cached");
     assert.equal(existsSync(`${cachePath}.lock`), false, "lock released");
     assert.ok(run().stdout.endsWith(` · ${CANDYBAR_GLYPH} 1/2`));
   } finally {

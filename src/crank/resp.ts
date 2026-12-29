@@ -1,10 +1,10 @@
 // A tiny RESP2 client over node:net, builtins only (no redis-cli, no client dependency).
 //
-// The shell prompt (dist/prompt.js) reads the crank arbiter's resolved hash on EVERY Enter, so it
-// cannot afford a redis-cli spawn: it pipelines its HGETALLs down one TCP connection under a hard
-// total timeout. The detached refresher uses it for the same reason. Never throws, never leaves a
-// socket open: any failure (refused, reset, timeout, junk) resolves to undefined, which the caller
-// reads as "Redis did not answer" and never as "the value is absent".
+// The shell prompt (dist/prompt.js) reads its pane's crank binding on EVERY Enter, so it cannot
+// afford a redis-cli spawn: it sends its commands down one TCP connection under a hard total
+// timeout. Never throws, never leaves a socket open: any failure (refused, reset, timeout, junk)
+// resolves to undefined, which the caller reads as "Redis did not answer" and never as "the value
+// is absent".
 
 import { connect } from "node:net";
 

@@ -22,8 +22,7 @@ export async function freePort() {
 
 /**
  * Start `redis-server` on a free port with persistence off; resolves { port, cli, stop() }. The crank
- * arbiter (crank.lua) is loaded, because pjangler's crank store only speaks FCALL crank_apply /
- * crank_resolve; `{ arbiter: false }` starts a bare server (the "arbiter not loaded" cases).
+ * arbiter (crank.lua) is loaded unless `{ arbiter: false }` is supplied.
  */
 export async function startThrowawayRedis({ arbiter = true } = {}) {
   const port = await freePort();

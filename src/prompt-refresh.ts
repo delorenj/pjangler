@@ -11,29 +11,16 @@
 //              those tagged `project:<repo>`. <repo> is candybar's own project
 //              name: the main checkout's basename, so a linked worktree counts
 //              as its repo (candybar/src/candybar/project.py, find_project).
-//   crank      ONLY for a project OUTSIDE zellij (inside a pane `pjangler-prompt` reads the arbiter's
-//              per-pane hash directly and this child computes no crank at all): the project's resolved
-//              tab, asked of the arbiter (crank_resolve) the way `pj crank` does — ON/OFF and the
-//              interval are the arbiter's verdict, never re-derived here.
-//   uptime     How long crank has been ON without a break: the oldest arbiter `since` (crank:p:*)
-//              among the tab's ON panes.
-//   next crank The tab's interval and newest beat row; the prompt does the countdown
-//              math at render time so it keeps moving between refreshes.
-//   stalled    The engine heartbeat (crank:engine scan_ms) is absent or older than CRANK_STALL_AFTER_MS.
 //   identity   The project PM's company identity: `flume identity manifest <pm> --json` ($FLUME_BIN,
 //              default `flume` on PATH), reduced to the manifest version and required points held.
 //
 // A fact that cannot be read is written as null and the prompt hides that
-// segment. It is never guessed: "crank off" when Redis is down would be a lie.
+// segment. It is never guessed.
 
 import { spawnSync } from "node:child_process";
 import { mkdirSync, readdirSync, realpathSync, renameSync, statSync, unlinkSync, writeFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
-import { contextFor, currentProjectNames } from "./crank/cli";
-import { canon, keyScopeOf, redis, snapshotCrank, storedTabKeys } from "./crank/index";
-import { redisEndpoint } from "./crank/redisEndpoint";
-import { redisPipeline, replyToHash } from "./crank/resp";
-import { CRANK_STALL_AFTER_MS, PIPELINE_CACHE_VERSION, zellijPane, type CandybarCounts, type CrankState, type IdentitySummary, type PipelineCache } from "./prompt-pipeline";
+import { PIPELINE_CACHE_VERSION, type CandybarCounts, type IdentitySummary, type PipelineCache } from "./prompt-pipeline";
 import { readProjectManifest, readProjectPm } from "./prompt-pm";
 
 const CANDYBAR_DEFAULT_API_URL = "http://127.0.0.1:8700";
@@ -45,8 +32,6 @@ const CANDYBARS_DIR = ".candybars";
 const CANDYBAR_PROJECT_FILE = ".candybar.toml";
 /** Cache files nobody has refreshed for this long belong to dead panes/sessions and are swept. */
 const CACHE_SWEEP_AFTER_MS = 24 * 3600_000;
-/** A prompt refresher reuses a zellij tab/pane scan up to this old (it runs per project root; the scan costs the server a ps per pane). */
-export const LIVE_TABS_MEMO_MS = 120_000;
 
 function git(cwd: string, ...args: string[]): string | undefined {
   try {
@@ -134,102 +119,6 @@ export async function readCandybars(root: string, env: NodeJS.ProcessEnv = proce
   }
 }
 
-/** The fields of a crank:p hash the project path reads (HMGET order). */
-export const ARBITER_PANE_FIELDS = ["on", "since", "tab", "tab_key", "keys"] as const;
-
-function jsonList(raw: string | undefined): string[] {
-  try {
-    const parsed = JSON.parse(raw ?? "[]") as unknown;
-    return Array.isArray(parsed) ? parsed.filter((x): x is string => typeof x === "string") : [];
-  } catch {
-    return [];
-  }
-}
-
-/**
- * When a project's tab has been ON without a break: the oldest `since` among the arbiter's ON panes
- * that this tab governs. A pane belongs to the tab when a key governing it is one of the project's
- * keys, or when its tab name canonicalises to the tab's. Pure; undefined = no such pane (unknown).
- */
-export function tabOnSinceMs(
-  panes: Record<string, string>[],
-  tab: string,
-  tabKeys: string[],
-): number | undefined {
-  const want = canon(tab);
-  let best: number | undefined;
-  for (const pane of panes) {
-    if (pane.on !== "1") continue;
-    const since = Number(pane.since);
-    if (!Number.isFinite(since) || since <= 0) continue;
-    const governs = jsonList(pane.keys).some((key) => tabKeys.includes(key));
-    const named = !!want && (canon(pane.tab) === want || canon(pane.tab_key) === want);
-    if ((governs || named) && (best === undefined || since < best)) best = since;
-  }
-  return best;
-}
-
-/**
- * The arbiter's facts a project's ON segment needs, over one pipelined connection each round:
- * the engine heartbeat and every resolved pane (crank:idx:panes -> HMGET). undefined = Redis did
- * not answer (the timing stays unknown; it is never invented).
- */
-export async function readArbiterFacts(
-  env: NodeJS.ProcessEnv = process.env,
-  timeoutMs = 2_000,
-): Promise<{ engineScanMs?: number; panes: Record<string, string>[] } | undefined> {
-  const endpoint = redisEndpoint(env);
-  const first = await redisPipeline(endpoint, [["SMEMBERS", "crank:idx:panes"], ["HGETALL", "crank:engine"]], timeoutMs);
-  if (!first) return undefined;
-  const members = Array.isArray(first[0]) ? first[0].filter((m): m is string => typeof m === "string") : [];
-  const scan = Number(replyToHash(first[1])?.scan_ms);
-  const engineScanMs = Number.isFinite(scan) && scan > 0 ? scan : undefined;
-  if (!members.length) return { engineScanMs, panes: [] };
-  const second = await redisPipeline(endpoint, members.map((key) => ["HMGET", key, ...ARBITER_PANE_FIELDS]), timeoutMs);
-  if (!second) return undefined;
-  const panes: Record<string, string>[] = [];
-  for (const reply of second) {
-    if (!Array.isArray(reply)) continue;
-    const row: Record<string, string> = {};
-    ARBITER_PANE_FIELDS.forEach((field, i) => {
-      const value = reply[i];
-      if (typeof value === "string") row[field] = value;
-    });
-    panes.push(row);
-  }
-  return { engineScanMs, panes };
-}
-
-/**
- * The crank state of the project at the cwd, for a shell OUTSIDE zellij (scope "project"). ON/OFF and
- * the interval are the arbiter's verdict (via snapshotCrank -> crank_resolve). null = Redis or the
- * arbiter did not answer: the segment is hidden, never guessed OFF.
- */
-export async function readCrank(env: NodeJS.ProcessEnv = process.env, nowMs: number = Date.now()): Promise<CrankState | null> {
-  try {
-    const store = redis();
-    if (!store.ping()) return null;
-    const keys = storedTabKeys(store);
-    const project = currentProjectNames();
-    // A prompt segment tolerates a stale tab map; the pane scan behind it is the expensive part, so share it.
-    const ctx = contextFor(project, store, { memoMs: LIVE_TABS_MEMO_MS });
-    const snapshot = snapshotCrank(store, ctx.resolution.tab, keys, nowMs, 0, keyScopeOf(ctx));
-    const state: CrankState = { enabled: snapshot.enabled === true, interval: snapshot.interval, scope: "project" };
-    if (!state.enabled) return state;
-    if (snapshot.lastRunMs !== undefined) state.lastRunMs = snapshot.lastRunMs;
-    const facts = await readArbiterFacts(env);
-    if (!facts) return state;
-    const onSince = tabOnSinceMs(facts.panes, ctx.resolution.tab, snapshot.keys);
-    if (onSince !== undefined) state.onSinceMs = onSince;
-    if (facts.engineScanMs !== undefined) state.engineScanMs = facts.engineScanMs;
-    // No heartbeat at all is as stalled as an old one: nothing is resolving crank.
-    if (facts.engineScanMs === undefined || nowMs - facts.engineScanMs > CRANK_STALL_AFTER_MS) state.stalled = true;
-    return state;
-  } catch {
-    return null;
-  }
-}
-
 export function writeCacheAtomically(cachePath: string, cache: PipelineCache): void {
   mkdirSync(dirname(cachePath), { recursive: true });
   const tmp = `${cachePath}.${process.pid}.tmp`;
@@ -305,12 +194,9 @@ async function main(): Promise<void> {
   const [root, cachePath] = process.argv.slice(2);
   if (!root || !cachePath) return;
   try {
-    // Sequential on purpose: readCrank is spawnSync-bound and would starve an in-flight fetch anyway.
-    // Inside a zellij pane the prompt reads crank straight from the arbiter, so the cache carries none.
     const candybars = await readCandybars(root);
-    const crank = zellijPane(process.env) ? null : await readCrank(process.env, Date.now());
     const identity = readPmIdentity(root);
-    writeCacheAtomically(cachePath, { v: PIPELINE_CACHE_VERSION, writtenAtMs: Date.now(), root, candybars, crank, identity });
+    writeCacheAtomically(cachePath, { v: PIPELINE_CACHE_VERSION, writtenAtMs: Date.now(), root, candybars, identity });
     sweepCacheDir(dirname(cachePath), Date.now(), cachePath);
   } catch {
     // A refresher that fails leaves the old cache; the prompt ages it out.

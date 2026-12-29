@@ -252,11 +252,11 @@ Then two 33GOD pipeline segments, crank last:
   (`pj crank sessions`): one Candybar-clocked crank per live agent session. In a
   zellij pane the segment asks the arbiter (`crank.lua`, Redis Functions library
   `crank`) directly: `FCALL_RO crank_get` follows the pane pointer to the binding,
-  pipelined with the legacy reads over a tiny builtins-only RESP2 client with a
+  over a tiny builtins-only RESP2 client with a
   hard 150ms timeout, at the same endpoint `pj crank` uses (`ZCRANK_REDIS_HOST` /
   `ZCRANK_REDIS_PORT`, default `127.0.0.1:6379`). No cache, no background
-  refresh: it is what Redis says right now. Outside a zellij pane it shows the
-  project's crank through the cache below. When ON, three numbers follow:
+  refresh: it is what Redis says right now. Outside a zellij pane no crank
+  segment is shown. When a binding exists, three numbers follow:
   - `↑3d4h` how long the crank has been ON **without a break** (`22m`, `5h22m`,
     `3d4h`, `1w3d`): the binding's `since`. Unknown = left out.
   - `↻5m` the binding's interval.
@@ -268,12 +268,7 @@ Then two 33GOD pipeline segments, crank last:
   2×interval + 5m), or its hash expired under a live pane pointer (see the
   `33god-hub` crank sub-skill, `references/health.md`).
 
-  The legacy engine is retired by crank v2 (PJAN-216): a pane's legacy hash is
-  believed only while the engine heartbeat (`crank:engine`) is from this zellij
-  session and no older than 15 minutes. Once it goes quiet the frozen hashes print
-  no segment at all, never `⚠ crank stalled` and never a permanent
-  `◌ crank off`; under a fresh heartbeat a legacy OFF pane reads `◌ crank off`.
-  A pane with no binding and no hash is simply not watched, so it prints no segment.
+  A pane with no binding prints no crank segment.
   Redis unreachable (or slower than the budget) prints no crank segment either:
   an unreachable Redis is never read as OFF.
 
@@ -295,10 +290,10 @@ of a single-instance ghostty or `alacritty msg create-window` is not enough).
 Awesome there. On a machine without the font, set
 `PJ_PROMPT_CANDYBAR_GLYPH=🍫` (or any glyph) instead of living with tofu.
 
-The candybar count, the PM's identity (and, outside a zellij pane, the project's crank) are not
+The candybar count and the PM's identity are not
 computed on the prompt's critical path. They come from a small cache
 (`$PJ_PROMPT_CACHE_DIR`, default `~/.cache/pjangler/prompt/`, one file per
-project root, split only by in-a-zellij-pane or not) that a detached `dist/prompt-refresh.js` rewrites
+project root) that a detached `dist/prompt-refresh.js` rewrites
 when it is older than 60s, so the first prompt in a new place shows no candybar count and the
 next one does (`$FLUME_BIN`, default `flume` on PATH, answers the identity). A segment whose source did not answer is omitted rather than
 guessed, and a cache older than 15 minutes is not shown at all.

@@ -80,7 +80,7 @@ try {
     assert.equal(run(["flags"]).status, 3);
     assert.equal(run(["fire", "x"]).status, 4);
     crank.answer({});
-    for (const command of ["history", "sessions", "log"]) await refuses([command], /project/i, { cwd: outside });
+    for (const command of [["history"], ["sessions"], ["log"], ["enable"], ["disable"], ["interval", "5m"]]) await refuses(command, /project/i, { cwd: outside });
     await refuses(["history"], /the crank command is not installed at .*missing \(it ships with delorenj\/crank\)/, noCrank);
     crank.calls();
   }

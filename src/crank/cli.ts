@@ -8,31 +8,12 @@
 //   views     tui | panes
 //
 // Session bindings, fires and the ledger belong to delorenj/crank: ./command is the door to it.
-//
-// The tab-keyed Redis switches (zcrank:tab:*) of PJAN-174/182 are retired: `enable` turns the
-// project's legacy tab switch off so the old beat never double-drives a session. Their readers
-// (./index) stay for the prompt segment and the legacy beat until those move over too.
 
 import type { Command } from "commander";
 import { resolveProject, BoardError } from "../project/boardQuery";
-import { loadProjectRegistry, projectRegistryPath } from "../project/index";
 import { bold, cyan, dim, green, red, yellow, glyph } from "../utils/style";
 import { isInteractive, loadScreen, TuiUnavailableError } from "../tui/load";
 import { formatPaneTable, inventoryPanes } from "./panes";
-import {
-  buildCrankContext,
-  disableCrank,
-  liveTabsWithOwners,
-  projectAgentsFor,
-  projectIdentity,
-  projectNameFor,
-  redis,
-  storedTabKeys,
-  storedTabRoots,
-  type CrankContext,
-  type CrankStore,
-  type ProjectNames,
-} from "./index";
 import { CrankPolicyError, LEDGER_VIEWS, forwardCrank, recordPeriod, runCrank, type LedgerView } from "./command";
 import {
   CRANK_INTERVAL_CHOICES,
@@ -54,57 +35,6 @@ type CrankScreens = typeof import("./tui");
 const loadCrankScreens = () => loadScreen<CrankScreens>("./crank/tui.js", import.meta.url);
 
 const xmark = `${red(glyph.fail)}`;
-
-// ---------------------------------------------------------------------------
-// Legacy tab resolution (kept: dist/prompt-refresh.js imports these two)
-// ---------------------------------------------------------------------------
-
-/** Everything needed to resolve a project onto a tab, or null off-project. Shared with dist/prompt-refresh.js. */
-export function currentProjectNames(): { slug: string; names: ProjectNames; identity?: string } {
-  const handle = resolveProject(process.cwd());
-  let record: { name?: string; agents?: Record<string, { role?: string }> } | undefined;
-  try {
-    const registry = loadProjectRegistry(projectRegistryPath());
-    record = registry.projects[handle.slug] as typeof record;
-  } catch {
-    // registry unavailable — the manifest is still a truthful answer
-  }
-  return {
-    slug: handle.slug,
-    names: {
-      name: projectNameFor(handle, record?.name),
-      agents: projectAgentsFor(handle, record?.agents),
-    },
-    // PJAN-201: where the project lives (its main worktree), independent of any tab name.
-    identity: projectIdentity(handle.root),
-  };
-}
-
-/** Resolve a project onto a tab against live tabs (with pane owners) and stored keys + roots. */
-export function contextFor(
-  project: { names: ProjectNames; identity?: string },
-  store: CrankStore,
-  opts: { memoMs?: number } = {},
-): CrankContext {
-  const keys = storedTabKeys(store);
-  const roots = storedTabRoots(store, keys);
-  return buildCrankContext(project.names, liveTabsWithOwners({ claimed: Object.values(roots), memoMs: opts.memoMs }), keys, { identity: project.identity, roots });
-}
-
-/** Turn this project's legacy zcrank:tab switch OFF so the old beat stops driving its tab. Best effort. */
-function retireLegacyTab(): string | undefined {
-  try {
-    const store = redis();
-    if (!store.ping()) return undefined;
-    const ctx = contextFor(currentProjectNames(), store);
-    const verdict = store.resolve({ keys: [ctx.resolution.tab] });
-    if (!(verdict.on && verdict.decidedBy === "tab")) return undefined;
-    disableCrank(store, ctx.resolution.tab, new Date(), ctx.identity);
-    return ctx.resolution.tab;
-  } catch {
-    return undefined;
-  }
-}
 
 // ---------------------------------------------------------------------------
 // Formatting
@@ -374,8 +304,6 @@ async function runEnable(options: { interval?: string; global?: boolean; attach?
     const policy = await loadPolicy(project.root);
     console.log(`  ${green("ON")}  ${cyan(project.slug)} ${dim(`every ${policy.interval} (${sourceNote(policy.intervalSource)})`)}`);
     await recordPeriod(project, policy);
-    const legacy = retireLegacyTab();
-    if (legacy) console.log(`  ${dim(`legacy tab switch zcrank:tab:${legacy} turned off (sessions are cranked one by one now)`)}`);
     if (options.attach === false) return;
     const { attached, skipped } = await attachLiveProjectSessions(project, policy.zellijSession);
     if (!attached.length) {
@@ -404,7 +332,6 @@ async function runDisable(options: { global?: boolean }): Promise<void> {
     updateProjectBlock(project.root, (block) => ({ ...block, enabled: false }));
     await recordPeriod(project, await loadPolicy(project.root));
     console.log(`  ${dim("OFF")}  ${cyan(project.slug)}`);
-    retireLegacyTab();
     // Policy first: if Candybar cannot be reached now, every live crank still ends itself on
     // its next fire (it sees the policy OFF and detaches with reason "disabled").
     forward("disable", () => ["detach", "--root", project.root, "--reason", "disabled"]);

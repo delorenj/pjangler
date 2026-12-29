@@ -59,7 +59,7 @@ export interface PromptFacts {
   mode?: ModeFacts;
   /** 33GOD pipeline (cached, see ./prompt-pipeline): this project's / all registered candybars. */
   candybars?: CandybarCounts | null;
-  /** 33GOD pipeline: crank mode for this pane (read directly in zellij, cached outside it). */
+  /** 33GOD pipeline: crank binding for this pane (read directly in zellij). */
   crank?: CrankState | null;
   /** The project's PM employee, from its role manifest (`agents.<id>.role_dir`/role.yaml). */
   pm?: ProjectPm;
@@ -143,7 +143,7 @@ export async function promptLine(cwd: string, now?: Date, env: NodeJS.ProcessEnv
   const root = findProjectRoot(cwd);
   if (!root) {
     // A zellij pane outside every project: crank mode is the pane's, so the line is the crank segment alone
-    // (`⚡ crank ↑22m ↻5m ⏳4m`), or nothing when the arbiter has no answer for this pane.
+    // (`⚡ crank ↑22m ↻5m ⏳4m`), or nothing when no crank is bound to it.
     const crank = await paneCrank;
     return crank ? formatCrank(crank, nowMs) : undefined;
   }

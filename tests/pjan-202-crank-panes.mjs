@@ -26,7 +26,7 @@ const root = resolve(import.meta.dirname, "..");
 const scratch = hermeticScratch("pjan-202");
 symlinkSync(join(root, "node_modules"), join(scratch, "node_modules"), "dir");
 
-writeFileSync(join(scratch, "entry.ts"), `export * from ${JSON.stringify(join(root, "src/crank/panes.ts"))};\nexport { defaultShell, livePanes, parseListPanes } from ${JSON.stringify(join(root, "src/crank/index.ts"))};\n`);
+writeFileSync(join(scratch, "entry.ts"), `export * from ${JSON.stringify(join(root, "src/crank/panes.ts"))};\nexport { defaultShell, parseListPanes, runListPanes } from ${JSON.stringify(join(root, "src/crank/zellij.ts"))};\n`);
 const kit = join(scratch, "kit.mjs");
 const built = bundleSrcCli(join(scratch, "entry.ts"), { outfile: kit });
 if (built.status !== 0) {
@@ -34,7 +34,7 @@ if (built.status !== 0) {
   process.exit(1);
 }
 const {
-  AGENT_CLIS, ProcScanner, agentCli, claudeSessionsDir, defaultShell, discoverAgentPanes, displayWidth, formatPaneTable, inventoryPanes, livePanes,
+  AGENT_CLIS, ProcScanner, agentCli, claudeSessionsDir, defaultShell, discoverAgentPanes, displayWidth, formatPaneTable, inventoryPanes, runListPanes,
   parseListPanes, parseProcStat, readClaudeSession, readPaneTable, readProcStat,
 } = await import(kit);
 
@@ -583,24 +583,20 @@ try {
     }
   }
 
-  console.log("one parser: readPaneTable and livePanes read the same command and the same output the same way");
+  console.log("pane table uses the shared list-panes command and parser");
   {
     const seen = [];
-    const spy = (c, a) => {
-      seen.push([c, ...a]);
-      return { stdout: livePanesJson, status: 0 };
-    };
-    const live = livePanes({ shell: spy, session: "S1" });
+    const spy = (c, a) => { seen.push([c, ...a]); return { stdout: livePanesJson, status: 0 }; };
+    const listed = parseListPanes(runListPanes("S1", spy).stdout);
     const table = readPaneTable("S1", spy);
-    assert.deepEqual(seen[0], seen[1], "the same command line, byte for byte");
-    assert.ok(seen[0].join(" ").endsWith("zellij -s S1 action list-panes --json --all"), "read-only: list-panes, for the asked session");
-    const terminals = live.filter((pane) => !pane.isPlugin);
+    assert.deepEqual(seen[0], seen[1]);
+    assert.ok(seen[0].join(" ").endsWith("zellij -s S1 action list-panes --json --all"));
+    const terminals = listed.filter((pane) => !pane.isPlugin);
     assert.deepEqual([...table.panes.keys()].sort((a, b) => a - b), terminals.map((pane) => pane.id).sort((a, b) => a - b));
     for (const pane of terminals) assert.deepEqual([table.panes.get(pane.id).tabId, table.panes.get(pane.id).tabName], [pane.tabId ?? null, pane.tabName]);
-    assert.equal(parseListPanes("[]").length, 0, "an empty list parses; judging it is the caller's job");
+    assert.equal(parseListPanes("[]").length, 0);
     assert.equal(parseListPanes(""), null);
-    assert.ok(parseListPanes(livePanesJson).every((pane) => pane.title !== undefined), "the shared parser carries the title the table needs");
-    assert.ok(live.every((pane) => !("title" in pane)), "livePanes keeps its existing shape");
+    assert.ok(listed.every((pane) => pane.title !== undefined));
   }
 
   console.log("a pane opened while zellij is being read is not mislabelled unmapped: /proc is scanned first");

@@ -2,7 +2,7 @@ import "./helpers/hermetic-suite.mjs";
 // PJAN-191 — the PTY helper itself (tests/helpers/pty-run.mjs) is pinned with REAL
 // pseudo-terminals and REAL child processes: no fake driver, no stubbed clock.
 //
-// Three suites drive the built CLI through that helper (pjan-184, pjan-186, pjan-187) and
+// Three suites drove the built CLI through that helper (pjan-184, pjan-186, pjan-187) and
 // all three flaked under CPU load, always with `timedOut` true while the full expected
 // output was on screen. Root cause: the old driver treated "the terminal closed" (EIO on the
 // pty master) as "the child exited", checked waitpid(WNOHANG) once, and SIGKILLed a child that

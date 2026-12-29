@@ -7,7 +7,7 @@ import "./helpers/hermetic-suite.mjs";
 //   - the interval grammar and the next-fire reader (crank's tests hold the same cases)
 //   - the project block and crank.toml pj writes, key by key
 //   - the built CLI: enable/interval/config/status/disable against a real temp project, a
-//     throwaway redis-server (the legacy tab switch it retires) and a crank that cannot reach Candybar
+//     throwaway redis-server and a crank that cannot reach Candybar
 // Policy resolution, bindings and fires are crank's (delorenj/crank); tests/crank-cli-surface.mjs
 // holds what pj passes on to it. Never 6379: the live Redis.
 
@@ -206,14 +206,11 @@ try {
     assert.match(readFileSync(join(config, "33god", "crank.toml"), "utf8"), /enabled_by_default = false/);
   }
 
-  console.log("cli: enable --interval writes the block, turns the legacy tab switch off, and never prompts without a TTY");
+  console.log("cli: enable --interval writes the block and never prompts without a TTY");
   {
-    rs.cli("HSET", "zcrank:tab:Alpha Project", "enabled", "1");
     const out = run(["enable", "--interval", "15m", "--no-attach"]);
     assert.equal(out.status, 0, out.stderr);
     assert.match(out.stdout, /ON {2}alpha every 15m \(\.project\.json\)/);
-    assert.match(out.stdout, /legacy tab switch zcrank:tab:Alpha Project turned off/);
-    assert.equal(rs.cli("HGET", "zcrank:tab:Alpha Project", "enabled"), "0");
     assert.deepEqual(readProjectBlock(alpha), { enabled: true, interval: "15m" });
   }
 

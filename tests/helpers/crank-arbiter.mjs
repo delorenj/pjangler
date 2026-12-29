@@ -1,6 +1,6 @@
-// The crank arbiter (crank.lua, a Redis Functions library) for tests that need a real Redis behind
-// pjangler's crank store: every crank write is FCALL crank_apply and every on/off + interval verdict
-// is FCALL_RO crank_resolve, so a throwaway redis-server without the library cannot serve them.
+// The crank arbiter (crank.lua, a Redis Functions library) for tests that need a real Redis behind the
+// prompt: crank writes a binding with FCALL crank_attach / crank_fire / crank_end, and the prompt reads
+// it with FCALL_RO crank_get, so a throwaway redis-server without the library cannot serve them.
 //
 // tests/data/crank-arbiter/ holds a COPY of the two source files, composed here exactly as
 // bloodbank's core/statekit.py Library("crank", path).code() does (`#!lua name=crank`, the statekit
