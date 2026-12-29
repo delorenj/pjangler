@@ -672,7 +672,7 @@ cmd crank subcommand_required=#true help="Crank: one Candybar-clocked crank per 
 	cmd reap help="End every crank whose agent process is gone, announcing each as bloodbank.crank.binding.ended reason=orphan_reaped" {
 		flag --json help="Emit JSON"
 	}
-	cmd fire help="One crank fire (Candybar runs this): verify the session is alive, then run the crank-pane engine" {
+	cmd fire help="One crank fire: verify the session is alive, then run the engine. Candybar runs `crank fire` itself; rows made before that still come through here" {
 		arg <binding>
 	}
 	cmd log help="This project's crank engine log: what each fire saw and did (newest last)" {
