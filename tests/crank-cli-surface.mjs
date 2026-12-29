@@ -224,7 +224,7 @@ try {
     assert.match(json.stderr, /from \$ZELLIJ_SESSION_NAME/);
   }
 
-  console.log("on a real terminal: enable asks for the interval, and the dashboard opens and quits");
+  console.log("on a real terminal: enable asks for the interval, and the dashboard shows its cranks and takes keys");
   {
     const block = () => JSON.parse(readFileSync(join(alpha, ".project.json"), "utf8")).crank;
     const onTerminal = (args, steps, cwd = alpha) => {
@@ -247,9 +247,42 @@ try {
     assert.match(enable({ wait: "abort", send: "\r" }), /ON {2}alpha every 3h \(global crank\.toml\)/);
     assert.equal(block().interval, undefined, "confirming the inherited interval keeps inheriting it");
 
-    const dashboard = onTerminal(["tui"], [{ wait: "toggle project", send: "q" }]);
+    // Every session line and log row the dashboard shows, then each of its keys. The ages tick, so
+    // a note seen twice means the screen has redrawn since and is reading keys again.
+    const now = Date.now(), MIN = 60_000, HOUR = 60 * MIN;
+    const live = (cli, paneId, last, next, more = {}) => ({
+      name: `crank-${cli}-${paneId}`, cli, sessionId: `${cli}-session`, paneId: String(paneId), interval: "15m", alive: true,
+      lastRuns: last ? [{ result: "success", startedAt: new Date(now - last).toISOString() }] : [], ...(next ? { nextFireMs: now + next } : {}), ...more,
+    });
+    crank.answer({
+      sessions: { stdout: JSON.stringify([
+        live("claude", 1, 20_000, 50_000),
+        live("codex", 2, 10 * MIN, 5.5 * MIN, { lastClass: "waiting", officerLast: { ts: new Date(now - 3 * HOUR).toISOString(), class: "poke", exit: 0 } }),
+        live("kimi", 3, 50 * HOUR, 2.5 * HOUR),
+        live("opencode", 4, 0, 0, { alive: false, interval: "" }),
+      ]) },
+      log: { stdout: JSON.stringify([{ ts: "2026-12-29T18:18:11Z", binding: "crank-codex-2", state: "officer", action: "poke" }]) },
+      reclock: { stdout: '["crank-claude-1"]' }, detach: { stdout: '[{"name":"crank-claude-1","archived":true}]' },
+    });
+    const twice = (note) => `(?:${note}[\\s\\S]*){2}`;
+    const dashboard = onTerminal(["tui"], [
+      { wait: "toggle project", send: "2" },
+      { wait: twice("interval 15m . 1 live crank"), send: "r" },
+      { wait: twice("interval 3h \\(global default\\) . 1 live crank"), send: "t" },
+      { wait: twice("crank OFF . 1 crank\\(s\\) ended"), send: " " },
+      { wait: twice("crank ON . 0 session\\(s\\) attached"), send: "q" },
+    ]);
     assert.equal(dashboard.status, 0, dashboard.output);
-    assert.match(dashboard.output, /pj crank . alpha[\s\S]*ON {2}set in \.project\.json/);
+    for (const shown of [
+      /pj crank . alpha/, /ON {2}set in \.project\.json/, /claude claude-s pane terminal_1 . every 15m/, /last success 2\ds ago . next in \d+s/,
+      /last success 10m ago . next in 5m\d\ds . saw waiting . crank agent poke 3h ago/, /last success 2d ago . next in 2h\d+m/,
+      /terminal_4 . every \?/, /last never . next \?/, /18:18:11 codex-2 officer +poke/,
+    ]) assert.match(dashboard.output, shown);
+    assert.deepEqual([block().enabled, block().interval], [true, undefined], "the keys wrote the project's block");
+    crank.answer({ sessions: { code: 1, stderr: "✗ Candybar list failed\n" }, reclock: { code: 1, stderr: "✗ Candybar is down\n" } });
+    const broken = onTerminal(["tui"], [{ wait: "Candybar unreadable: Candybar list failed", send: "r" }, { wait: "Candybar is down", send: "q" }]);
+    assert.equal(broken.status, 0, "an unreadable Candybar is said on the dashboard, not a crash");
+    crank.answer({});
     const nowhere = onTerminal(["tui"], [{ wait: "project" }], outside);
     assert.equal(nowhere.status, 1, nowhere.output);
   }
