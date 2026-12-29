@@ -100,15 +100,17 @@ console.log("policy: project block > global crank.toml > built-in default, each 
 {
   const none = resolvePolicy(undefined, {}, "/g");
   assert.deepEqual([none.enabled, none.enabledSource, none.interval, none.intervalSource, none.declared], [false, "default", "5m", "default", false]);
-  const global = { enabled_by_default: true, default_interval: "1h", prompt: "keep going", officer_profile: "ops", officer_max_turns: 9, zellij_session: "Desk" };
+  const global = { enabled_by_default: true, default_interval: "1h", prompt: "keep going", goal: "work the board", zellij_session: "Desk" };
   const inherit = resolvePolicy({}, global, "/g");
   assert.deepEqual([inherit.enabled, inherit.enabledSource, inherit.interval, inherit.intervalSource, inherit.prompt, inherit.promptSource], [true, "global", "1h", "global", "keep going", "global"]);
-  assert.deepEqual([inherit.officerProfile, inherit.officerMaxTurns, inherit.zellijSession, inherit.declared], ["ops", 9, "Desk", true]);
+  assert.deepEqual([inherit.goal, inherit.goalSource, inherit.zellijSession, inherit.declared], ["work the board", "global", "Desk", true]);
   const own = resolvePolicy({ enabled: false, interval: "15m", prompt: "ship PJAN-214", target: "v2 live", rules: ["no force push", "", 3] }, global, "/g");
-  assert.deepEqual([own.enabled, own.enabledSource, own.interval, own.intervalSource, own.prompt, own.promptSource, own.target], [false, "project", "15m", "project", "ship PJAN-214", "project", "v2 live"]);
+  assert.deepEqual([own.enabled, own.enabledSource, own.interval, own.intervalSource, own.prompt, own.promptSource, own.goal, own.goalSource], [false, "project", "15m", "project", "ship PJAN-214", "project", "v2 live", "project"], "`target`, the older name, still reads as the goal");
+  assert.equal(resolvePolicy({ goal: "new", target: "old" }, global, "/g").goal, "new");
+  assert.equal(none.goal, undefined, "no goal set: the engine picks the launch line or the board");
   assert.deepEqual(own.rules, ["no force push"], "non-string and blank rules are dropped");
-  const garbage = resolvePolicy({ interval: "every so often" }, { default_interval: "nope", officer_max_turns: 99 }, "/g");
-  assert.deepEqual([garbage.interval, garbage.intervalSource, garbage.officerMaxTurns], ["5m", "default", 6], "a bad value falls through, never sticks");
+  const garbage = resolvePolicy({ interval: "every so often" }, { default_interval: "nope" }, "/g");
+  assert.deepEqual([garbage.interval, garbage.intervalSource], ["5m", "default"], "a bad value falls through, never sticks");
 }
 
 console.log("config values: typed per key, with the reason when refused");
@@ -116,12 +118,12 @@ console.log("config values: typed per key, with the reason when refused");
   assert.equal(coerceValue("enabled", "on"), true);
   assert.equal(coerceValue("enabled_by_default", "0"), false);
   assert.equal(coerceValue("interval", "30 min"), "30m");
-  assert.equal(coerceValue("officer_max_turns", "4"), 4);
+  assert.equal(coerceValue("drift_streak", "4"), 4);
   assert.deepEqual(coerceValue("rules", "a; b\nc"), ["a", "b", "c"]);
   assert.deepEqual(coerceValue("rules", '["x","y"]'), ["x", "y"]);
   assert.throws(() => coerceValue("enabled", "maybe"), /expected true\/false/);
   assert.throws(() => coerceValue("interval", "90m"), /not an interval/);
-  assert.throws(() => coerceValue("officer_max_turns", "50"), /1-20/);
+  assert.throws(() => coerceValue("drift_streak", "1"), /2-50/);
   assert.throws(() => coerceValue("rules", "[1]"), /array of strings/);
 }
 
@@ -181,6 +183,10 @@ console.log("controller: toggle and interval go through the project block, then 
 {
   const dir = project("ctl");
   const calls = [];
+  const ledger = join(workspace, "ledger.log");
+  const fakeCrank = join(workspace, "fake-crank");
+  writeFileSync(fakeCrank, `#!/bin/sh\necho "$@" >> ${ledger}\nexit 1\n`, { mode: 0o755 });
+  process.env.CRANK_BIN = fakeCrank;
   const controller = createCrankController({
     project: { root: dir, slug: "ctl" },
     sessions: async () => [],
@@ -198,6 +204,11 @@ console.log("controller: toggle and interval go through the project block, then 
   assert.match(await controller.toggle(), /crank OFF · 1 crank\(s\) ended/);
   assert.equal(readProjectBlock(dir).enabled, false);
   assert.deepEqual(calls.map((c) => c[0]), ["attach", "reclock", "reclock", "detach"]);
+  const who = `--root ${dir} --project ctl`;
+  assert.deepEqual(readFileSync(ledger, "utf8").trim().split("\n"),
+    [`period open --interval 5m ${who}`, `period open --interval 1h ${who}`, `period open --interval 5m ${who}`, `period close ${who}`],
+    "every change is recorded, and a failing ledger never stops one");
+  delete process.env.CRANK_BIN;
   const view = await createCrankController({ project: { root: dir, slug: "ctl" }, sessions: async () => { throw new Error("candybar down"); }, log: () => [] }).read();
   assert.equal(view.sessionsReadable, false);
   assert.equal(view.sessionsError, "candybar down");

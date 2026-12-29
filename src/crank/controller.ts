@@ -4,6 +4,7 @@
 
 import { type DetachResult } from "./binding";
 import { loadPolicy, normaliseInterval, readGlobalConfig, updateProjectBlock, DEFAULT_INTERVAL, type EffectiveCrankPolicy } from "./policy";
+import { recordPeriod } from "./ledger";
 import { attachLiveProjectSessions, detachProject, engineLog, reclockProject, sessionViews, type LogRow, type ProjectRef, type SessionView } from "./sessions";
 
 export interface CrankView {
@@ -65,6 +66,7 @@ export function createCrankController(deps: ControllerDeps): CrankController {
     async toggle() {
       const on = !loadPolicy(project.root).enabled;
       updateProjectBlock(project.root, (block) => ({ ...block, enabled: on }));
+      recordPeriod(project);
       if (on) {
         const { attached, skipped } = await attach(project);
         return `crank ON · ${attached.length} session(s) attached${skipped.length ? `, ${skipped.length} wait for their next start` : ""}`;
@@ -79,6 +81,7 @@ export function createCrankController(deps: ControllerDeps): CrankController {
         return block;
       });
       const policy = loadPolicy(project.root);
+      recordPeriod(project);
       const moved = await reclock(project.root);
       return `interval ${policy.interval}${interval ? "" : " (global default)"} · ${moved.length} live crank(s) re-clocked`;
     },

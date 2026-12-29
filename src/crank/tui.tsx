@@ -6,7 +6,7 @@ import { Box, Text, useInput, useWindowSize } from "ink";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { KeyHints, RadioGroup, runInk, useInterval, useNow, themeColor, marks, type RadioOption, type RunInkOptions } from "../tui";
 import type { CrankController, CrankView } from "./controller";
-import { CRANK_INTERVAL_CHOICES } from "./policy";
+import { CRANK_INTERVAL_CHOICES, DEFAULT_GOAL_NOTE } from "./policy";
 
 /** The radio choices, with the global default badged and a custom current value kept selectable. */
 export function intervalOptions(global: string, current?: string): RadioOption<string>[] {
@@ -59,7 +59,7 @@ export function IntervalPicker({ slug, effective, inherited, global, onDone }: P
         <Text color={themeColor("muted")}> {marks.dot} </Text>
         <Text bold>{slug}</Text>
       </Text>
-      <Text color={themeColor("muted")}>How often should the crank officer check each agent session in this project? Now: {inheritanceNote(inherited, global)}.</Text>
+      <Text color={themeColor("muted")}>How often should the crank agent check each agent session in this project? Now: {inheritanceNote(inherited, global)}.</Text>
       <Box marginY={1}>
         <RadioGroup options={intervalOptions(global, effective)} value={value} onChange={setValue} />
       </Box>
@@ -161,8 +161,8 @@ export function CrankDashboard({ controller, initial, refreshMs = 5000, clock = 
         <RadioGroup options={intervalOptions(view.globalInterval, policy.interval)} value={policy.interval} onChange={onInterval} isActive={!busy} />
       </Box>
       <Text color={themeColor("muted")}>{"           "}{inheritanceNote(inherited, view.globalInterval)}</Text>
-      {policy.prompt ? <Text wrap="truncate-end"><Text color={themeColor("muted")}>{"Officer    "}</Text>{policy.prompt}</Text> : <Text color={themeColor("muted")}>{"Officer    "}no project prompt (crank.prompt): just keep them going</Text>}
-      {policy.target ? <Text wrap="truncate-end"><Text color={themeColor("muted")}>{"Target     "}</Text>{policy.target}</Text> : null}
+      {policy.prompt ? <Text wrap="truncate-end"><Text color={themeColor("muted")}>{"Guidance   "}</Text>{policy.prompt}</Text> : null}
+      <Text wrap="truncate-end"><Text color={themeColor("muted")}>{"Then       "}</Text>{policy.goal ?? <Text color={themeColor("muted")}>{DEFAULT_GOAL_NOTE}</Text>}</Text>
 
       <Box flexDirection="column" marginTop={1}>
         <Text color={themeColor("muted")}>Sessions (one crank per live agent session; each is its own Candybar)</Text>
@@ -180,7 +180,7 @@ export function CrankDashboard({ controller, initial, refreshMs = 5000, clock = 
                 </Text>
                 <Text wrap="truncate-end" color={themeColor("muted")}>
                   {"      "}last {last ? `${last.result} ${ago(Date.parse(last.startedAt), now)}` : "never"} · next {s.nextFireMs ? until(s.nextFireMs, now) : "?"}
-                  {s.lastClass ? ` · saw ${s.lastClass}` : ""}{s.officerLast ? ` · officer ${s.officerLast.class} ${ago(Date.parse(s.officerLast.ts), now)}` : ""}
+                  {s.lastClass ? ` · saw ${s.lastClass}` : ""}{s.officerLast ? ` · crank agent ${s.officerLast.class} ${ago(Date.parse(s.officerLast.ts), now)}` : ""}
                 </Text>
               </Box>
             );

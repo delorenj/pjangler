@@ -1,7 +1,7 @@
 // Crank v2 policy (PJAN-214): WHETHER and HOW OFTEN agent sessions in a project get cranked.
 //
 // Two layers, resolved with provenance like the notebook block:
-//   - the project's `.project.json` `crank` block   { enabled, interval, prompt, target, rules }
+//   - the project's `.project.json` `crank` block   { enabled, interval, goal, prompt, rules }
 //   - the install's `$XDG_CONFIG_HOME/33god/crank.toml` (enabled_by_default, default_interval, …)
 // A project block value always wins; an absent one falls back to the global file, then to the
 // built-in default. Unknown keys in either layer are preserved, so later fields (triggers,
@@ -21,17 +21,20 @@ export { nextFire } from "./schedule";
 /** The radio choices the TUI and the `enable` picker offer. Any `<N>m|<N>h|1d` is accepted on the CLI. */
 export const CRANK_INTERVAL_CHOICES = ["5m", "15m", "1h", "6h", "1d"] as const;
 export const DEFAULT_INTERVAL = "5m";
-export const DEFAULT_OFFICER_PROFILE = "33god-pm";
-export const DEFAULT_OFFICER_MAX_TURNS = 6;
+/** Shown when no goal is set; the crank engine holds the real default. */
+export const DEFAULT_GOAL_NOTE = "after your prompt is done: the launch finish line, else the next tickets on the board";
 const DEFAULT_ZELLIJ_SESSION = "Workspace";
 
 export interface CrankProjectBlock {
   [key: string]: unknown;
   enabled?: boolean;
   interval?: string;
-  /** Guidance for the crank officer: how to steer agents in this project. */
+  /** Guidance for the crank agent: how to steer agents in this project. */
   prompt?: string;
-  /** What "done" looks like for this project, so the officer can tell progress from drift. */
+  /** What to keep a session working on once the operator's own prompt is done. Unset: the launch
+   *  finish line, then the global goal, then "implement the next tickets on the board". */
+  goal?: string;
+  /** The older name of `goal`, still read. */
   target?: string;
   rules?: string[];
 }
@@ -42,11 +45,12 @@ export interface CrankGlobalConfig {
   default_interval?: string;
   /** The one zellij session cranks may drive. */
   zellij_session?: string;
-  /** Hermes profile the officer runs as. */
-  officer_profile?: string;
-  officer_max_turns?: number;
-  /** Fallback officer guidance for projects whose block has no prompt. */
+  /** Fallback guidance for projects whose block has no prompt. */
   prompt?: string;
+  /** Standing goal for projects with no goal and no launch finish line. The crank engine reads it. */
+  goal?: string;
+  /** Cranks in a row with the same activity before the crank agent must judge drift (engine default 4). */
+  drift_streak?: number;
 }
 
 export type ValueSource = "project" | "global" | "default";
@@ -58,11 +62,11 @@ export interface EffectiveCrankPolicy {
   intervalSource: ValueSource;
   prompt?: string;
   promptSource?: ValueSource;
-  target?: string;
+  /** Absent means the crank engine picks: launch finish line, else the board. */
+  goal?: string;
+  goalSource?: ValueSource;
   rules: string[];
   zellijSession: string;
-  officerProfile: string;
-  officerMaxTurns: number;
   globalPath: string;
   /** True when the project block exists at all (even `{}`). */
   declared: boolean;
@@ -201,7 +205,8 @@ export function resolvePolicy(project: CrankProjectBlock | undefined, global: Cr
     ? [projectInterval, "project"]
     : globalInterval ? [globalInterval, "global"] : [DEFAULT_INTERVAL, "default"];
   const prompt = str(block.prompt) ? ([str(block.prompt), "project"] as const) : str(global.prompt) ? ([str(global.prompt), "global"] as const) : undefined;
-  const turns = Number(global.officer_max_turns);
+  const own = str(block.goal) ?? str(block.target);
+  const goal = own ? ([own, "project"] as const) : str(global.goal) ? ([str(global.goal), "global"] as const) : undefined;
   return {
     enabled: enabled[0],
     enabledSource: enabled[1],
@@ -209,11 +214,10 @@ export function resolvePolicy(project: CrankProjectBlock | undefined, global: Cr
     intervalSource: interval[1],
     prompt: prompt?.[0],
     promptSource: prompt?.[1],
-    target: str(block.target),
+    goal: goal?.[0],
+    goalSource: goal?.[1],
     rules: Array.isArray(block.rules) ? block.rules.filter((rule): rule is string => typeof rule === "string" && rule.trim() !== "") : [],
     zellijSession: str(global.zellij_session) ?? process.env.ZCRANK_SESSION?.trim() ?? DEFAULT_ZELLIJ_SESSION,
-    officerProfile: str(global.officer_profile) ?? DEFAULT_OFFICER_PROFILE,
-    officerMaxTurns: Number.isInteger(turns) && turns > 0 && turns <= 20 ? turns : DEFAULT_OFFICER_MAX_TURNS,
     globalPath,
     declared: project !== undefined,
   };
@@ -227,8 +231,8 @@ export function loadPolicy(root: string, globalPath = globalConfigPath()): Effec
 // `pj crank config` key editing
 // ---------------------------------------------------------------------------
 
-export const PROJECT_KEYS = ["enabled", "interval", "prompt", "target", "rules"] as const;
-export const GLOBAL_KEYS = ["enabled_by_default", "default_interval", "zellij_session", "officer_profile", "officer_max_turns", "prompt"] as const;
+export const PROJECT_KEYS = ["enabled", "interval", "goal", "prompt", "rules"] as const;
+export const GLOBAL_KEYS = ["enabled_by_default", "default_interval", "zellij_session", "goal", "prompt", "drift_streak"] as const;
 
 function parseBool(raw: string): boolean {
   const v = raw.trim().toLowerCase();
@@ -249,9 +253,9 @@ export function coerceValue(key: string, raw: string): unknown {
       if (!norm) throw new CrankPolicyError(`"${raw}" is not an interval (use <N>m with N<=59, <N>h with N<=23, or 1d)`);
       return norm;
     }
-    case "officer_max_turns": {
+    case "drift_streak": {
       const n = Number(raw);
-      if (!Number.isInteger(n) || n < 1 || n > 20) throw new CrankPolicyError("officer_max_turns must be an integer 1-20");
+      if (!Number.isInteger(n) || n < 2 || n > 50) throw new CrankPolicyError("drift_streak must be an integer 2-50");
       return n;
     }
     case "rules": {

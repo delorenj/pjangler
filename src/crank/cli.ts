@@ -34,6 +34,7 @@ import {
 import {
   CRANK_INTERVAL_CHOICES,
   CrankPolicyError,
+  DEFAULT_GOAL_NOTE,
   GLOBAL_KEYS,
   PROJECT_KEYS,
   coerceValue,
@@ -46,6 +47,7 @@ import {
   writeGlobalConfig,
   type EffectiveCrankPolicy,
 } from "./policy";
+import { LEDGER_VIEWS, recordPeriod, showLedger, type LedgerView } from "./ledger";
 import { reapBindings, type DetachResult, type EndReason } from "./binding";
 import {
   agentCwd,
@@ -158,9 +160,9 @@ function printPolicy(slug: string, policy: EffectiveCrankPolicy): void {
   console.log(`  ${bold("crank")} ${dim(glyph.dot)} ${cyan(slug)}  ${policy.enabled ? green("ON") : dim("OFF")} ${dim(`(${sourceNote(policy.enabledSource)})`)}`);
   console.log(`  ${dim("interval ")} ${policy.interval} ${dim(`(${sourceNote(policy.intervalSource)})`)}`);
   if (policy.prompt) console.log(`  ${dim("prompt   ")} ${policy.prompt} ${dim(`(${sourceNote(policy.promptSource ?? "default")})`)}`);
-  if (policy.target) console.log(`  ${dim("target   ")} ${policy.target}`);
+  console.log(`  ${dim("goal     ")} ${policy.goal ? `${policy.goal} ${dim(`(${sourceNote(policy.goalSource ?? "default")})`)}` : dim(DEFAULT_GOAL_NOTE)}`);
   for (const rule of policy.rules) console.log(`  ${dim("rule     ")} ${rule}`);
-  console.log(`  ${dim(`officer   ${policy.officerProfile}, ≤${policy.officerMaxTurns} turns · zellij session ${policy.zellijSession} · globals ${policy.globalPath}`)}`);
+  console.log(`  ${dim(`zellij session ${policy.zellijSession} · globals ${policy.globalPath}`)}`);
 }
 
 export function formatSessions(views: SessionView[], nowMs = Date.now()): string {
@@ -191,7 +193,7 @@ function printDetached(results: DetachResult[]): void {
 export function registerCrankCli(program: Command): void {
   const crankCmd = program
     .command("crank")
-    .description("Crank: one Candybar-clocked officer per live interactive agent session, driven by the project's crank block");
+    .description("Crank: one Candybar-clocked crank per live interactive agent session, driven by the project's crank block");
 
   crankCmd
     .command("status")
@@ -261,6 +263,7 @@ export function registerCrankCli(program: Command): void {
           return block;
         });
         const policy = loadPolicy(project.root);
+        recordPeriod(project);
         console.log(`  ${cyan(project.slug)} ${dim("interval")} ${bold(policy.interval)} ${dim(`(${sourceNote(policy.intervalSource)})`)}`);
         const moved = await reclockProject(project.root).catch(() => [] as string[]);
         for (const name of moved) console.log(`  ${dim(`re-clocked ${name}`)}`);
@@ -372,6 +375,32 @@ export function registerCrankCli(program: Command): void {
       }
     });
 
+  const views: Record<LedgerView, string> = {
+    history: "What crank did: each crank-agent turn, what the agent had been doing, and what was said",
+    goals: "What each session was cranked towards (your prompt, then the project goal) and whether it got there",
+    flags: "Red flags: sessions that drifted from their goal, and nudges that are not landing",
+    periods: "When crank was on, and at what interval",
+    stats: "Fires, crank-agent turns, messages sent and tokens, per project",
+  };
+  for (const view of LEDGER_VIEWS) {
+    const command = crankCmd.command(view).description(`${views[view]} (this project, or --all)`).option("--all", "Every project").option("--json", "Emit JSON");
+    if (view === "stats") command.option("--days <n>", "How many days back", "14");
+    else command.option("--limit <n>", "How many rows", "30");
+    if (view === "history") command.option("--skipped", "Include fires that needed no crank agent");
+    command.action((options: { all?: boolean; json?: boolean; days?: string; limit?: string; skipped?: boolean }) => {
+      try {
+        const args = options.all ? [] : ["--project", projectAt(process.cwd()).slug];
+        for (const flag of ["days", "limit"] as const) if (options[flag]) args.push(`--${flag}`, options[flag]);
+        if (options.json) args.push("--json");
+        if (options.skipped) args.push("--all");
+        const code = showLedger(view, args);
+        if (code) process.exit(code);
+      } catch (error) {
+        fail(error, `crank ${view}`);
+      }
+    });
+  }
+
   crankCmd
     .command("tui")
     .description("Full-screen crank dashboard: project toggle, interval, live sessions with last/next fire, log")
@@ -429,6 +458,7 @@ async function runEnable(options: { interval?: string; global?: boolean; attach?
     updateProjectBlock(project.root, (block) => ({ ...block, enabled: true, ...(interval ? { interval } : {}) }));
     const policy = loadPolicy(project.root);
     console.log(`  ${green("ON")}  ${cyan(project.slug)} ${dim(`every ${policy.interval} (${sourceNote(policy.intervalSource)})`)}`);
+    recordPeriod(project);
     const legacy = retireLegacyTab();
     if (legacy) console.log(`  ${dim(`legacy tab switch zcrank:tab:${legacy} turned off (sessions are cranked one by one now)`)}`);
     if (options.attach === false) return;
@@ -458,6 +488,7 @@ async function runDisable(options: { global?: boolean }): Promise<void> {
     }
     const project = projectAt(process.cwd());
     updateProjectBlock(project.root, (block) => ({ ...block, enabled: false }));
+    recordPeriod(project);
     console.log(`  ${dim("OFF")}  ${cyan(project.slug)}`);
     retireLegacyTab();
     // Policy first: if Candybar cannot be reached now, every live crank still ends itself on
@@ -516,6 +547,7 @@ function runConfig(action: string | undefined, key: string | undefined, value: s
       else throw new CrankPolicyError(`unknown config action "${verb}" (get|set|unset)`);
       return block;
     });
+    if (key === "enabled" || key === "interval") recordPeriod(project);
     console.log(`  ${cyan(project.slug)} crank.${key} = ${JSON.stringify(next?.[key] ?? null)}`);
   } catch (error) {
     fail(error, "crank config");

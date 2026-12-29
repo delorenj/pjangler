@@ -29,6 +29,7 @@ import {
   type Projector,
 } from "./binding";
 import { loadPolicy, type EffectiveCrankPolicy } from "./policy";
+import { recordPeriod } from "./ledger";
 import { nextFire } from "./schedule";
 
 export { nextFire } from "./schedule";
@@ -275,6 +276,7 @@ export async function fireBinding(name: string, env: NodeJS.ProcessEnv = process
   }
   if (!policy.enabled) {
     await detachBinding(record, "disabled", { client, project: projector, detail: `crank turned off for ${record.projectSlug}` });
+    recordPeriod({ root: record.projectRoot, slug: record.projectSlug }, env);
     return { binding: name, outcome: "ended", reason: "disabled" };
   }
   const brief = {
@@ -286,10 +288,8 @@ export async function fireBinding(name: string, env: NodeJS.ProcessEnv = process
     pid_start: record.pidStart,
     interval: policy.interval,
     prompt: policy.prompt ?? "",
-    target: policy.target ?? "",
+    goal: policy.goalSource === "project" ? policy.goal : "",   // the engine reads the global one itself
     rules: policy.rules,
-    officer_profile: policy.officerProfile,
-    officer_max_turns: policy.officerMaxTurns,
   };
   const run = spawnSync(enginePath(env), ["--binding", name, "--pane-id", record.paneId, "--session", record.zellijSession], {
     input: JSON.stringify(brief),

@@ -616,7 +616,7 @@ cmd graveyard help="Autopsy dead projects (the registry, or directories you name
 cmd skills help="Run the Skillex CLI on PATH (SKILLEX_BIN, PATH, then the mise shim); every argument passes through (e.g. pj skills migrate --project <repo>)" {
 	arg "[args]…" help="skillex command and options, passed through unchanged" required=#false var=#true
 }
-cmd crank subcommand_required=#true help="Crank: one Candybar-clocked officer per live interactive agent session, driven by the project's crank block" {
+cmd crank subcommand_required=#true help="Crank: one Candybar-clocked crank per live interactive agent session, driven by the project's crank block" {
 	cmd status help="This project's crank policy (with where each value comes from) and its live crank sessions" {
 		flag --json help="Emit JSON"
 	}
@@ -634,7 +634,7 @@ cmd crank subcommand_required=#true help="Crank: one Candybar-clocked officer pe
 		flag --global help="Set default_interval in the global crank.toml"
 		arg <interval>
 	}
-	cmd config help="Read or edit the crank block: config | config get <key> | config set <key> <value> | config unset <key>. Project keys: enabled, interval, prompt, target, rules; --global keys: enabled_by_default, default_interval, zellij_session, officer_profile, officer_max_turns, prompt" {
+	cmd config help="Read or edit the crank block: config | config get <key> | config set <key> <value> | config unset <key>. Project keys: enabled, interval, goal, prompt, rules; --global keys: enabled_by_default, default_interval, zellij_session, goal, prompt, drift_streak" {
 		flag --global help="Edit the install-wide crank.toml instead of .project.json"
 		flag --json help="Emit JSON"
 		arg "[action]" required=#false
@@ -680,6 +680,42 @@ cmd crank subcommand_required=#true help="Crank: one Candybar-clocked officer pe
 			arg <TAIL>
 		}
 		flag --all help="Every project"
+	}
+	cmd history help="What crank did: each crank-agent turn, what the agent had been doing, and what was said (this project, or --all)" {
+		flag --all help="Every project"
+		flag --json help="Emit JSON"
+		flag --limit help="How many rows" default="30" {
+			arg <LIMIT>
+		}
+		flag --skipped help="Include fires that needed no crank agent"
+	}
+	cmd goals help="What each session was cranked towards (your prompt, then the project goal) and whether it got there (this project, or --all)" {
+		flag --all help="Every project"
+		flag --json help="Emit JSON"
+		flag --limit help="How many rows" default="30" {
+			arg <LIMIT>
+		}
+	}
+	cmd flags help="Red flags: sessions that drifted from their goal, and nudges that are not landing (this project, or --all)" {
+		flag --all help="Every project"
+		flag --json help="Emit JSON"
+		flag --limit help="How many rows" default="30" {
+			arg <LIMIT>
+		}
+	}
+	cmd periods help="When crank was on, and at what interval (this project, or --all)" {
+		flag --all help="Every project"
+		flag --json help="Emit JSON"
+		flag --limit help="How many rows" default="30" {
+			arg <LIMIT>
+		}
+	}
+	cmd stats help="Fires, crank-agent turns, messages sent and tokens, per project (this project, or --all)" {
+		flag --all help="Every project"
+		flag --json help="Emit JSON"
+		flag --days help="How many days back" default="14" {
+			arg <DAYS>
+		}
 	}
 	cmd tui help="Full-screen crank dashboard: project toggle, interval, live sessions with last/next fire, log"
 	cmd panes help="Read-only inventory of the live agent panes in this zellij session: pane -> pid -> agent CLI -> session id/status (from /proc, not tab names)" {
