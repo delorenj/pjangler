@@ -163,7 +163,7 @@ test("test:coverage drops the raw V8 files and keeps the suite's exit status", (
   writeFileSync(join(bin, "npm"), "#!/bin/sh\nexit 0\n", { mode: 0o755 });
   for (const status of [0, 7]) {
     writeFileSync(join(bin, "c8"), `#!/bin/sh\nmkdir -p coverage/tmp && echo raw > coverage/tmp/a.json && echo {} > coverage/coverage-summary.json\nexit ${status}\n`, { mode: 0o755 });
-    const run = spawnSync("sh", ["-c", command], { cwd: box, env: { ...process.env, PATH: `${bin}:${process.env.PATH}` } });
+    const run = spawnSync("sh", ["-c", command], { cwd: box, env: hermeticEnv({ PATH: `${bin}:${process.env.PATH}` }) });
     assert.equal(run.status, status);
     assert.equal(existsSync(join(box, "coverage/tmp")), false, "raw coverage must be gone");
     assert.ok(existsSync(join(box, "coverage/coverage-summary.json")), "the report must stay");
