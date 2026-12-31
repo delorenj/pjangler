@@ -18,6 +18,7 @@ REQUEST_LIMIT_BYTES = 1_048_576
 STREAM_LIMIT_BYTES = REQUEST_LIMIT_BYTES + 1
 CHILD_TIMEOUT_SECONDS = 4.0
 NODE_BINARY = Path("/usr/bin/node")
+SHELL_LAUNCHER = b"#!/bin/sh\n"
 AUTH_VARIABLE = "OPEN_NOTEBOOK_PASSWORD"
 
 
@@ -186,9 +187,18 @@ def sanitized_environment(entry: pwd.struct_passwd) -> dict[str, str]:
     return environment
 
 
+def launcher_command(launcher: Path) -> list[str]:
+    """The npm entry runs under the fixed Node; the 33GOD shell launcher picks its own."""
+    with launcher.open("rb") as stream:
+        if stream.read(len(SHELL_LAUNCHER)) == SHELL_LAUNCHER:
+            return [str(launcher)]
+    validate_node_binary()
+    return [str(NODE_BINARY), str(launcher)]
+
+
 def invoke(entry: pwd.struct_passwd, launcher: Path, payload: bytes) -> int:
     process = subprocess.Popen(
-        [str(NODE_BINARY), str(launcher), "notebook", "hook", HOOK_EVENT],
+        [*launcher_command(launcher), "notebook", "hook", HOOK_EVENT],
         stdin=subprocess.PIPE,
         env=sanitized_environment(entry),
         close_fds=True,
@@ -229,7 +239,6 @@ def main() -> int:
     entry = canonical_identity()
     if hub_owned(Path(entry.pw_dir)):
         return 0
-    validate_node_binary()
     launcher = resolve_launcher(entry)
     payload = sys.stdin.buffer.read(STREAM_LIMIT_BYTES)
     if len(payload) > REQUEST_LIMIT_BYTES:

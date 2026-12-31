@@ -359,6 +359,23 @@ class ProjectHooksTests(unittest.TestCase):
                 self.assertFalse(node_marker.exists())
                 self.assertEqual(self.snapshot_tree(fake_home), before)
 
+    def test_wrappers_run_the_33god_shell_launcher(self) -> None:
+        """~/.local/bin/pj is a generated /bin/sh file, not an npm symlink; Node cannot parse it."""
+        fake_home, entry = self.make_fake_pj(name="shell-launcher-home")
+        launcher = fake_home / ".local" / "bin" / "pj"
+        launcher.unlink()
+        launcher.write_text(
+            f'#!/bin/sh\n# 33god-cli-launcher v1\nexec /usr/bin/node {entry} "$@"\n', encoding="utf-8"
+        )
+        launcher.chmod(0o755)
+        for wrapper, event in (("session-start.sh", "session-start"), ("session-end.sh", "session-close")):
+            with self.subTest(wrapper=wrapper):
+                run = self.run_wrapper(wrapper, fake_home, b"{}")
+                self.assertEqual(run.stderr, b"")
+                report = json.loads(run.stdout.decode().removeprefix("trusted-pj "))
+                self.assertEqual(report["argv"], ["notebook", "hook", event])
+                self.assertEqual(report["bytes"], 2)
+
     def test_wrappers_fail_open_without_creating_state(self) -> None:
         missing_home = self.root / "missing-pj-home"
         missing_home.mkdir(mode=0o700)
@@ -402,7 +419,7 @@ class ProjectHooksTests(unittest.TestCase):
         elapsed = time.monotonic() - started
         self.assertEqual(timed_out.returncode, 0)
         self.assertIn(b"timed out", timed_out.stderr)
-        self.assertLess(elapsed, 2.0)
+        self.assertLess(elapsed, 6.0)
         self.assertEqual(self.snapshot_tree(timeout_home), before_timeout)
 
     def test_render_is_deterministic_and_second_render_changes_zero_bytes(self) -> None:

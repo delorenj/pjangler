@@ -19,12 +19,12 @@
     },
     {
       "path": "hooks/session-end.sh",
-      "sha256": "bb37fa22701c93bc02afde2b54be7c34ebc939e52628f4b13f40d9aa55591486",
+      "sha256": "6528b1d8a72d4b412587abf6ab4a976c1420c8815ab8363d64f99723cfb72407",
       "mode": "0755"
     },
     {
       "path": "hooks/session-start.sh",
-      "sha256": "dca8e974513fd3ddaba3d94cd0386f4ac277f548b2af583c7f96b86270655662",
+      "sha256": "58c25cf5835585f034505ae43b64883e8b479642b20d031272d1dd2896273c6e",
       "mode": "0755"
     },
     {
@@ -44,12 +44,12 @@
     },
     {
       "path": "SKILL.md",
-      "sha256": "8567ab2567ec412eb8d673dd713340b81a45e69374d9baee3cb7e827999be437",
+      "sha256": "ca8f3ae1c2f5ad541211f388bb8fe7783bdfe5971dc33e561e7897abfb171055",
       "mode": "0644"
     },
     {
       "path": "tests/test_project_hooks.py",
-      "sha256": "d4dca28cb7074edce3cf1e13b85e9cd57b6509c2726a561a5d02ea8e36ca1028",
+      "sha256": "11a48181544300c113c73667165e3ac8903523dd51e8ce46be4d84a60e35b765",
       "mode": "0644"
     }
   ]

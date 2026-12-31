@@ -1,6 +1,6 @@
 ---
 name: project-notebook
-description: Operate PJangler Project Notebook as bounded, Git-grounded project memory. Use when an agent needs to inspect notebook status, read or update the stable Overview, manage scoped notes, search project knowledge, audit or migrate a binding, recover capture receipts, or install/check the canonical global Project Notebook hooks without changing foreign hooks.
+description: "Use for bounded PJangler Project Notebook operations."
 ---
 
 # Project Notebook
@@ -62,3 +62,7 @@ Use `scripts/project-hooks.py` for global Claude projection. Its owner marker is
 exactly `project-notebook.v1`; do not hand-edit live settings or remove
 Bloodbank, Hindsight, Git checkpoint, notification, CommonProject, or other
 foreign hooks.
+
+## Full activation and scope detail
+
+Operate PJangler Project Notebook as bounded, Git-grounded project memory. Use when an agent needs to inspect notebook status, read or update the stable Overview, manage scoped notes, search project knowledge, audit or migrate a binding, recover capture receipts, or install/check the canonical global Project Notebook hooks without changing foreign hooks.
