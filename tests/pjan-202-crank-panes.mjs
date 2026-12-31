@@ -489,6 +489,7 @@ try {
     const m = rowFor(rows, 16);
     assert.ok(Number(startTime(second.pid)) > Number(startTime(first.pid)), "premise: the second process started in a later tick");
     assert.equal(m.pid, second.pid);
+    assert.equal(m.processStart, startTime(second.pid), "start belongs to the chosen process, not its nested neighbor");
     assert.equal(m.agent, "opencode");
     assert.deepEqual(m.nested, [{ pid: first.pid, agent: "claude" }]);
     assert.equal(rows.filter((x) => x.paneId === 16).length, 1, "nested agents are not extra panes");
@@ -512,6 +513,20 @@ try {
     );
   }
 
+  console.log("same pid, new scan start: the observed identity changes without another proc read");
+  {
+    const proc = { pid: 987654321, paneId: 94, session: SESSION, argv: "opencode", exe: "opencode", cwd: null,
+      stat: { comm: "opencode", state: "S", ppid: 0, pgrp: 0, ttyNr: 0, tpgid: -1, startTime: "100" } };
+    const scanner = { scan: () => [proc] };
+    const before = rowFor(discover({ scanner }), 94);
+    proc.stat.startTime = "200";
+    const after = rowFor(discover({ scanner }), 94);
+    assert.equal(before.pid, after.pid);
+    assert.equal(before.processStart, "100");
+    assert.equal(after.processStart, "200");
+    assert.notEqual(before.processStart, after.processStart);
+  }
+
   console.log("--all: agent-less terminal panes are listed and marked; plugin panes are never panes");
   {
     const rows = discover({ all: true });
@@ -520,6 +535,7 @@ try {
     const none = rowFor(rows, 121);
     assert.equal(none.agent, null);
     assert.equal(none.pid, null);
+    assert.equal(none.processStart, null);
     assert.equal(none.sessionId, null);
     assert.equal(none.sessionReason, null);
     assert.equal(none.tabName, capturePane(121).tab_name);

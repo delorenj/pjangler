@@ -481,6 +481,8 @@ export interface AgentPane {
   paneTitle: string | null;
   /** The chosen agent process; null only for a pane with no agent (`--all`). */
   pid: number | null;
+  /** Clock ticks since boot, observed in the chosen pid's scan; unique only with pid within one boot, not a liveness guarantee. */
+  processStart: string | null;
   /** claude, codex, ...; null for a pane with no agent (`--all`). */
   agent: string | null;
   /** /proc/<pid>/cwd of the chosen agent. */
@@ -682,6 +684,7 @@ export function inventoryPanes(options: DiscoverOptions = {}): PaneInventory {
         paneId,
         paneTitle: entry?.title ?? null,
         pid: chosen.proc.pid,
+        processStart: chosen.proc.stat.startTime,
         agent: chosen.agent,
         cwd,
         project: (cwd ? projectIdentity(cwd, { shell, cache: identityCache, budget }) : undefined) ?? null,
@@ -704,7 +707,7 @@ export function inventoryPanes(options: DiscoverOptions = {}): PaneInventory {
         position: entry.tabPosition ?? Number.MAX_SAFE_INTEGER,
         row: {
           session, tabId: entry.tabId, tabName: entry.tabName, paneId, paneTitle: entry.title,
-          pid: null, agent: null, cwd: null, project: null,
+          pid: null, processStart: null, agent: null, cwd: null, project: null,
           sessionId: null, sessionReason: null, status: "unknown", statusUpdatedAt: null, nested: [],
         },
       });
