@@ -41,6 +41,23 @@ export function projectNotebookMarker(projectSlug: string): string {
   return `pjangler.project.v1:${projectSlug}`;
 }
 
+/**
+ * A blank line after the marker means the rest of the description belongs to
+ * whoever made the notebook (`pjangler notebook bind`). PJangler writes its own
+ * descriptions directly under the marker, so the two never look alike, and
+ * reconciliation leaves an adopted description alone.
+ */
+export function adoptedNotebookDescription(projectSlug: string, description: string | null | undefined): string {
+  const marker = projectNotebookMarker(projectSlug);
+  const current = description ?? "";
+  if (current.split(/\r?\n/u)[0] === marker) return current;
+  return current.trim() ? `${marker}\n\n${current.trim()}` : marker;
+}
+
+function hasAdoptedDescription(marker: string, description: string | null | undefined): description is string {
+  return Boolean(description && /^\r?\n\r?\n/u.test(description.slice(marker.length)) && description.startsWith(marker));
+}
+
 function ambiguous(kind: string, ids: string[]): never {
   throw new NotebookError("CONFLICT", `More than one ${kind} matches the stable PJangler marker`, false, { candidate_count: ids.length });
 }
@@ -80,10 +97,11 @@ export async function reconcileProjectNotebook(input: {
   if (candidates.length > 1) ambiguous("notebook", candidates.map((item) => item.id));
   if (candidates.length === 1) {
     let candidate = candidates[0]!;
-    if (candidate.name !== input.name || candidate.description !== description || candidate.archived === true) {
+    const wanted = hasAdoptedDescription(marker, candidate.description) ? candidate.description : description;
+    if (candidate.name !== input.name || candidate.description !== wanted || candidate.archived === true) {
       input.beforeRemote?.();
-      candidate = await input.client.updateNotebook(candidate.id, { name: input.name, description, archived: false });
-      if (candidate.name !== input.name || candidate.description !== description || candidate.archived === true) {
+      candidate = await input.client.updateNotebook(candidate.id, { name: input.name, description: wanted, archived: false });
+      if (candidate.name !== input.name || candidate.description !== wanted || candidate.archived === true) {
         throw new NotebookError("DRIFT_DETECTED", "Stable-marker notebook metadata could not be repaired exactly");
       }
     }
@@ -120,7 +138,7 @@ export async function reconcileManagedNote(input: {
   inputDigest?: string;
   operationId?: string;
   beforeRemote?: () => void;
-}): Promise<{ note: OpenNotebookNoteV1; created: boolean; adopted: boolean; journal: RemoteMutationJournalV1 }> {
+}): Promise<{ note: OpenNotebookNoteV1; created: boolean; adopted: boolean; updated: boolean; journal: RemoteMutationJournalV1 }> {
   const desiredEnvelope = parseNoteEnvelope(input.content)?.envelope;
   if (!desiredEnvelope || desiredEnvelope.project_slug !== input.projectSlug || desiredEnvelope.logical_id !== input.logicalId) {
     throw new NotebookError("INVALID_INPUT", "Managed note create requires an exact owned PJangler envelope");
@@ -159,14 +177,15 @@ export async function reconcileManagedNote(input: {
     if (!owned || owned.project_slug !== input.projectSlug || owned.kind !== desiredEnvelope.kind || owned.logical_id !== input.logicalId) {
       throw new NotebookError("CONFLICT", "Managed logical ID is occupied by a foreign or forged note envelope");
     }
-    if (candidate.title !== input.title || candidate.content !== input.content) {
+    const updated = candidate.title !== input.title || candidate.content !== input.content;
+    if (updated) {
       input.beforeRemote?.();
       candidate = await input.client.updateOwnedNote(input.notebookId, candidate.id, { title: input.title, content: input.content });
       if (candidate.title !== input.title || candidate.content !== input.content) {
         throw new NotebookError("DRIFT_DETECTED", "Managed note metadata/content could not be repaired exactly");
       }
     }
-    return { note: candidate, created: false, adopted: true, journal };
+    return { note: candidate, created: false, adopted: true, updated, journal };
   }
   if (journal.state !== "prepared") {
     journal = rearmRemoteMutationAfterDefinitiveRejection({
@@ -193,5 +212,5 @@ export async function reconcileManagedNote(input: {
     || candidate.title !== input.title || candidate.content !== input.content) {
     throw new NotebookError("DRIFT_DETECTED", "Created managed note failed exact ownership/content reconciliation");
   }
-  return { note: candidate, created: true, adopted: false, journal };
+  return { note: candidate, created: true, adopted: false, updated: false, journal };
 }

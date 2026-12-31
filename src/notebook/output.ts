@@ -108,7 +108,7 @@ export function validateNotebookEnvelope(value: NotebookEnvelopeV1): void {
   };
   const errorCodes = new Set<NotebookErrorCode>(["INVALID_INPUT", "NOT_CONFIGURED", "AUTHENTICATION_FAILED", "NOT_FOUND", "CONFLICT", "CROSS_PROJECT", "DRIFT_DETECTED", "THROTTLED", "TIMEOUT", "SERVICE_UNAVAILABLE", "REMOTE_PROTOCOL_ERROR", "INTERNAL_ERROR"]);
   const commands = new Set([
-    "notebook.status", "notebook.create", "notebook.notes.list", "notebook.notes.add", "notebook.notes.get", "notebook.notes.update", "notebook.notes.delete", "notebook.notes.search",
+    "notebook.status", "notebook.create", "notebook.bind", "notebook.notes.list", "notebook.notes.add", "notebook.notes.get", "notebook.notes.update", "notebook.notes.delete", "notebook.notes.search",
     "notebook.overview.get", "notebook.overview.set", "notebook.capture.list", "notebook.capture.retry", "notebook.audit", "notebook.migrate",
     "notebook.skill", "notebook.sync", "notebook.sources.list",
   ]);
@@ -182,6 +182,7 @@ export function validateNotebookEnvelope(value: NotebookEnvelopeV1): void {
   const data = record(root.data, "data must be an object");
   switch (root.command) {
     case "notebook.create": exact(data, ["created", "adopted", "notebook_id", "overview_note_id"], "create fields differ from v1"); if (typeof data.created !== "boolean" || typeof data.adopted !== "boolean") invalid("create flags are invalid"); string(data.notebook_id, "created notebook id is invalid"); string(data.overview_note_id, "created Overview id is invalid"); break;
+    case "notebook.bind": exact(data, ["changed", "notebook_id", "overview_note_id"], "bind fields differ from v1"); if (typeof data.changed !== "boolean") invalid("bind changed flag is invalid"); string(data.notebook_id, "bound notebook id is invalid"); string(data.overview_note_id, "bound Overview id is invalid"); break;
     case "notebook.notes.list": exact(data, ["items", "next_cursor"], "note list fields differ from v1"); if (!Array.isArray(data.items)) invalid("note list items are invalid"); (data.items as unknown[]).forEach((item) => noteSummary(item, false)); nullableString(data.next_cursor, "note cursor is invalid", 16_384); break;
     case "notebook.notes.search": exact(data, ["items", "next_cursor", "query_tokens"], "search fields differ from v1"); if (!Array.isArray(data.items) || data.next_cursor !== null) invalid("search list/cursor is invalid"); (data.items as unknown[]).forEach((item) => noteSummary(item, false)); stringList(data.query_tokens, "query tokens are invalid", 100); break;
     case "notebook.notes.add": case "notebook.notes.get": case "notebook.notes.update": exact(data, ["note"], "note detail fields differ from v1"); noteSummary(data.note, true); break;

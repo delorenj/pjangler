@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `feat(PJAN-79)`: `pjangler notebook bind <notebook-id>` connects a notebook that already exists in Open Notebook to a registered project, chosen with `-d`, `-p`, `--repo owner/repo` or the current directory. The notebook keeps its name, description, notes and sources, and every refusal happens before the first remote write.
+
 ### Fixed
 
 - `fix(bmad)` (PJAN-221 F-01): an unknown-provenance `bmad-*` link now refuses `bmad.scaffold` before the `_bmad/scripts` restore writes anything, whenever the installer path still has work beyond the restore. Independent review reproduced the landed ordering: with a restore gap and another scaffold gap coexisting, `withScaffoldScriptRestore` restored five scripts first and only then did the retired-link preflight refuse — a write before the documented refusal boundary, reported as `partial` with a false `wroteNothing: true`. The wrapper now plans the restore without writing, runs the same ownership preflight the installer path runs when `rest` work remains, and refuses the whole migration (`blocked`, no changedFiles, truthful `wroteNothing`) before any restore write, unlink or installer invocation; the pure scripts-only restore (no installer work, no link contact) is unchanged, and a conflict-free restore+rest migration passes through exactly as before. `restoredScriptsAndRest` no longer carries a `wroteNothing` claim onto a merged result that lists restored files. Suite `pjan-221-restore-refusal-regressions` (real CLI, real pinned bmad-method package): mixed restore+rest+conflict refuses identically in preview and apply with a byte-identical project, the pure restore still applies the verified package's bytes, and the conflict-free restore+rest preview reports the restore and the retired-link eviction while writing nothing.

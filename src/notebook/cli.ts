@@ -4,6 +4,7 @@ import { createInterface } from "node:readline/promises";
 import type { Command } from "commander";
 import { loadProjectRegistry, projectRegistryPath } from "../project/index";
 import { runCaptureWorker } from "./capture";
+import { resolveNotebookProjectSelection, type NotebookProjectSelectorV1, type ResolvedNotebookProjectV1 } from "./config";
 import { readHookPayload, runSessionCloseHook, runSessionStartHook } from "./hooks";
 import { migrateNotebook } from "./migration";
 import { NotebookModule } from "./module";
@@ -112,6 +113,24 @@ async function confirmDelete(noteId: string, options: { yes?: boolean; json?: bo
   finally { prompt.close(); }
 }
 
+const BIND_HELP = `
+Choose the project with at most one of --dir, --project-id and --repo.
+
+The notebook keeps its name, description, notes and sources. Binding adds one
+line naming the project to the top of its description, adds a Project Overview
+note, and records the notebook in .project.json. Binding the same notebook again
+changes nothing.
+
+Bind refuses, and changes nothing, when:
+  - the project is already bound to another notebook
+  - the notebook belongs to another project, is archived or does not exist
+  - the repository is not registered, or more than one project matches it
+  - the project has its notebook turned off in .project.json
+
+A GitHub repository with no registered checkout is refused: clone it and run
+pjangler init there first.
+`;
+
 export function registerNotebookCli(program: Command, module = new NotebookModule()): void {
   const notebook = program.command("notebook").description("Manage the repository companion notebook");
 
@@ -132,6 +151,29 @@ export function registerNotebookCli(program: Command, module = new NotebookModul
       command: "notebook.create", repo, json: Boolean(options.json), module,
       run: async () => { const result = await module.create(repo, Boolean(options.live)); return { config: result.config, data: result.data, health: result.health }; },
     }));
+
+  notebook.command("bind")
+    .description("Bind a notebook that already exists in Open Notebook to a registered repository")
+    .argument("<notebook-id>", "Notebook ID, for example notebook:0a1b2c3d4e5f6g7h8i9j (write %3A from a web address as a colon)")
+    .option("-d, --dir <path>", "Registered repository directory (default: the current directory)")
+    .option("-p, --project-id <id>", "Registered project ID")
+    .option("--repo <owner/repo>", "GitHub repository whose local checkout is registered")
+    .option("--json", "Emit JSON v1")
+    .addHelpText("after", BIND_HELP)
+    .action(async (notebookId: string, options: CommonOptions & NotebookProjectSelectorV1) => {
+      let selected: ResolvedNotebookProjectV1;
+      try {
+        selected = resolveNotebookProjectSelection(options, module.registryPath);
+      } catch (error) {
+        // Nothing was selected, so the failure must not name the working directory's project.
+        emit(failureEnvelope("notebook.bind", fallbackConfig(options.dir ?? process.cwd()), error), Boolean(options.json));
+        return;
+      }
+      await execute({
+        command: "notebook.bind", repo: selected.project.repo_path, json: Boolean(options.json), module,
+        run: () => module.bind(selected, notebookId),
+      });
+    });
 
   const list = notebook.command("list").description("List notebook resources");
   list.command("notes")
@@ -332,7 +374,7 @@ export function isNotebookJsonInvocation(args: readonly string[]): boolean {
 function parserCommand(args: readonly string[]): string {
   const primary = args[1];
   const secondary = args[2];
-  if (primary === "status" || primary === "create" || primary === "audit" || primary === "migrate" || primary === "skill" || primary === "sync") return `notebook.${primary}`;
+  if (primary === "status" || primary === "create" || primary === "bind" || primary === "audit" || primary === "migrate" || primary === "skill" || primary === "sync") return `notebook.${primary}`;
   if (primary === "overview") return args.includes("--set-file") ? "notebook.overview.set" : "notebook.overview.get";
   if (primary === "list" && secondary === "notes") return "notebook.notes.list";
   if (primary === "list" && secondary === "sources") return "notebook.sources.list";
@@ -349,6 +391,7 @@ function parserCommand(args: readonly string[]): string {
 function parserRepo(args: readonly string[]): string {
   const primary = args[1];
   const secondary = args[2];
+  if (primary === "bind") return process.cwd();
   const index = primary === "status" || primary === "create" || primary === "audit" || primary === "migrate" || primary === "overview" || primary === "sync"
     ? 2
     : (primary === "list" || primary === "add" || (primary === "capture" && secondary === "list")) ? 3 : 4;

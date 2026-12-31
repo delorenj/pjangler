@@ -73,11 +73,21 @@ capture limits live in the registry's global `notebook` configuration.
 ```bash
 pjangler notebook status . --json
 pjangler notebook create . --live --json
+pjangler notebook bind notebook:0a1b2c3d4e5f6g7h8i9j -d ~/code/website --json
 pjangler notebook list notes . --json
 pjangler notebook search notes "release evidence" . --json
 pjangler notebook audit . --json
 pjangler notebook migrate . --live --apply --json
 ```
+
+`create` makes a new notebook; `bind` connects one that already exists in Open
+Notebook. Choose the project with `-d <path>`, `-p <project-id>` or
+`--repo owner/repo` (its checkout must be registered), or run it from the
+repository root. The notebook keeps its name, description, notes and sources:
+`bind` adds one line naming the project to its description and a Project Overview
+note. It refuses to replace a different binding or to take another project's
+notebook. In a notebook's web address the ID's colon is written `%3A`; type it as
+a colon.
 
 True `SessionStart` and `SessionEnd` hooks are projected separately from the
 project-scoped hook masters. Their per-repository policy stays fail-open and

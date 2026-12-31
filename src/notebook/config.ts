@@ -1,8 +1,10 @@
+import { spawnSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
 import { isIP } from "node:net";
 import { closeSync, existsSync, fchmodSync, fsyncSync, lstatSync, openSync, readFileSync, realpathSync, renameSync, writeFileSync } from "node:fs";
-import { dirname, resolve } from "node:path";
+import { homedir } from "node:os";
+import { dirname, join, resolve } from "node:path";
 import {
   getOwnRecordValue,
   loadProjectRegistry,
@@ -112,6 +114,48 @@ export function resolveNotebookProjectBySlug(projectSlug: string, registryFile =
   if (!project) throw new NotebookError("NOT_FOUND", `Project is not registered: ${projectSlug}`);
   requireAvailableManifest(registry, project);
   return { registry, project, manifest: readManifest(project.repo_path), registry_path: registryFile };
+}
+
+/** At most one selector; none means the working directory. */
+export interface NotebookProjectSelectorV1 {
+  dir?: string;
+  projectId?: string;
+  repo?: string;
+}
+
+function expandHome(path: string): string {
+  if (path === "~") return homedir();
+  return path.startsWith("~/") ? join(homedir(), path.slice(2)) : path;
+}
+
+/** `owner/repo` of a checkout's origin, or null when it has no usable remote URL. */
+function checkoutRepository(repoPath: string): string | null {
+  // Without its own .git, git would answer for whichever repository encloses it.
+  if (!existsSync(join(repoPath, ".git"))) return null;
+  const { GIT_DIR: _dir, GIT_WORK_TREE: _tree, GIT_COMMON_DIR: _common, ...env } = process.env;
+  const result = spawnSync("git", ["config", "--get", "remote.origin.url"], { cwd: repoPath, env, encoding: "utf8", timeout: 5_000, shell: false });
+  if (result.status !== 0) return null;
+  const match = /^(?:[a-z][a-z0-9+.-]*:\/\/[^/]+\/|[^/\s]+:)(?:.*\/)?([^/\s]+)\/([^/\s]+?)(?:\.git)?\/?$/iu.exec(result.stdout.trim());
+  return match ? `${match[1]}/${match[2]}`.toLowerCase() : null;
+}
+
+export function resolveNotebookProjectSelection(selector: NotebookProjectSelectorV1, registryFile = projectRegistryPath(), cwd = process.cwd()): ResolvedNotebookProjectV1 {
+  const given = [selector.dir, selector.projectId, selector.repo].filter((value) => value !== undefined);
+  if (given.length > 1) throw new NotebookError("INVALID_INPUT", "Use only one of --dir, --project-id and --repo");
+  if (given.some((value) => !value!.trim())) throw new NotebookError("INVALID_INPUT", "The project selector must not be empty");
+  if (selector.projectId !== undefined) return resolveNotebookProjectBySlug(selector.projectId.trim(), registryFile);
+  if (selector.repo === undefined) return resolveNotebookProject(resolve(cwd, expandHome(selector.dir ?? ".")), registryFile);
+  const wanted = selector.repo.trim().replace(/\.git$/iu, "").toLowerCase();
+  if (!/^[a-z0-9_.-]+\/[a-z0-9_.-]+$/u.test(wanted)) throw new NotebookError("INVALID_INPUT", "--repo takes owner/repo, for example acme/website");
+  const registry = loadProjectRegistry(registryFile);
+  const matches = Object.values(registry.projects).filter((project) => checkoutRepository(project.repo_path) === wanted);
+  if (matches.length === 0) {
+    throw new NotebookError("NOT_FOUND", `No registered project has a local checkout of ${selector.repo.trim()}. Clone it, register the checkout with pjangler init, then bind again`);
+  }
+  if (matches.length > 1) {
+    throw new NotebookError("CONFLICT", `More than one registered project is a checkout of ${selector.repo.trim()}: ${matches.map((project) => project.slug).sort().join(", ")}. Choose one with --project-id`);
+  }
+  return resolveNotebookProjectBySlug(matches[0]!.slug, registryFile);
 }
 
 export function validateNotebookBaseUrl(value: string): string {
@@ -256,6 +300,11 @@ export function notebookDisplayName(resolved: ResolvedNotebookProjectV1): string
   return resolved.project.name.trim();
 }
 
+/** False for a registered project whose manifest and registry never mention a notebook. */
+export function hasNotebookDeclaration(resolved: ResolvedNotebookProjectV1): boolean {
+  return isRecord(resolved.project.notebook) || (isRegistryServiceLocation(resolved.registry_path) && isRecord(resolved.manifest?.notebook));
+}
+
 export function resolveEffectiveNotebookConfig(resolved: ResolvedNotebookProjectV1): EffectiveNotebookConfigV1 {
   const globalRaw = (resolved.registry as ProjectRegistry & { notebook?: unknown }).notebook;
   const global = isRecord(globalRaw) ? globalRaw as NotebookGlobalConfigV1 : {};
@@ -328,6 +377,32 @@ export function registryProjectBySlug(registry: ProjectRegistry, slug: string): 
   return project;
 }
 
+function writeManifestAtomically(manifestPath: string, manifest: unknown): boolean {
+  const manifestText = `${JSON.stringify(manifest, null, 2)}\n`;
+  if (existsSync(manifestPath) && readFileSync(manifestPath, "utf8") === manifestText) return false;
+  let mode = 0o644;
+  if (existsSync(manifestPath)) {
+    const current = lstatSync(manifestPath);
+    if (!current.isFile() || current.isSymbolicLink()) throw new NotebookError("CONFLICT", `${manifestPath} must be a regular non-symlink file`);
+    mode = current.mode & 0o777;
+  }
+  const temp = resolve(dirname(manifestPath), `.${process.pid}.${randomUUID()}.project.json.tmp`);
+  const fd = openSync(temp, "wx", mode);
+  try {
+    writeFileSync(fd, manifestText, "utf8");
+    fchmodSync(fd, mode);
+    fsyncSync(fd);
+  } finally {
+    closeSync(fd);
+  }
+  renameSync(temp, manifestPath);
+  try {
+    const directory = openSync(dirname(manifestPath), "r");
+    try { fsyncSync(directory); } finally { closeSync(directory); }
+  } catch { /* directory fsync is not portable; file fsync remains enforced */ }
+  return true;
+}
+
 export function persistProjectNotebookBinding(
   resolved: ResolvedNotebookProjectV1,
   binding: ProjectNotebookBindingV1,
@@ -386,30 +461,7 @@ export function persistProjectNotebookBinding(
       ...(policy ? { policy: { ...previousPolicy, ...policy } } : {}),
     },
   };
-  const manifestText = `${JSON.stringify(manifestNext, null, 2)}\n`;
-  if (!existsSync(manifestPath) || readFileSync(manifestPath, "utf8") !== manifestText) {
-    let mode = 0o644;
-    if (existsSync(manifestPath)) {
-      const current = lstatSync(manifestPath);
-      if (!current.isFile() || current.isSymbolicLink()) throw new NotebookError("CONFLICT", `${manifestPath} must be a regular non-symlink file`);
-      mode = current.mode & 0o777;
-    }
-    const temp = resolve(dirname(manifestPath), `.${process.pid}.${randomUUID()}.project.json.tmp`);
-    const fd = openSync(temp, "wx", mode);
-    try {
-      writeFileSync(fd, manifestText, "utf8");
-      fchmodSync(fd, mode);
-      fsyncSync(fd);
-    } finally {
-      closeSync(fd);
-    }
-    renameSync(temp, manifestPath);
-    try {
-      const directory = openSync(dirname(manifestPath), "r");
-      try { fsyncSync(directory); } finally { closeSync(directory); }
-    } catch { /* directory fsync is not portable; file fsync remains enforced */ }
-    changed.push(manifestPath);
-  }
+  if (writeManifestAtomically(manifestPath, manifestNext)) changed.push(manifestPath);
 
   const current = (resolved.project as ProjectRecord & { notebook?: unknown }).notebook;
   resolved.project.notebook = { ...(isRecord(current) ? current : { state: "planned" }), ...binding } as ProjectNotebookBindingV1;
@@ -419,6 +471,17 @@ export function persistProjectNotebookBinding(
   const registryAfter = fileRegistry && existsSync(resolved.registry_path) ? readFileSync(resolved.registry_path, "utf8") : null;
   if (registryBefore !== registryAfter) changed.push(resolved.registry_path);
   resolved.manifest = manifestNext as ProjectManifest;
+  return changed;
+}
+
+/** The registry never carries display_name, so this one field is written to the manifest itself. */
+export function persistNotebookDisplayName(resolved: ResolvedNotebookProjectV1, displayName: string): string[] {
+  const manifestPath = resolve(resolved.project.repo_path, ".project.json");
+  const current = readManifest(resolved.project.repo_path);
+  if (!current) throw new NotebookError("NOT_FOUND", `${manifestPath} does not exist`);
+  const next = { ...current, notebook: { ...current.notebook, display_name: displayName } } as ProjectManifest;
+  const changed = writeManifestAtomically(manifestPath, next) ? [manifestPath] : [];
+  resolved.manifest = next;
   return changed;
 }
 

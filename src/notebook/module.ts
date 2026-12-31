@@ -4,9 +4,11 @@ import { resolve } from "node:path";
 import { projectRegistryPath, resolvePjanglerRoot, type ProjectRegistry } from "../project/index";
 import type { RegistryStore } from "../project/RegistryStore";
 import {
+  hasNotebookDeclaration,
   loadEffectiveNotebookConfig,
   notebookDisplayName,
   persistProjectNotebookDeclaration,
+  persistNotebookDisplayName,
   persistProjectNotebookBinding,
   requireRemoteNotebookConfig,
   resolveEffectiveNotebookConfig,
@@ -27,7 +29,7 @@ import {
 } from "./notes";
 import { journalNoteOperationId, type JournalPeriod } from "./journal-key";
 import { compileOverviewArtifact, compileOverviewDescriptor, overviewDescriptorDrift, renderOverviewContent } from "./overview";
-import { reconcileManagedNote, reconcileProjectNotebook } from "./reconcile";
+import { adoptedNotebookDescription, projectNotebookMarker, reconcileManagedNote, reconcileProjectNotebook } from "./reconcile";
 import {
   commitReconciledRemoteMutation,
   findActiveRemoteMutation,
@@ -60,6 +62,10 @@ import {
   type PjanglerNoteEnvelopeV1,
   type ProjectNotebookBindingV1,
 } from "./types";
+
+const NOTEBOOK_ID = /^notebook:[A-Za-z0-9_-]{1,128}$/u;
+/** The most listNotebooks accepts; one longer description would break it for every project. */
+const NOTEBOOK_DESCRIPTION_MAX_CHARS = 16_384;
 
 export interface NotebookModuleOptions {
   registryPath?: string;
@@ -247,8 +253,81 @@ export class NotebookModule {
     const changedFiles = persistProjectNotebookBinding(ctx.resolved, provisioned.binding);
     await this.persistRegistryAdapter(ctx.resolved.registry);
     for (const journal of provisioned.journals) commitReconciledRemoteMutation(this.stateRoot, journal);
+    await this.reconcileOverview(repo);
     const config = loadEffectiveNotebookConfig(repo, this.registryPath);
     return { config, health: "healthy", data: provisioned.data, changedFiles };
+  }
+
+  /**
+   * Adopt an Open Notebook that already exists. Every refusal happens before the
+   * first remote write, so a refused bind changes nothing anywhere.
+   */
+  async bind(selected: ResolvedNotebookProjectV1, notebookId: string): Promise<{ config: EffectiveNotebookConfigV1; health: NotebookHealth; data: { changed: boolean; notebook_id: string; overview_note_id: string } }> {
+    if (!NOTEBOOK_ID.test(notebookId)) {
+      throw new NotebookError("INVALID_INPUT", "A notebook ID looks like notebook:0a1b2c3d4e5f6g7h8i9j. In a notebook's web address the colon is written %3A; type it as a colon");
+    }
+    const slug = selected.project.slug;
+    const declared = hasNotebookDeclaration(selected);
+    const stored = resolveEffectiveNotebookConfig(selected);
+    if (declared && (stored.binding.state === "disabled" || !stored.policy.enabled)) {
+      throw new NotebookError("NOT_CONFIGURED", `Project ${slug} has its notebook turned off in .project.json. Turn it on there before binding`);
+    }
+    const config: EffectiveNotebookConfigV1 = declared ? stored : { ...stored, policy: { ...stored.policy, enabled: true }, binding: { state: "planned" } };
+    requireRemoteNotebookConfig(config);
+    const bound = config.binding.notebook_id ?? selected.project.notebook?.notebook_id;
+    if (bound && bound !== notebookId) {
+      throw new NotebookError("CONFLICT", `Project ${slug} is already bound to ${bound}. Bind does not replace an existing binding`);
+    }
+    const holder = Object.values(selected.registry.projects).find((project) => project.slug !== slug && project.notebook?.notebook_id === notebookId);
+    if (holder) throw new NotebookError("CROSS_PROJECT", `Notebook ${notebookId} is already bound to project ${holder.slug}`);
+
+    const client = this.clientForConfig(config);
+    const notebooks = await client.listNotebooks();
+    const notebook = notebooks.find((item) => item.id === notebookId);
+    if (!notebook) throw new NotebookError("NOT_FOUND", `Open Notebook has no notebook ${notebookId}`);
+    if (notebook.archived === true) throw new NotebookError("CONFLICT", `Notebook ${notebookId} is archived. Restore it in Open Notebook before binding`);
+    const marker = projectNotebookMarker(slug);
+    const firstLine = (item: OpenNotebookNotebookV1): string => item.description?.split(/\r?\n/u)[0] ?? "";
+    const markerPrefix = projectNotebookMarker("");
+    if (firstLine(notebook).startsWith(markerPrefix) && firstLine(notebook) !== marker) {
+      throw new NotebookError("CROSS_PROJECT", `Notebook ${notebookId} belongs to project ${firstLine(notebook).slice(markerPrefix.length)}, named on the first line of its description`);
+    }
+    const rival = notebooks.find((item) => item.id !== notebookId && firstLine(item) === marker);
+    if (rival) throw new NotebookError("CONFLICT", `Project ${slug} already owns notebook ${rival.id}. Remove the ${marker} line from its description to release it, then bind again`);
+    const unfinished = listRemoteMutationJournals(this.stateRoot, slug).find((item) => item.kind === "notebook.create" && item.state === "reconciled" && !(item.candidate_ids.length === 1 && item.candidate_ids[0] === notebookId));
+    if (unfinished) throw new NotebookError("CONFLICT", `Project ${slug} has an unfinished notebook creation for ${unfinished.candidate_ids.join(", ") || "an unknown notebook"}. Finish it with pjangler notebook create --live first`);
+    const description = adoptedNotebookDescription(slug, notebook.description);
+    if (description.length > NOTEBOOK_DESCRIPTION_MAX_CHARS) {
+      throw new NotebookError("CONFLICT", `Notebook ${notebookId} has a description too long to add the project line to. Shorten it by ${description.length - NOTEBOOK_DESCRIPTION_MAX_CHARS} characters, then bind again`);
+    }
+
+    // The notebook keeps its own name unless the manifest already declares one.
+    const declaredName = selected.manifest?.notebook?.display_name !== undefined;
+    const keepName = !declaredName && notebook.name.trim() !== notebookDisplayName(selected);
+    const target: ResolvedNotebookProjectV1 = keepName
+      ? { ...selected, manifest: { ...(selected.manifest ?? {}), notebook: { ...selected.manifest?.notebook, display_name: notebook.name } } as ResolvedNotebookProjectV1["manifest"] }
+      : selected;
+    const name = notebookDisplayName(target);
+    const tagged = description !== notebook.description || name !== notebook.name;
+    if (tagged) await client.updateNotebook(notebookId, { name, description, archived: false });
+    const provisioned = await this.provisionResolved(target, config);
+    if (provisioned.data.notebook_id !== notebookId) throw new NotebookError("DRIFT_DETECTED", `Open Notebook answered with ${provisioned.data.notebook_id} instead of ${notebookId}`);
+    const changedFiles = persistProjectNotebookBinding(selected, provisioned.binding, declared ? undefined : {
+      enabled: true,
+      session_start_enabled: false,
+      session_capture_enabled: false,
+    });
+    if (keepName) changedFiles.push(...persistNotebookDisplayName(selected, name));
+    await this.persistRegistryAdapter(selected.registry);
+    for (const journal of provisioned.journals) commitReconciledRemoteMutation(this.stateRoot, journal);
+    // The Overview quotes .project.json, which now holds the binding.
+    const overview = await this.reconcileOverview(selected.project.repo_path);
+    const status = await this.status(selected.project.repo_path);
+    return {
+      config: status.config,
+      health: status.health,
+      data: { changed: tagged || provisioned.data.created || provisioned.overview_updated || overview.data.updated || changedFiles.length > 0, notebook_id: notebookId, overview_note_id: provisioned.data.overview_note_id },
+    };
   }
 
   private async persistRegistryAdapter(registry: ProjectRegistry): Promise<void> {
@@ -265,6 +344,7 @@ export class NotebookModule {
   async provisionResolved(resolved: ResolvedNotebookProjectV1, config = resolveEffectiveNotebookConfig(resolved)): Promise<{
     binding: ProjectNotebookBindingV1;
     data: { created: boolean; adopted: boolean; notebook_id: string; overview_note_id: string };
+    overview_updated: boolean;
     journals: RemoteMutationJournalV1[];
   }> {
     requireRemoteNotebookConfig(config);
@@ -303,6 +383,7 @@ export class NotebookModule {
         notebook_id: reconciled.notebook.id,
         overview_note_id: overview.note.id,
       },
+      overview_updated: overview.updated,
       journals: [reconciled.journal, overview.journal],
     };
   }
