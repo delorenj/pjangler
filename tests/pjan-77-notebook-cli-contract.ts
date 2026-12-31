@@ -278,6 +278,19 @@ try {
     assert.equal(stderr.trim().split("\n").length, 1, "hook payload failure emits exactly one bounded fail-open line");
     assert.match(stderr, /^project-notebook: hook payload rejected; failed open:/u);
     assert.equal(process.exitCode, 0);
+    // PJAN-268: a worktree or unregistered repository has no notebook, which is not a failure to report.
+    const unregistered = join(workspace, "unregistered");
+    mkdirSync(unregistered);
+    mkdirSync(stateRoot, { recursive: true, mode: 0o700 });
+    for (const [name, hookEvent] of [["session-start", "SessionStart"], ["session-close", "SessionEnd"]] as const) {
+      const payloadFile = join(stateRoot, `${name}.json`);
+      writeFileSync(payloadFile, JSON.stringify({ session_id: "s", cwd: unregistered, hook_event_name: hookEvent }), { mode: 0o600 });
+      stdout = "";
+      stderr = "";
+      await program.parseAsync(["node", "pj", "notebook", "hook", name, "--payload-file", payloadFile]);
+      assert.equal(stdout + stderr, "", `${name} says nothing for a repository with no project`);
+      assert.equal(process.exitCode, 0);
+    }
   } finally {
     process.stdout.write = stdoutWrite;
     process.stderr.write = stderrWrite;

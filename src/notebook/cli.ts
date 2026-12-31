@@ -280,7 +280,17 @@ export function registerNotebookCli(program: Command, module = new NotebookModul
           const payload = read.payload;
           const repo = typeof payload.cwd === "string" ? payload.cwd.trim() : "";
           if (repo) {
-            const configuredLimit = module.context(repo, false).config.limits.hook_payload_max_bytes;
+            let configuredLimit: number;
+            try {
+              configuredLimit = module.context(repo, false).config.limits.hook_payload_max_bytes;
+            } catch (error) {
+              // A repository or worktree with no registered project has no notebook: nothing to do, nothing wrong (PJAN-268).
+              if (normalizeNotebookError(error).code === "NOT_FOUND") {
+                process.exitCode = 0;
+                return;
+              }
+              throw error;
+            }
             if (read.bytes > configuredLimit) throw new NotebookError("INVALID_INPUT", "Hook payload exceeds this project's configured ceiling");
           }
           if (payload.hook_event_name === undefined) payload.hook_event_name = expected;
