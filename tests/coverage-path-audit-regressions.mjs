@@ -16,7 +16,7 @@ import "./helpers/hermetic-suite.mjs";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { hermeticEnv } from "./helpers/hermetic-env.mjs";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -152,6 +152,22 @@ test("test:coverage passes no c8 flag that would override .c8rc.json", () => {
   const command = pkg.scripts["test:coverage"];
   assert.match(command, /\bc8 node scripts\/run-tests\.mjs/);
   assert.doesNotMatch(command, /--(exclude|include|reporter|report-dir|reports-dir|src|config)\b|\s-[nxroc]\s/);
+});
+
+test("test:coverage drops the raw V8 files and keeps the suite's exit status", () => {
+  // One run writes about 10 GB to coverage/tmp and only the report is read afterwards.
+  const command = JSON.parse(readFileSync(join(REPO, "package.json"), "utf8")).scripts["test:coverage"];
+  const box = join(dir, "raw-coverage");
+  const bin = join(box, "bin");
+  mkdirSync(bin, { recursive: true });
+  writeFileSync(join(bin, "npm"), "#!/bin/sh\nexit 0\n", { mode: 0o755 });
+  for (const status of [0, 7]) {
+    writeFileSync(join(bin, "c8"), `#!/bin/sh\nmkdir -p coverage/tmp && echo raw > coverage/tmp/a.json && echo {} > coverage/coverage-summary.json\nexit ${status}\n`, { mode: 0o755 });
+    const run = spawnSync("sh", ["-c", command], { cwd: box, env: { ...process.env, PATH: `${bin}:${process.env.PATH}` } });
+    assert.equal(run.status, status);
+    assert.equal(existsSync(join(box, "coverage/tmp")), false, "raw coverage must be gone");
+    assert.ok(existsSync(join(box, "coverage/coverage-summary.json")), "the report must stay");
+  }
 });
 
 console.log("");
