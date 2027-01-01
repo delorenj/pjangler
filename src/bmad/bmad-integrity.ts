@@ -10,7 +10,7 @@ import { SUPPORTED_CLIS } from "../recipes/supported-clis";
  * `_bmad/_config/files-manifest.csv` recorded when the installer wrote it. A mismatch means something
  * (the retired g33 companion's capture/restore, a stale restore, a hand edit) left the skill off the installed
  * version. The repair is bmad.scaffold's own migrate, run at the installed version when that version is
- * verified (see repairTarget), so it restores the install instead of changing its version.
+ * verified (see bmadRepairTarget), so it restores the install instead of changing its version.
  */
 
 export const BMAD_INTEGRITY_ID = "bmad.integrity";
@@ -25,6 +25,8 @@ export interface BmadIntegrityReport {
   mismatched: string[];
   /** Files the manifest lists that the installed skill directory lacks. */
   missing: string[];
+  /** Skills the manifest lists that no skill root holds at all (`.agents/skills/<id>`): a fresh clone, or a deleted copy. */
+  absent: string[];
   /** Distinct skill directories with at least one drifted file. */
   skills: number;
 }
@@ -58,12 +60,19 @@ function skillRoots(repoRoot: string): string[] {
 /** Read-only comparison of the installed skill files with the install's own hashes. */
 export function inspectBmadIntegrity(repoRoot: string): BmadIntegrityReport {
   const root = resolve(repoRoot);
-  const empty: BmadIntegrityReport = { checked: 0, mismatched: [], missing: [], skills: 0 };
+  const empty: BmadIntegrityReport = { checked: 0, mismatched: [], missing: [], absent: [], skills: 0 };
   const inventory = bmadCliProjectionInventory(root);
   if (inventory.error) return { ...empty, skipped: inventory.error };
   const drifted = new Set<string>();
   const report: BmadIntegrityReport = { ...empty };
-  for (const skillsRoot of skillRoots(root)) {
+  const roots = skillRoots(root);
+  // A link counts as present: skillex provides that skill.
+  for (const id of new Set([...inventory.files.keys()].map((key) => key.split("/")[1]!))) {
+    if (roots.some((skillsRoot) => lstatOrUndefined(join(root, skillsRoot, id)))) continue;
+    report.absent.push(join(".agents", "skills", id));
+    drifted.add(join(".agents", "skills", id));
+  }
+  for (const skillsRoot of roots) {
     for (const [key, hash] of inventory.files) {
       // key is skills/<canonicalId>/<suffix>; compiled bytecode is rewritten by Python, never installed.
       const [, id, ...rest] = key.split("/");
@@ -85,8 +94,16 @@ export function inspectBmadIntegrity(repoRoot: string): BmadIntegrityReport {
   return report;
 }
 
-const driftPaths = (report: BmadIntegrityReport): string[] => [...report.mismatched, ...report.missing].sort();
-const driftCount = (report: BmadIntegrityReport): number => report.mismatched.length + report.missing.length;
+const driftPaths = (report: BmadIntegrityReport): string[] => [...report.mismatched, ...report.missing, ...report.absent].sort();
+const driftCount = (report: BmadIntegrityReport): number => report.mismatched.length + report.missing.length + report.absent.length;
+
+function driftSummary(report: BmadIntegrityReport): string {
+  const files = report.mismatched.length + report.missing.length;
+  return [
+    ...(files ? [`${files} installed BMAD skill file(s) differ from files-manifest.csv (${report.mismatched.length} changed, ${report.missing.length} missing) in ${report.skills - report.absent.length} skill(s)`] : []),
+    ...(report.absent.length ? [`${report.absent.length} BMAD skill(s) the install lists are not installed here`] : []),
+  ].join("; ");
+}
 
 function driftDetails(report: BmadIntegrityReport): string[] {
   const paths = driftPaths(report);
@@ -96,26 +113,29 @@ function driftDetails(report: BmadIntegrityReport): string[] {
   ];
 }
 
-export interface BmadIntegrityOptions {
-  /** The pinned installer version bmad.scaffold runs. */
+export interface BmadRepairOptions {
+  /** The pinned installer version: what a fresh install gets. */
   pin: string;
-  /** The version `_bmad/_config/manifest.yaml` records, if any. */
-  installedVersion: (repoRoot: string) => string | undefined;
   /** bmad-method versions pjangler has verified (VERIFIED_BMAD_INSTALLERS). */
   verifiedVersions: readonly string[];
   /** Version order: negative, zero or positive, like a sort comparator. */
   compareVersions: (a: string, b: string) => number;
 }
 
-type RepairTarget = { version: string; note?: string } | { refused: string };
+export interface BmadIntegrityOptions extends BmadRepairOptions {
+  /** The version `_bmad/_config/manifest.yaml` records, if any. */
+  installedVersion: (repoRoot: string) => string | undefined;
+}
+
+export type BmadRepairTarget = { version: string; note?: string } | { refused: string };
 
 /**
- * Which installer can put the manifest's bytes back. files-manifest.csv holds the hashes of the version
+ * Which installer may repair an existing install, for bmad.integrity and bmad.scaffold alike. files-manifest.csv holds the hashes of the version
  * that wrote it, so the repair runs that same version when pjangler has verified it. Running the pin
  * over a different install is not a repair: over a newer one it is a silent downgrade (gruvato at 6.12.4,
  * pin 6.12.1). The pin is used only for an install at the pin, or behind it (bmad.version's own direction).
  */
-function repairTarget(installed: string | undefined, options: BmadIntegrityOptions): RepairTarget {
+export function bmadRepairTarget(installed: string | undefined, options: BmadRepairOptions): BmadRepairTarget {
   if (!installed || installed === options.pin) return { version: options.pin };
   if (options.verifiedVersions.includes(installed)) {
     return { version: installed, note: `repairs with the installed BMAD ${installed} (a verified installer), not the pin ${options.pin}` };
@@ -136,15 +156,14 @@ export function createBmadIntegrityCheck(scaffold: RecipeOwnedCheck, options: Bm
   const audit = (ctx: Context): AuditFinding => {
     const report = inspectBmadIntegrity(ctx.repoRoot);
     if (report.skipped) return { id: BMAD_INTEGRITY_ID, title: TITLE, status: "skip", summary: report.skipped, details: [], fixable: false };
-    const count = driftCount(report);
-    if (!count) {
+    if (!driftCount(report)) {
       return { id: BMAD_INTEGRITY_ID, title: TITLE, status: "pass", summary: `${report.checked} installed BMAD skill file(s) match files-manifest.csv`, details: [], fixable: true };
     }
-    const target = repairTarget(options.installedVersion(ctx.repoRoot), options);
+    const target = bmadRepairTarget(options.installedVersion(ctx.repoRoot), options);
     const refused = "refused" in target;
     return {
       id: BMAD_INTEGRITY_ID, title: TITLE, status: "warn", fixable: !refused,
-      summary: `${count} installed BMAD skill file(s) differ from files-manifest.csv (${report.mismatched.length} changed, ${report.missing.length} missing) in ${report.skills} skill(s)`,
+      summary: driftSummary(report),
       details: [
         ...driftDetails(report),
         ...(refused ? [target.refused] : [
@@ -162,7 +181,7 @@ export function createBmadIntegrityCheck(scaffold: RecipeOwnedCheck, options: Bm
       return { ...base, status: "noop", summary: before.skipped ?? "No changes required", changedFiles: [], details: [] };
     }
     const drift = driftPaths(before);
-    const target = repairTarget(options.installedVersion(ctx.repoRoot), options);
+    const target = bmadRepairTarget(options.installedVersion(ctx.repoRoot), options);
     if ("refused" in target) {
       return { ...base, status: "blocked", summary: target.refused, changedFiles: [], details: driftDetails(before), wroteNothing: true };
     }
@@ -173,7 +192,7 @@ export function createBmadIntegrityCheck(scaffold: RecipeOwnedCheck, options: Bm
     if (result.status === "blocked" || result.status === "skipped") return relabeled;
     if (ctx.dryRun) {
       return {
-        ...relabeled, status: "applied", summary: `Would re-run the bmad-method@${target.version} installer to restore ${drift.length} skill file(s)`,
+        ...relabeled, status: "applied", summary: `Would re-run the bmad-method@${target.version} installer to restore ${drift.length} skill path(s)`,
         changedFiles: [...new Set([...result.changedFiles, ...drift.map((path) => join(resolve(ctx.repoRoot), path))])].sort(),
         details: [...driftDetails(before), ...relabeled.details],
       };
@@ -183,13 +202,13 @@ export function createBmadIntegrityCheck(scaffold: RecipeOwnedCheck, options: Bm
     const repaired = drift.filter((path) => !driftPaths(after).includes(path)).map((path) => join(resolve(ctx.repoRoot), path));
     if (remaining) {
       return {
-        ...relabeled, status: "partial", summary: `${remaining} of ${drift.length} skill file(s) still differ after the installer ran`,
+        ...relabeled, status: "partial", summary: `${remaining} of ${drift.length} skill path(s) still differ after the installer ran`,
         changedFiles: [...new Set([...result.changedFiles, ...repaired])].sort(),
         details: [...driftDetails(after), ...relabeled.details],
       };
     }
     return {
-      ...relabeled, status: "applied", summary: `Restored ${drift.length} BMAD skill file(s) through the bmad-method@${target.version} installer`,
+      ...relabeled, status: "applied", summary: `Restored ${drift.length} BMAD skill path(s) through the bmad-method@${target.version} installer`,
       changedFiles: [...new Set([...result.changedFiles, ...repaired])].sort(),
     };
   };

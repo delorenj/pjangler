@@ -8,7 +8,7 @@ import { spawnSync } from "node:child_process";
 import YAML from "yaml";
 import { evictReservedModuleEntries, isLegacyReservedModuleEntry } from "../bmad/reserved-modules";
 import { createG33RetireCheck, RETIRED_BMAD_MODULES } from "../bmad/g33-retire";
-import { createBmadIntegrityCheck } from "../bmad/bmad-integrity";
+import { bmadRepairTarget, createBmadIntegrityCheck, type BmadRepairOptions } from "../bmad/bmad-integrity";
 import { createBmadModulePathsCheck, repairModuleConfigPaths } from "../bmad/module-paths";
 import { parse as parseToml } from "smol-toml";
 import { createFleetChecks } from "./krebs-scope";
@@ -4764,6 +4764,13 @@ function restoredScriptsAndRest(ctx: Context, restore: Extract<ScaffoldScriptRes
   return merged;
 }
 
+/** The one version policy for repairing an existing install (bmad.scaffold and bmad.integrity). */
+const BMAD_REPAIR_OPTIONS: BmadRepairOptions = {
+  pin: BMAD_INSTALLER_VERSION,
+  verifiedVersions: Object.values(VERIFIED_BMAD_INSTALLERS),
+  compareVersions: compareBmadVersions,
+};
+
 export function createBmadChecks(): RecipeOwnedCheck[] {
 const bmadChecks = ([
   {
@@ -4812,7 +4819,25 @@ const bmadChecks = ([
         changedFiles: [], details: linkPlan.conflicts, wroteNothing: true,
       };
       const installedBmad = isInstalledBmadProject(ctx.repoRoot);
-      const installerVersion = ctx.bmadInstallerVersion?.trim() || BMAD_INSTALLER_VERSION;
+      const requestedVersion = ctx.bmadInstallerVersion?.trim();
+      // PJAN-39: without a requested version (bmad.integrity names one), the installer runs only
+      // when there is something to install. It used to rerun, rewrite the tree and report a noop.
+      if (!requestedVersion && !linkPlan.paths.length) {
+        const issues = bmadScaffoldIssues(ctx.repoRoot, selection);
+        const reservedEntries = installedBmad ? evictReservedModuleEntries(ctx.repoRoot, true).changedFiles : [];
+        if (!issues.details.length && !reservedEntries.length) {
+          return { id: finding.id, title: finding.title, status: "noop", summary: "No changes required", changedFiles, details: [] };
+        }
+      }
+      // PJAN-39: an install is repaired at the version it records, never downgraded to the pin.
+      const target = requestedVersion ? { version: requestedVersion }
+        : bmadRepairTarget(readInstalledBmadVersion(ctx.repoRoot), BMAD_REPAIR_OPTIONS);
+      if ("refused" in target) return {
+        id: finding.id, title: finding.title, status: "blocked",
+        summary: target.refused, changedFiles: [], details: [], wroteNothing: true,
+      };
+      const installerVersion = target.version;
+      const versionNote = target.note ? [target.note] : [];
       const channelArgs = bmadUpgradeChannelArgs(ctx.repoRoot, installerVersion);
       if (ctx.dryRun) {
         const issues = bmadScaffoldIssues(ctx.repoRoot, selection);
@@ -4828,6 +4853,7 @@ const bmadChecks = ([
           summary: changedFiles.length ? "Would run non-interactive bmad-method install" : "No changes required",
           changedFiles,
           details: [
+            ...versionNote,
             ...previewLinks,
             ...(reservedPreview?.details ?? []),
             `Would run: ${bmadInstallDisplay(ctx.repoRoot, selectedModules, installerVersion, channelArgs)}`,
@@ -4843,7 +4869,7 @@ const bmadChecks = ([
       // Clear retired pack symlinks first: they point into a registry cache
       // that no longer holds the pack, and the installer must be able to write
       // real directories at those names.
-      const evicted = evictLegacyBmadPackState(ctx, changedFiles, linkPlan);
+      const evicted = [...versionNote, ...evictLegacyBmadPackState(ctx, changedFiles, linkPlan)];
       // No backup is taken, so the manifest edit carries its own undo.
       const reserved = installedBmad ? evictReservedModuleEntries(ctx.repoRoot, false) : undefined;
       if (reserved) evicted.unshift(...reserved.details);
@@ -5250,10 +5276,8 @@ const bmadChecks = ([
 // built from the finished scaffold check and sits after bmad.version, ahead of the CLI root projection.
 const scaffold = bmadChecks.find((check) => check.id === "bmad.scaffold");
 const integrity = scaffold ? createBmadIntegrityCheck(scaffold, {
-  pin: BMAD_INSTALLER_VERSION,
+  ...BMAD_REPAIR_OPTIONS,
   installedVersion: readInstalledBmadVersion,
-  verifiedVersions: Object.values(VERIFIED_BMAD_INSTALLERS),
-  compareVersions: compareBmadVersions,
 }) : undefined;
 // bmad.module-paths repairs what an earlier install left misresolved (PJAN-236); right after bmad.version,
 // whose own installs already end with the same repair.

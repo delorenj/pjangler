@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, realpathSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
-import { dirname, join, relative } from "node:path";
+import { basename, dirname, join, relative } from "node:path";
 import { createG33RetireCheck, planG33Retirement } from "../src/bmad/g33-retire";
 import { createBmadIntegrityCheck, inspectBmadIntegrity } from "../src/bmad/bmad-integrity";
 import { createBmadChecks, type AuditFinding, type Context, type MigrationRuleResult, type RecipeOwnedCheck } from "../src/parity/rules";
@@ -395,11 +395,23 @@ const integrityOf = (scaffold: RecipeOwnedCheck, installed = "6.12.1") =>
   const missing = inspectBmadIntegrity(gone.repo);
   assert.deepEqual(missing.missing, [".agents/skills/bmad-alpha/scripts/run.py"]);
 
-  // A skill that is a link (skillex-owned) or absent is not the installer's to judge.
+  // PJAN-39: a skill no root holds at all is drift too (a deleted copy, a fresh clone), not a silent pass.
+  const deleted = installedRepo("integrity-deleted");
+  rmTree(join(deleted.repo, ".agents", "skills", "bmad-beta"));
+  assert.deepEqual(inspectBmadIntegrity(deleted.repo).absent, [".agents/skills/bmad-beta"]);
+  const deletedFinding = await auditOf(integrityOf(stubScaffold([], () => {})), deleted.repo);
+  assert.equal(deletedFinding.status, "warn");
+  assert.equal(deletedFinding.summary, "1 BMAD skill(s) the install lists are not installed here");
+  const cloned = installedRepo("integrity-cloned");
+  rmTree(join(cloned.repo, ".agents"));
+  assert.deepEqual(inspectBmadIntegrity(cloned.repo).absent, [".agents/skills/bmad-alpha", ".agents/skills/bmad-beta"]);
+
+  // A skill that is a link (skillex-owned) is not the installer's to judge.
   const linked = installedRepo("integrity-linked");
   rmTree(join(linked.repo, ".agents", "skills", "bmad-beta"));
   symlinkSync(join(catalog, "all-skills", "keep-me"), join(linked.repo, ".agents", "skills", "bmad-beta"));
   assert.deepEqual(inspectBmadIntegrity(linked.repo).mismatched, []);
+  assert.deepEqual(inspectBmadIntegrity(linked.repo).absent, []);
 
   // No install record: nothing to compare.
   const none = join(scratch, "integrity-none");
@@ -511,8 +523,52 @@ const integrityOf = (scaffold: RecipeOwnedCheck, installed = "6.12.1") =>
       (await scaffold.migrate({ ...ctxFor(repo, true), ...(version ? { bmadInstallerVersion: version } : {}) }, finding)).details.find((line) => line.startsWith("Would run: "));
     assert.match((await planned("6.12.4")) ?? "", /bmad-method@6\.12\.4 install/);
     assert.match((await planned()) ?? "", /bmad-method@6\.12\.1 install/);
+
+    // PJAN-39: an install with a gap is repaired at the version it records, never downgraded to the pin.
+    const recorded = async (version: string) => {
+      const made = join(scratch, `scaffold-recorded-${counter++}`);
+      mkdirSync(join(made, "_bmad", "_config"), { recursive: true });
+      writeFileSync(join(made, "_bmad", "_config", "manifest.yaml"), `installation:\n  version: ${version}\nmodules:\n  - name: core\n    version: ${version}\n    source: built-in\n`);
+      const before = snapshot(made);
+      const real = await scaffold.migrate(ctxFor(made, true), await scaffold.audit(ctxFor(made, true)));
+      assert.deepEqual(snapshot(made), before, "a dry run writes nothing");
+      return { made, before, real };
+    };
+    const newer = await recorded("6.12.4");
+    assert.ok(newer.real.details.some((line) => /^Would run: .*bmad-method@6\.12\.4 install/.test(line)), newer.real.details.join("\n"));
+    const older = await recorded("6.11.0");
+    assert.ok(older.real.details.some((line) => /^Would run: .*bmad-method@6\.12\.1 install/.test(line)), older.real.details.join("\n"));
+    const unverified = await recorded("6.99.0");
+    assert.equal(unverified.real.status, "blocked");
+    assert.match(unverified.real.summary, /newer than the pinned installer/);
+    const refused = await scaffold.migrate(ctxFor(unverified.made), await scaffold.audit(ctxFor(unverified.made)));
+    assert.equal(refused.status, "blocked");
+    assert.equal(refused.wroteNothing, true);
+    assert.deepEqual(snapshot(unverified.made), unverified.before, "a refused repair writes nothing");
+
+    // PJAN-39: a healthy scaffold never launches the installer (it used to rewrite the tree and report a noop).
+    const healthy = join(scratch, `scaffold-healthy-${counter++}`);
+    const put = (rel: string, body: string) => { mkdirSync(dirname(join(healthy, rel)), { recursive: true }); writeFileSync(join(healthy, rel), body); };
+    put("_bmad/_config/manifest.yaml", "installation:\n  version: 6.12.4\nmodules:\n  - name: core\n    version: 6.12.4\n    source: built-in\n");
+    put("_bmad/config.toml", `[core]\nproject_name = ${JSON.stringify(basename(healthy))}\n`);
+    put("_bmad/core/config.yaml", `project_name: ${basename(healthy)}\n`);
+    put("_bmad/scripts/resolve_config.py", "# resolver\n");
+    put("_bmad/scripts/config_utils.py", "# utils\n");
+    const ran = join(scratch, `installer-ran-${counter++}`);
+    const fake = join(scratch, `fake-installer-${counter++}.sh`);
+    writeFileSync(fake, `#!/bin/sh\ntouch ${JSON.stringify(ran)}\n`, { mode: 0o755 });
+    process.env.PJ_BMAD_INSTALLER = fake;
+    const clean = await scaffold.audit(ctxFor(healthy));
+    assert.equal(clean.status, "pass", clean.details.join("\n"));
+    const untouched = snapshot(healthy);
+    assert.equal((await scaffold.migrate(ctxFor(healthy), clean)).status, "noop");
+    assert.equal(existsSync(ran), false, "the installer is not launched");
+    assert.deepEqual(snapshot(healthy), untouched);
+    // Positive control: a version bmad.integrity names still runs it.
+    await scaffold.migrate({ ...ctxFor(healthy), bmadInstallerVersion: "6.12.4" }, clean);
+    assert.equal(existsSync(ran), true, "a named version still runs the installer");
   } finally {
     if (saved === undefined) delete process.env.PJ_BMAD_INSTALLER; else process.env.PJ_BMAD_INSTALLER = saved;
   }
-  console.log("PASS bmad.scaffold installs at ctx.bmadInstallerVersion, the pin by default");
+  console.log("PASS bmad.scaffold installs at ctx.bmadInstallerVersion, else the recorded version, else the pin");
 }
