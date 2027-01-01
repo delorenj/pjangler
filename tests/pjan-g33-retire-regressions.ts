@@ -413,6 +413,16 @@ const integrityOf = (scaffold: RecipeOwnedCheck, installed = "6.12.1") =>
   assert.deepEqual(inspectBmadIntegrity(linked.repo).mismatched, []);
   assert.deepEqual(inspectBmadIntegrity(linked.repo).absent, []);
 
+  // PJAN-39: a root that cannot be read is unknown, so nothing in it is called absent or offered a repair.
+  const cyclic = installedRepo("integrity-cyclic");
+  rmTree(join(cyclic.repo, ".agents", "skills"));
+  symlinkSync("skills", join(cyclic.repo, ".agents", "skills"));
+  assert.deepEqual(inspectBmadIntegrity(cyclic.repo).absent, []);
+  const cyclicFinding = await auditOf(integrityOf(stubScaffold([], () => {})), cyclic.repo);
+  assert.equal(cyclicFinding.status, "warn");
+  assert.equal(cyclicFinding.fixable, false);
+  assert.match(cyclicFinding.summary, /cannot read \.agents\/skills \(ELOOP\)/);
+
   // No install record: nothing to compare.
   const none = join(scratch, "integrity-none");
   mkdirSync(none, { recursive: true });

@@ -27,6 +27,8 @@ export interface BmadIntegrityReport {
   missing: string[];
   /** Skills the manifest lists that no skill root holds at all (`.agents/skills/<id>`): a fresh clone, or a deleted copy. */
   absent: string[];
+  /** Skill roots that exist but cannot be resolved (a link cycle, no permission): what they hold is unknown, so nothing is called absent. */
+  unreadable: string[];
   /** Distinct skill directories with at least one drifted file. */
   skills: number;
 }
@@ -43,31 +45,38 @@ function lstatOrUndefined(path: string): ReturnType<typeof lstatSync> | undefine
 }
 
 /** The skill roots to check: `.agents` first, then each CLI root, deduplicated by where `<root>/skills` really points. */
-function skillRoots(repoRoot: string): string[] {
+function skillRoots(repoRoot: string): { roots: string[]; unreadable: string[] } {
   const seen = new Set<string>();
   const roots: string[] = [];
+  const unreadable: string[] = [];
   for (const base of [".agents", ...SUPPORTED_CLIS.map((cli) => cli.projectRoot)]) {
     const dir = join(repoRoot, base, "skills");
     let real: string;
-    try { real = realpathSync(dir); } catch { continue; }
+    try { real = realpathSync(dir); }
+    catch (error) {
+      const code = (error as NodeJS.ErrnoException).code;
+      if (code !== "ENOENT" && code !== "ENOTDIR") unreadable.push(`${join(base, "skills")} (${code ?? "unreadable"})`);
+      continue;
+    }
     if (seen.has(real)) continue;
     seen.add(real);
     roots.push(join(base, "skills"));
   }
-  return roots;
+  return { roots, unreadable };
 }
 
 /** Read-only comparison of the installed skill files with the install's own hashes. */
 export function inspectBmadIntegrity(repoRoot: string): BmadIntegrityReport {
   const root = resolve(repoRoot);
-  const empty: BmadIntegrityReport = { checked: 0, mismatched: [], missing: [], absent: [], skills: 0 };
+  const empty: BmadIntegrityReport = { checked: 0, mismatched: [], missing: [], absent: [], unreadable: [], skills: 0 };
   const inventory = bmadCliProjectionInventory(root);
   if (inventory.error) return { ...empty, skipped: inventory.error };
   const drifted = new Set<string>();
-  const report: BmadIntegrityReport = { ...empty };
-  const roots = skillRoots(root);
+  const { roots, unreadable } = skillRoots(root);
+  const report: BmadIntegrityReport = { ...empty, unreadable };
   // A link counts as present: skillex provides that skill.
-  for (const id of new Set([...inventory.files.keys()].map((key) => key.split("/")[1]!))) {
+  const listed = unreadable.length ? [] : new Set([...inventory.files.keys()].map((key) => key.split("/")[1]!));
+  for (const id of listed) {
     if (roots.some((skillsRoot) => lstatOrUndefined(join(root, skillsRoot, id)))) continue;
     report.absent.push(join(".agents", "skills", id));
     drifted.add(join(".agents", "skills", id));
@@ -156,6 +165,10 @@ export function createBmadIntegrityCheck(scaffold: RecipeOwnedCheck, options: Bm
   const audit = (ctx: Context): AuditFinding => {
     const report = inspectBmadIntegrity(ctx.repoRoot);
     if (report.skipped) return { id: BMAD_INTEGRITY_ID, title: TITLE, status: "skip", summary: report.skipped, details: [], fixable: false };
+    const unknown = report.unreadable.length ? [`cannot read ${report.unreadable.join(", ")}, so missing BMAD skills cannot be told apart from unreadable ones`] : [];
+    if (!driftCount(report) && unknown.length) {
+      return { id: BMAD_INTEGRITY_ID, title: TITLE, status: "warn", summary: unknown[0]!, details: ["Repair the skill root, then audit again."], fixable: false };
+    }
     if (!driftCount(report)) {
       return { id: BMAD_INTEGRITY_ID, title: TITLE, status: "pass", summary: `${report.checked} installed BMAD skill file(s) match files-manifest.csv`, details: [], fixable: true };
     }
@@ -166,6 +179,7 @@ export function createBmadIntegrityCheck(scaffold: RecipeOwnedCheck, options: Bm
       summary: driftSummary(report),
       details: [
         ...driftDetails(report),
+        ...unknown,
         ...(refused ? [target.refused] : [
           ...(target.note ? [target.note] : []),
           `Run pj migrate ${BMAD_INTEGRITY_ID} to re-run the bmad-method@${target.version} installer.`,

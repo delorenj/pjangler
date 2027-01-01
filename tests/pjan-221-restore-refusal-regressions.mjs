@@ -19,6 +19,10 @@ import "./helpers/hermetic-suite.mjs";
 //   3. restore+rest without a conflict: the preflight passes the migration
 //      through; the preview reports the restore and the retired-link eviction
 //      and writes nothing.
+//   4. PJAN-39: restore+rest on a newer, unverified recorded BMAD version: the
+//      installer path will refuse that version, so nothing is restored either.
+//   5. PJAN-39: bmad.integrity names an installer version, so a scripts-only
+//      scaffold gap never stands in for the installer run that restores skills.
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
@@ -78,18 +82,21 @@ function snapshot(path) {
  * package's bytes for each of them. `restGap` adds a wrong project_name to
  * `_bmad/config.toml`, leaving installer-path work beyond the restore.
  */
-function installedProject(base, { restGap }) {
+function installedProject(base, { restGap, version = BMAD_INSTALLER_VERSION, skills = [] }) {
   const project = join(base, "project"), home = join(base, "home"), catalog = join(base, "catalog");
   const put = (path, content) => { mkdirSync(dirname(path), { recursive: true }); writeFileSync(path, content); };
   mkdirSync(join(project, ".agents", "skills"), { recursive: true });
   for (const dir of [home, ...["all-skills", "sets", "packs"].map((name) => join(catalog, name))]) mkdirSync(dir, { recursive: true });
   put(join(project, ".project.json"), JSON.stringify({ project_name: "project" }));
   put(join(project, ".agents", "skills.json"), JSON.stringify({ inherit_global: false, skills: [] }));
-  put(join(project, "_bmad", "_config", "manifest.yaml"), `installation:\n  version: ${BMAD_INSTALLER_VERSION}\nmodules:\n  - name: core\n`);
+  put(join(project, "_bmad", "_config", "manifest.yaml"), `installation:\n  version: ${version}\nmodules:\n  - name: core\n`);
   put(join(project, "_bmad", "config.toml"), `[core]\nproject_name = "${restGap ? "WRONG PROJECT" : "project"}"\n`);
   put(join(project, "_bmad", "core", "config.yaml"), "project_name: project\n");
   put(join(project, "_bmad", "_config", "files-manifest.csv"),
-    "type,name,module,path,hash\n" + pkgScripts.map((name) => `py,${name.slice(0, -3)},scripts,scripts/${name},${hash(join(pkg.root, "src", "scripts", name))}`).join("\n") + "\n");
+    "type,name,module,path,hash\n" + pkgScripts.map((name) => `py,${name.slice(0, -3)},scripts,scripts/${name},${hash(join(pkg.root, "src", "scripts", name))}`).join("\n") + "\n"
+    + skills.map((id) => `md,SKILL,core,core/${id}/SKILL.md,${"0".repeat(64)}\n`).join(""));
+  if (skills.length) put(join(project, "_bmad", "_config", "skill-manifest.csv"),
+    "canonicalId,name,description,module,path\n" + skills.map((id) => `"${id}","${id}","","core","_bmad/core/${id}/SKILL.md"\n`).join(""));
   return { project, home, catalog };
 }
 
@@ -101,13 +108,13 @@ function envFor(base, home, catalog) {
   });
 }
 
-function migrate(project, base, home, catalog, dryRun) {
+function migrate(project, base, home, catalog, dryRun, rule = "bmad.scaffold") {
   const env = envFor(base, home, catalog);
-  const result = spawnSync(process.execPath, [cli, "migrate", "bmad.scaffold", project, "--json", ...(dryRun ? ["--dry-run"] : [])], {
+  const result = spawnSync(process.execPath, [cli, "migrate", rule, project, "--json", ...(dryRun ? ["--dry-run"] : [])], {
     cwd: join(project, ".."), encoding: "utf8", env, timeout: 120_000,
   });
   assert.equal(result.error, undefined);
-  const finding = JSON.parse(result.stdout).results.find((item) => item.id === "bmad.scaffold");
+  const finding = JSON.parse(result.stdout).results.find((item) => item.id === rule);
   assert.ok(finding, result.stdout);
   return { result, finding };
 }
@@ -178,6 +185,33 @@ check("restore + rest without a conflict passes the preflight; preview writes no
   assert.match(finding.summary, /Would restore the missing _bmad\/scripts/);
   assert.match(finding.details.join("\n"), /retired BMAD pack symlink \.agents\/skills\/bmad-aaa-retired/);
   for (const name of pkgScripts) assert.ok(finding.changedFiles.includes(join(project, "_bmad", "scripts", name)), `preview does not list scripts/${name}`);
+  assert.deepEqual(snapshot(project), before, "the preview mutated the project");
+});
+
+check("PJAN-39: a newer, unverified recorded version refuses before the restore writes", () => {
+  const base = join(workspace, "restore-rest-unverified");
+  const { project, home, catalog } = installedProject(base, { restGap: true, version: "6.99.0" });
+  const before = snapshot(project);
+  for (const dryRun of [true, false]) {
+    const { result, finding } = migrate(project, base, home, catalog, dryRun);
+    const text = JSON.stringify(finding);
+    assert.equal(result.status, 1, result.stdout);
+    assert.equal(finding.status, "blocked", text);
+    assert.equal(finding.wroteNothing, true, text);
+    assert.match(finding.summary, /installed BMAD 6\.99\.0 is newer than the pinned installer/);
+    assert.deepEqual(snapshot(project), before, "the refusal mutated the project");
+  }
+});
+
+check("PJAN-39: a missing skill still gets the installer when the scripts are missing too", () => {
+  const base = join(workspace, "integrity-with-script-gap");
+  const { project, home, catalog } = installedProject(base, { restGap: false, skills: ["bmad-alpha"] });
+  const before = snapshot(project);
+  const { finding } = migrate(project, base, home, catalog, true, "bmad.integrity");
+  const text = JSON.stringify(finding);
+  assert.equal(finding.status, "applied", text);
+  assert.ok(finding.details.some((line) => /^Would run: .* install --yes /.test(line)), `no installer run in the plan: ${text}`);
+  assert.ok(finding.changedFiles.includes(join(project, ".agents", "skills", "bmad-alpha")), text);
   assert.deepEqual(snapshot(project), before, "the preview mutated the project");
 });
 

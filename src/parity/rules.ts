@@ -4633,18 +4633,27 @@ function withScaffoldScriptRestore(check: RecipeOwnedCheck): RecipeOwnedCheck {
       // unknown-provenance conflict block, claiming wroteNothing). The pure
       // restored-only fast path never touches links or the installer, so it
       // needs no preflight and keeps its behavior.
+      // A named installer version (bmad.integrity) always has installer work left: the
+      // scripts alone are never that repair (PJAN-39).
+      const named = Boolean(ctx.bmadInstallerVersion?.trim());
       const planned = restoreScaffoldScripts({ ...ctx, dryRun: true }, finding);
-      if (planned.kind === "restored" && planned.rest) {
+      if (planned.kind === "restored" && (planned.rest || named)) {
         const linkPlan = planRetiredBmadLinks(ctx, await skillActivations(ctx));
         if (linkPlan.conflicts.length) return {
           id: finding.id, title: finding.title, status: "blocked",
           summary: "BMAD skill links have unknown provenance; refusing _bmad/scripts restore and installer before any change",
           changedFiles: [], details: linkPlan.conflicts, wroteNothing: true,
         };
+        // Same boundary for the version: what the installer path will refuse, refuse before the restore.
+        const target = named ? undefined : bmadRepairTarget(readInstalledBmadVersion(ctx.repoRoot), BMAD_REPAIR_OPTIONS);
+        if (target && "refused" in target) return {
+          id: finding.id, title: finding.title, status: "blocked",
+          summary: target.refused, changedFiles: [], details: [], wroteNothing: true,
+        };
       }
       const restore = ctx.dryRun || planned.kind !== "restored" ? planned : restoreScaffoldScripts(ctx, finding);
       if (restore.kind === "result") return restore.result;
-      if (restore.kind === "restored" && !restore.rest) return restoredScriptsResult(ctx, finding, restore);
+      if (restore.kind === "restored" && !restore.rest && !named) return restoredScriptsResult(ctx, finding, restore);
       const viaInstaller = await check.migrate(ctx, finding);
       if (restore.kind === "none") return viaInstaller;
       if (restore.kind === "declined") {
