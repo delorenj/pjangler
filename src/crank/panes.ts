@@ -425,6 +425,8 @@ export function readClaudeSession(pid: number, stat: ProcStat | null, dir: strin
 export interface PaneTableEntry {
   tabId: number | null;
   tabPosition: number | null;
+  x: number | null;
+  y: number | null;
   tabName: string | null;
   title: string | null;
 }
@@ -458,7 +460,7 @@ export function readPaneTable(session: string, shell: Shell = defaultShell): { o
   if (!listed.length) return { ok: false, error: `zellij list-panes for session "${session}" listed no panes at all: not a live session`, panes };
   for (const pane of listed) {
     if (pane.isPlugin || !Number.isInteger(pane.id)) continue;
-    panes.set(pane.id, { tabId: pane.tabId ?? null, tabPosition: pane.tabPosition ?? null, tabName: pane.tabName, title: pane.title });
+    panes.set(pane.id, { tabId: pane.tabId ?? null, tabPosition: pane.tabPosition ?? null, x: pane.x ?? null, y: pane.y ?? null, tabName: pane.tabName, title: pane.title });
   }
   return { ok: true, error: null, panes };
 }
@@ -476,8 +478,13 @@ export interface AgentPane {
   /** The zellij session the pane lives in. */
   session: string;
   tabId: number | null;
+  /** Where the tab sits in the tab bar, from 0. Moves when tabs are rearranged; `tabId` does not. */
+  tabPosition: number | null;
   tabName: string | null;
   paneId: number;
+  /** Column and row of the pane's top left corner in its tab. Pane ids say nothing about place. */
+  paneX: number | null;
+  paneY: number | null;
   paneTitle: string | null;
   /** The chosen agent process; null only for a pane with no agent (`--all`). */
   pid: number | null;
@@ -659,7 +666,7 @@ export function inventoryPanes(options: DiscoverOptions = {}): PaneInventory {
     }
   }
 
-  const rows: { row: AgentPane; position: number }[] = [];
+  const rows: AgentPane[] = [];
   const unmappedPaneIds: number[] = [];
   for (const [paneId, candidates] of byPane) {
     // A pane zellij does not list is not a live pane, whatever its processes' environ still says.
@@ -676,27 +683,27 @@ export function inventoryPanes(options: DiscoverOptions = {}): PaneInventory {
     const info: ClaudeSessionInfo =
       chosen.claude ?? { kind: null, sessionId: null, reason: "unresolved", status: "unknown", statusUpdatedAt: null };
     rows.push({
-      position: entry?.tabPosition ?? Number.MAX_SAFE_INTEGER,
-      row: {
-        session,
-        tabId: entry?.tabId ?? null,
-        tabName: entry?.tabName ?? null,
-        paneId,
-        paneTitle: entry?.title ?? null,
-        pid: chosen.proc.pid,
-        processStart: chosen.proc.stat.startTime,
-        agent: chosen.agent,
-        cwd,
-        project: (cwd ? projectIdentity(cwd, { shell, cache: identityCache, budget }) : undefined) ?? null,
-        sessionId: info.sessionId,
-        sessionReason: info.sessionId ? null : info.reason,
-        status: info.status,
-        statusUpdatedAt: info.statusUpdatedAt,
-        nested: candidates
-          .filter((c) => c !== chosen)
-          .map((c) => ({ pid: c.proc.pid, agent: c.agent }))
-          .sort((a, b) => a.pid - b.pid),
-      },
+      session,
+      tabId: entry?.tabId ?? null,
+      tabPosition: entry?.tabPosition ?? null,
+      tabName: entry?.tabName ?? null,
+      paneId,
+      paneX: entry?.x ?? null,
+      paneY: entry?.y ?? null,
+      paneTitle: entry?.title ?? null,
+      pid: chosen.proc.pid,
+      processStart: chosen.proc.stat.startTime,
+      agent: chosen.agent,
+      cwd,
+      project: (cwd ? projectIdentity(cwd, { shell, cache: identityCache, budget }) : undefined) ?? null,
+      sessionId: info.sessionId,
+      sessionReason: info.sessionId ? null : info.reason,
+      status: info.status,
+      statusUpdatedAt: info.statusUpdatedAt,
+      nested: candidates
+        .filter((c) => c !== chosen)
+        .map((c) => ({ pid: c.proc.pid, agent: c.agent }))
+        .sort((a, b) => a.pid - b.pid),
     });
   }
 
@@ -704,18 +711,18 @@ export function inventoryPanes(options: DiscoverOptions = {}): PaneInventory {
     for (const [paneId, entry] of table.panes) {
       if (byPane.has(paneId)) continue;
       rows.push({
-        position: entry.tabPosition ?? Number.MAX_SAFE_INTEGER,
-        row: {
-          session, tabId: entry.tabId, tabName: entry.tabName, paneId, paneTitle: entry.title,
-          pid: null, processStart: null, agent: null, cwd: null, project: null,
-          sessionId: null, sessionReason: null, status: "unknown", statusUpdatedAt: null, nested: [],
-        },
+        session, tabId: entry.tabId, tabPosition: entry.tabPosition, tabName: entry.tabName, paneId, paneX: entry.x, paneY: entry.y, paneTitle: entry.title,
+        pid: null, processStart: null, agent: null, cwd: null, project: null,
+        sessionId: null, sessionReason: null, status: "unknown", statusUpdatedAt: null, nested: [],
       });
     }
   }
 
-  rows.sort((a, b) => a.position - b.position || a.row.paneId - b.row.paneId);
-  return { session, sessionSource, zellijReadable: true, error: null, unmappedPaneIds: unmappedPaneIds.sort((a, b) => a - b), panes: rows.map((r) => r.row) };
+  // The order on screen: tabs as the tab bar shows them, then left to right, then top to bottom.
+  // A place zellij does not give sorts last; the pane id only settles a tie.
+  const at = (place: number | null): number => place ?? Number.MAX_SAFE_INTEGER;
+  rows.sort((a, b) => at(a.tabPosition) - at(b.tabPosition) || at(a.paneX) - at(b.paneX) || at(a.paneY) - at(b.paneY) || a.paneId - b.paneId);
+  return { session, sessionSource, zellijReadable: true, error: null, unmappedPaneIds: unmappedPaneIds.sort((a, b) => a - b), panes: rows };
 }
 
 /** One record per live agent pane in the session (see {@link inventoryPanes}). */

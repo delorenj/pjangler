@@ -26,12 +26,17 @@ export interface ListedPane {
   id: number;
   tabId?: number;
   tabPosition?: number;
+  /** Column and row of the pane's top left corner in its tab. */
+  x?: number;
+  y?: number;
   tabName: string;
   isPlugin: boolean;
   /** pane_cwd; absent for some panes (treated as unknown). */
   cwd?: string;
   title: string | null;
 }
+
+const whole = (value: unknown): number | undefined => (typeof value === "number" && Number.isInteger(value) ? value : undefined);
 
 export function parseListPanes(stdout: string): ListedPane[] | null {
   if (!stdout.trim()) return null;
@@ -54,6 +59,8 @@ export function parseListPanes(stdout: string): ListedPane[] | null {
       id,
       tabId: e.tab_id !== undefined && e.tab_id !== null && Number.isInteger(tabId) ? tabId : undefined,
       tabPosition: e.tab_position !== undefined && e.tab_position !== null && Number.isInteger(tabPosition) ? tabPosition : undefined,
+      x: whole(e.pane_x),
+      y: whole(e.pane_y),
       tabName: String(e.tab_name ?? ""),
       isPlugin: e.is_plugin === true,
       cwd: typeof e.pane_cwd === "string" && e.pane_cwd.trim() ? e.pane_cwd : undefined,

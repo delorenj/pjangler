@@ -615,6 +615,28 @@ try {
     assert.ok(listed.every((pane) => pane.title !== undefined));
   }
 
+  console.log("rows come in screen order and say where they are (PJAN-252)");
+  {
+    // the capture as it looks after a rearrange: 146 (the higher id) moved to the left of 94, a third pane below it,
+    // and two panes zellij gives no usable place for
+    const place = (id, fields) => ({ ...capturePane(94), id, ...fields });
+    const moved = [
+      place(94, { pane_x: 79, pane_y: 1 }),
+      place(146, { pane_x: 0, pane_y: 1 }),
+      place(60, { pane_x: 0, pane_y: 20 }),
+      place(70, { pane_x: undefined, pane_y: null }),
+      place(50, { pane_x: "left", pane_y: 1.5, tab_position: undefined }),
+      { ...capturePane(122) },
+    ];
+    const shell = (c, a) => (a.includes("list-panes") ? { stdout: JSON.stringify(moved), status: 0 } : defaultShell(c, a));
+    const inv = inventoryPanes({ session: SESSION, shell, sessionsDir, scanner: ownScanner(), all: true });
+    assert.deepEqual(
+      inv.panes.map((x) => [x.paneId, x.tabPosition, x.paneX, x.paneY]),
+      [[146, 0, 0, 1], [60, 0, 0, 20], [94, 0, 79, 1], [70, 0, null, null], [122, 1, 0, 1], [50, null, null, null]],
+    );
+    assert.ok(inv.panes.find((x) => x.paneId === 94).pid && !inv.panes.find((x) => x.paneId === 60).pid, "agent rows and agent-less rows carry the same fields");
+  }
+
   console.log("a pane opened while zellij is being read is not mislabelled unmapped: /proc is scanned first");
   {
     let raced;
@@ -1044,7 +1066,7 @@ try {
     assert.equal(r.pid, real.pid, "JSON carries the pid");
     assert.equal(r.sessionId, "11111111-1111-4111-8111-111111111111");
     assert.equal(r.tabName, capturePane(94).tab_name);
-    // rows come in tab order (capture positions: tab 2 -> 0, tab 30 -> 1, tab 7 -> 2, tab 9 -> 3), then pane id
+    // rows come in tab order (capture positions: tab 2 -> 0, tab 30 -> 1, tab 7 -> 2, tab 9 -> 3), then left to right
     assert.deepEqual(rows.map((x) => x.paneId), [94, 146, 122, 150, 8, 16, 118]);
     const m = rows.find((x) => x.paneId === 16);
     assert.deepEqual(m.nested, [{ pid: first.pid, agent: "claude" }], "nested pids are in the JSON too");
