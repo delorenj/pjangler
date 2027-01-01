@@ -60,6 +60,7 @@ import { exitAfterFlush, guardBrokenPipe, writeStdout } from "./utils/stdout";
 import { bold, cyan, dim, green, red, yellow, glyph, heading } from "./utils/style";
 import type { MigrationReport } from "./parity/index";
 import { isNotebookJsonInvocation, notebookParserFailureEnvelope, registerNotebookCli } from "./notebook/cli";
+import { BOARD_ROUTING_PATH, BOARD_ROUTING_PORT, BOARD_ROUTING_TOKENS_ENV, boardRoutingTokenDigests, readBoardRouting, startBoardRoutingServer } from "./project/boardRouting";
 import { registerBindingCli } from "./binding/cli";
 import { notebookEnvelopeExitCode, renderNotebookJson } from "./notebook/output";
 import { registerSkillsCli } from "./skills/cli";
@@ -1387,6 +1388,40 @@ function repoPathForId(registry: ReturnType<typeof loadProjectRegistry>, id: str
   if (registry.domains && Object.hasOwn(registry.domains, key) && !Object.hasOwn(registry.projects, key)) return getDomain(registry, key).repo_path;
   return getProject(registry, id).repo_path;
 }
+
+// The board claims of the registry, for a reader in a container that must not see the rest of it (PJAN-243).
+const routingCmd = program
+  .command("routing")
+  .description("The board claims of the project registry (which project claims which Plane board), without the rest of it");
+
+routingCmd
+  .command("show")
+  .description("Print the board claims of every enrolled project (contracts/board-routing.schema.json); read-only")
+  .option("--registry <url>", `Registry service URL (default: ${projectRegistryPath()})`)
+  .action(async (options) => {
+    try { await writeStdout(`${JSON.stringify(await readBoardRouting(options.registry), null, 2)}\n`); }
+    catch (error) { console.error((error as Error).message); await exitAfterFlush(1); }
+  });
+
+routingCmd
+  .command("serve")
+  .description(`Serve the claims at GET ${BOARD_ROUTING_PATH} to callers whose bearer token matches ${BOARD_ROUTING_TOKENS_ENV} (one or two SHA-256 digests, never the token)`)
+  .option("--registry <url>", `Registry service URL (default: ${projectRegistryPath()})`)
+  .option("--host <host>", "Listen host (default: 127.0.0.1)")
+  .option("--port <port>", `Listen port (default: ${BOARD_ROUTING_PORT})`, (value: string) => Number(value))
+  .action(async (options) => {
+    try {
+      const digests = boardRoutingTokenDigests(process.env[BOARD_ROUTING_TOKENS_ENV]);
+      const { server, url } = await startBoardRoutingServer({ registry: options.registry, digests, host: options.host, port: options.port });
+      await writeStdout(`${JSON.stringify({ event: "listening", url })}\n`);
+      const stop = () => { server.close(() => process.exit(0)); server.closeAllConnections(); };
+      process.once("SIGTERM", stop);
+      process.once("SIGINT", stop);
+    } catch (error) {
+      console.error((error as Error).message);
+      await exitAfterFlush(1);
+    }
+  });
 
 program
   .command("reindex")

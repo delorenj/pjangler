@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `feat(routing)` (PJAN-243): `pj routing show` prints, and `pj routing serve` serves to callers with a bearer token, which enrolled project claims which Plane board and how projects sharing one divide its tickets, and nothing else of the registry. The document is closed (`contracts/board-routing.schema.json`), says itself what it is canonical for, marks claims whose manifest cannot be read right now, and names boards whose claimants do not fit together. The registry service, its clients and its writers are unchanged. Nothing runs the new service yet. See `docs/board-routing-projection.md`.
 - `feat(PJAN-79)`: `pjangler notebook bind <notebook-id>` connects a notebook that already exists in Open Notebook to a registered project, chosen with `-d`, `-p`, `--repo owner/repo` or the current directory. The notebook keeps its name, description, notes and sources, and every refusal happens before the first remote write.
 
 ### Fixed

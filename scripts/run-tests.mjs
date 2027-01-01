@@ -80,6 +80,7 @@ const SUITES = [
   "tests/pjan-80-migration-regressions.mjs",
   "tests/pjan-80-registry-regressions.mjs",
   "tests/registry-bind-host-regressions.mjs",
+  "tests/pjan-243-board-routing-regressions.mjs",
   "tests/pjan-213-registry-pool-recovery.mjs",
   "tests/pjan-213-real-driver-recovery.mjs",
   "tests/project-json-home-repo-path-regressions.mjs",

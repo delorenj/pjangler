@@ -229,6 +229,10 @@ Global notebook connection settings are service settings. Project notebook
 binding and policy both belong to `.project.json`. The service index is
 rebuildable by registering manifests; it is not a second writable definition.
 
+A reader that must not see all of this (a container that only routes tickets)
+does not get this address. It gets the board claims alone, with a token, from
+[`pj routing serve`](board-routing-projection.md).
+
 The synchronous adapter launches a bounded Node HTTP client for existing CLI,
 MCP and notebook APIs. No disk cache acts as a fallback authority.
 `PJ_REGISTRY_URL` overrides the service endpoint. Explicit `--registry` or

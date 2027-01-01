@@ -510,6 +510,24 @@ cmd import help="Adopt a repository as a submodule and enroll its canonical proj
 	flag --json help="Output machine-parseable JSON"
 	arg <source> help="Local checkout, github.com/owner/repo or Git URL"
 }
+cmd routing subcommand_required=#true help="The board claims of the project registry (which project claims which Plane board), without the rest of it" {
+	cmd show help="Print the board claims of every enrolled project (contracts/board-routing.schema.json); read-only" {
+		flag --registry help="Registry service URL (default: http://localhost:8764)" {
+			arg <REGISTRY>
+		}
+	}
+	cmd serve help="Serve the claims at GET /v1/board-routing to callers whose bearer token matches PJ_ROUTING_TOKEN_SHA256 (one or two SHA-256 digests, never the token)" {
+		flag --registry help="Registry service URL (default: http://localhost:8764)" {
+			arg <REGISTRY>
+		}
+		flag --host help="Listen host (default: 127.0.0.1)" {
+			arg <HOST>
+		}
+		flag --port help="Listen port (default: 8798)" {
+			arg <PORT>
+		}
+	}
+}
 cmd reindex help="Refresh the project index from authoritative manifests" {
 	flag --all help="Refresh every manifest already known to the registry"
 	flag --receipt help="Rebuild discovery from a migration receipt" {
