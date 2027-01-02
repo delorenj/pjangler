@@ -38,6 +38,7 @@ import { manifestDisplayId } from "./project/registryClient";
 import { resolveBoardUrl } from "./project/boardUrl";
 import { resolveDashboardUrl } from "./project/dashboardUrl";
 import { formatIdentityReport, linkProjectBoard, reconcileProjectIdentity } from "./project/identity";
+import { RebindError, rebindProject, type RebindResult } from "./project/rebind";
 import { RenameError, renameProject, type RenameResult, type RenameStepStatus } from "./project/rename";
 import {
   BoardError,
@@ -164,7 +165,7 @@ function packageNameToProjectName(value: string | undefined): string | undefined
     .trim();
 }
 
-interface LocalProjectDefaults { name: string; description: string; slug?: string; identifier?: string; boardId?: string; ticketProvider?: string; workspace?: string }
+interface LocalProjectDefaults { name: string; description: string; slug?: string; identifier?: string; ticketProvider?: string; workspace?: string }
 
 function deriveProjectDefaults(targetDir: string): LocalProjectDefaults {
   const manifest = readJson(join(targetDir, ".project.json"));
@@ -182,7 +183,6 @@ function deriveProjectDefaults(targetDir: string): LocalProjectDefaults {
     // explicit id passes through as written so the plan refuses it.
     slug: manifestDisplayId(manifest),
     identifier: typeof ticketProvider.identifier === "string" ? ticketProvider.identifier : undefined,
-    boardId: typeof ticketProvider.board_id === "string" ? ticketProvider.board_id : undefined,
     ticketProvider: typeof ticketProvider.type === "string" ? ticketProvider.type : undefined,
     workspace: typeof ticketProvider.workspace === "string" ? ticketProvider.workspace : undefined,
   };
@@ -342,7 +342,7 @@ async function selectProjectInitOperations(input: {
   };
 }
 
-async function resolveProjectInitTarget(name: string | undefined, options: ProjectInitCliOptions): Promise<LocalProjectDefaults & { targetDir: string; syncMode: boolean }> {
+async function resolveProjectInitTarget(name: string | undefined, options: ProjectInitCliOptions): Promise<LocalProjectDefaults & { targetDir: string; syncMode: boolean; boardId?: string }> {
   const interactive = isInteractiveProjectInit(options);
   const cwd = process.cwd();
   const cwdGitRoot = findGitRoot(cwd);
@@ -444,7 +444,9 @@ async function resolveProjectInitTarget(name: string | undefined, options: Proje
     syncMode,
     slug: options.id ?? options.slug ?? defaults.slug,
     identifier: options.identifier ?? defaults.identifier,
-    boardId: options.boardId ?? defaults.boardId,
+    // Only what the operator typed: the planner inherits the recorded board
+    // itself, and has to tell "keep it" from "use this one" (PJAN-263).
+    boardId: options.boardId,
     ticketProvider: options.ticketProvider ?? defaults.ticketProvider,
     workspace: options.workspace ?? defaults.workspace,
   };
@@ -980,7 +982,13 @@ function formatRenameResult(result: RenameResult): string {
   const mark = !result.ok ? red(glyph.fail) : result.apply && !result.noop ? green(glyph.pass) : yellow(glyph.warn);
   lines.push(`  ${mark} ${bold(headline)}  ${dim(glyph.dot)}  ${cyan(result.oldId)} ${dim(glyph.pointer)} ${cyan(result.newId)}${result.resumed ? dim("  (resuming an earlier run)") : ""}`);
   lines.push(`  ${dim("board".padEnd(14))} ${result.oldIdentifier || dim("(none)")} ${dim(glyph.pointer)} ${result.newIdentifier}${result.boardId ? dim(`  ${result.provider}/${result.workspace} ${result.boardId}`) : ""}`);
-  lines.push("");
+  lines.push(...formatProjectionReport(result));
+  return lines.join("\n");
+}
+
+/** The part of a rename and a rebind that reads the same: steps, files, warnings, error. */
+function formatProjectionReport(result: Pick<RenameResult, "apply" | "steps" | "changedFiles" | "warnings" | "error">): string[] {
+  const lines: string[] = [""];
   const width = Math.max(...result.steps.map((step) => step.step.length));
   for (const step of result.steps) {
     const label = RENAME_MARK[step.status].padEnd(7);
@@ -997,6 +1005,22 @@ function formatRenameResult(result: RenameResult): string {
   if (result.error) lines.push(`  ${red(glyph.fail)} ${result.error}`);
   if (!result.apply) lines.push(`  ${dim("dry run — re-run with --apply to write")}`);
   lines.push("");
+  return lines;
+}
+
+function formatRebindResult(result: RebindResult): string {
+  const lines: string[] = [""];
+  const { before, after } = result;
+  const headline = result.apply
+    ? result.noop ? "Nothing to rebind" : result.ok ? "Rebound" : "Rebind incomplete"
+    : result.resumed ? "Already bound" : "Would rebind";
+  const mark = !result.ok ? red(glyph.fail) : result.apply && !result.noop ? green(glyph.pass) : yellow(glyph.warn);
+  const ref = (one: { workspace: string; identifier: string; boardId: string }) =>
+    one.identifier || one.boardId ? `${one.identifier || "?"} ${dim(`${one.workspace}/${one.boardId || "(new board)"}`)}` : dim("(no board)");
+  lines.push(`  ${mark} ${bold(headline)}  ${dim(glyph.dot)}  ${cyan(result.project)}`);
+  lines.push(`  ${dim("board".padEnd(14))} ${result.resumed && !before.boardId ? "" : `${ref(before)} ${dim(glyph.pointer)} `}${ref(after)}${after.name ? dim(`  "${after.name}"`) : ""}`);
+  if (result.resumed) lines.push(`  ${dim(result.apply ? "the manifest already named this board; this run re-checked what follows it" : "the manifest already names this board; --apply re-checks what follows it")}`);
+  lines.push(...formatProjectionReport(result));
   return lines.join("\n");
 }
 
@@ -1177,6 +1201,52 @@ function registerProjectCommands(parent: Command, legacy = false): void {
         const text = err instanceof Error ? err.message : String(err);
         if (options.json) console.log(JSON.stringify({ ok: false, error: text, code }, null, 2));
         else console.error(`${xmark} project rename failed: [${code}] ${text}`);
+        process.exit(1);
+      }
+    });
+
+  parent
+    .command("rebind")
+    .argument("[project-or-board]", "Project ID; with no second argument and no --create, the new board's UUID")
+    .argument("[board-id]", "UUID of the board to move the project to")
+    .description("Move a project to another Plane board, and every copy of the binding with it")
+    .option("--create <name-and-key...>", "Create the board instead: its name, then its key")
+    .option("--workspace <name>", "Plane workspace of the new board (default: the project's current one)")
+    .option("--apply", "Write the move (default is a dry run)")
+    .option("--registry <location>", `Registry service URL or fixture path (default: ${projectRegistryPath()})`)
+    .option("--json", "Output machine-parseable JSON")
+    .action(async (first: string | undefined, second: string | undefined, options) => {
+      try {
+        const create: string[] | undefined = options.create;
+        if (create && create.length !== 2) throw new RebindError("bad_usage", `--create takes the board's name and its key, got ${create.length} value(s); put the project before --create`);
+        if (create && second) throw new RebindError("bad_usage", "name an existing board or --create one, not both");
+        const boardId = create ? undefined : second ?? first;
+        // One argument names the board; the project is then the one you stand in.
+        let project = create || second ? first : undefined;
+        if (!project) {
+          if (!create && !boardId) throw new RebindError("bad_usage", "name the new board: an existing board's UUID, or --create <name> <KEY>");
+          try {
+            project = resolveProject(process.cwd()).slug;
+          } catch {
+            throw new RebindError("unknown_project", "not inside a pjangler project: pass the project ID first");
+          }
+        }
+        const result = await rebindProject({
+          project,
+          boardId,
+          ...(create ? { create: { name: create[0]!, identifier: create[1]! } } : {}),
+          workspace: options.workspace,
+          apply: Boolean(options.apply),
+          registryPath: options.registry,
+        });
+        if (options.json) console.log(JSON.stringify(result, null, 2));
+        else console.log(formatRebindResult(result));
+        if (!result.ok) process.exit(1);
+      } catch (err) {
+        const code = err instanceof RebindError ? err.code : "error";
+        const text = err instanceof Error ? err.message : String(err);
+        if (options.json) console.log(JSON.stringify({ ok: false, error: text, code }, null, 2));
+        else console.error(`${xmark} project rebind failed: [${code}] ${text}`);
         process.exit(1);
       }
     });

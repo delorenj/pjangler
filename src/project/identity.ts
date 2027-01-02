@@ -515,16 +515,22 @@ export function atomicWrite(path: string, text: string): void {
   }
 }
 
+/** What to set and what to drop inside one agent's `plane` block. */
+export interface HermesPlaneEdit {
+  set?: Record<string, string>;
+  unset?: readonly string[];
+}
+
 /**
- * Rewrite ONLY `agents.<id>.plane.identifier`, and delete the named dead
- * agents. Every other key, every comment, and the file's formatting survive:
- * this file is hand-maintained and a `safe_dump` round-trip would sort its keys
- * and destroy it.
+ * Rewrite ONLY the named `agents.<id>.plane.*` fields, and delete the named
+ * dead agents. Every other key, every comment, and the file's formatting
+ * survive: this file is hand-maintained and a `safe_dump` round-trip would sort
+ * its keys and destroy it.
  */
-export function applyHermesIdentifiers(
+export function applyHermesPlaneFields(
   path: string,
-  identifiers: Map<string, string>,
-  deletions: readonly string[],
+  edits: ReadonlyMap<string, HermesPlaneEdit>,
+  deletions: readonly string[] = [],
 ): { changed: boolean; agentCount: number } {
   const original = readFileSync(path, "utf8");
   const document = YAML.parseDocument(original);
@@ -533,28 +539,36 @@ export function applyHermesIdentifiers(
   const beforeAgents = isRecord(before.agents) ? before.agents : {};
   const expectedCount = Object.keys(beforeAgents).length - deletions.filter((id) => Object.hasOwn(beforeAgents, id)).length;
 
-  for (const [agentId, identifier] of identifiers) {
-    const nodePath = ["agents", agentId, "plane", "identifier"];
-    const node = document.getIn(nodePath, true) as unknown;
-    if (YAML.isScalar(node)) {
-      node.value = identifier;
-      // An identifier that was `''` keeps a single-quote style it no longer
-      // needs; let the stringifier pick the plain form its neighbours use.
-      if (PLAIN_SCALAR.test(identifier)) node.type = undefined;
-    } else {
-      document.setIn(nodePath, identifier);
+  for (const [agentId, edit] of edits) {
+    for (const [field, value] of Object.entries(edit.set ?? {})) {
+      const nodePath = ["agents", agentId, "plane", field];
+      const node = document.getIn(nodePath, true) as unknown;
+      if (YAML.isScalar(node)) {
+        node.value = value;
+        // A value that was `''` keeps a single-quote style it no longer needs;
+        // let the stringifier pick the plain form its neighbours use.
+        if (PLAIN_SCALAR.test(value)) node.type = undefined;
+      } else {
+        document.setIn(nodePath, value);
+      }
+    }
+    for (const field of edit.unset ?? []) {
+      const nodePath = ["agents", agentId, "plane", field];
+      if (document.hasIn(nodePath)) document.deleteIn(nodePath);
     }
   }
   for (const agentId of deletions) document.deleteIn(["agents", agentId]);
 
   const text = document.toString(yamlStyleOf(original));
   // Prove the surgery before it reaches disk: the resulting document must equal
-  // the original with exactly these identifier substitutions and deletions.
+  // the original with exactly these substitutions and deletions.
   const expected = structuredClone(before) as Record<string, unknown>;
   const expectedAgents = isRecord(expected.agents) ? expected.agents : {};
-  for (const [agentId, identifier] of identifiers) {
+  for (const [agentId, edit] of edits) {
     const agent = expectedAgents[agentId];
-    if (isRecord(agent) && isRecord(agent.plane)) agent.plane.identifier = identifier;
+    if (!isRecord(agent) || !isRecord(agent.plane)) continue;
+    for (const [field, value] of Object.entries(edit.set ?? {})) agent.plane[field] = value;
+    for (const field of edit.unset ?? []) delete agent.plane[field];
   }
   for (const agentId of deletions) delete expectedAgents[agentId];
   const after = YAML.parse(text) as Record<string, unknown>;
@@ -570,6 +584,19 @@ export function applyHermesIdentifiers(
   if (text === original) return { changed: false, agentCount: expectedCount };
   atomicWrite(path, text);
   return { changed: true, agentCount: expectedCount };
+}
+
+/** {@link applyHermesPlaneFields} for the one field the identity repair touches. */
+export function applyHermesIdentifiers(
+  path: string,
+  identifiers: Map<string, string>,
+  deletions: readonly string[],
+): { changed: boolean; agentCount: number } {
+  return applyHermesPlaneFields(
+    path,
+    new Map([...identifiers].map(([agentId, identifier]) => [agentId, { set: { identifier } }])),
+    deletions,
+  );
 }
 
 // ---------------------------------------------------------------------------
@@ -1424,7 +1451,10 @@ export async function linkProjectBoard(options: {
       throw new BoardError(`Cannot link board: registry board ${current.board_id} conflicts with canonical manifest board ${manifestBoard}`);
     }
     if (typeof manifestBoard === "string" && manifestBoard && manifestBoard !== boardId) {
-      throw new BoardError(`Cannot link board: requested board ${boardId} conflicts with canonical manifest board ${manifestBoard}`);
+      throw new BoardError(
+        `Cannot link board: requested board ${boardId} conflicts with canonical manifest board ${manifestBoard}. ` +
+          `To move the project to another board, run \`pj rebind ${project.slug} ${boardId}\``,
+      );
     }
   }
   const type = current.type?.trim().toLowerCase();

@@ -46,7 +46,7 @@ import {
   BOARD_MEMBERSHIP_IDS,
   ensureBoardMembership,
 } from "../parity/board-enrollment";
-import { applyStandardSchemaToNewBoard } from "../parity/rules";
+import { applyStandardBoardSchema } from "../parity/rules";
 
 export interface ProjectRecipeInput {
   plan: ProjectInitPlan;
@@ -695,7 +695,7 @@ export class ProjectRecipe extends Recipe<ProjectRecipeInput | ProjectInitPlan> 
         // so it gets the standard schema now instead of a manual
         // `pj migrate board.schema`. Advisory only: never an init failure.
         if (external.ok && external.createdBoard?.provider === "plane") {
-          const applied = await applyStandardSchemaToNewBoard(targetDir, external.createdBoard);
+          const applied = await applyStandardBoardSchema(targetDir, external.createdBoard, true);
           logs.push(`board.schema (new board): ${applied.summary}`, ...applied.details.map((detail) => `  ${detail}`));
           if (applied.status === "skipped" || applied.status === "partial") warnings.push(`board.schema: ${applied.summary}`);
           phases.push({

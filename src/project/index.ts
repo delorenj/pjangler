@@ -485,7 +485,7 @@ const PROJECT_REGISTRY_OWNED_KEYS = [
   "ticket_provider", "agents", "automation", "notebook", "created_at", "updated_at",
 ] as const;
 const PROJECT_NOTEBOOK_OWNED_KEYS = ["state", "notebook_id", "notebook_name", "overview_note_id", "blocked_reason"] as const;
-const TICKET_PROVIDER_OWNED_KEYS = ["type", "workspace", "identifier", "identifier_source", "identifier_fetched_at", "board_id", "board_confirmed_at", "board_url", "state"] as const;
+const TICKET_PROVIDER_OWNED_KEYS = ["type", "workspace", "identifier", "identifier_source", "identifier_fetched_at", "board_id", "board_confirmed_at", "board_url", "state", "scope_label", "scope_default"] as const;
 const GLOBAL_NOTEBOOK_OWNED_KEYS = ["base_url", "auth", "defaults", "limits", "summarizer"] as const;
 const GLOBAL_NOTEBOOK_AUTH_OWNED_KEYS = ["mode", "env_var"] as const;
 const GLOBAL_NOTEBOOK_DEFAULTS_OWNED_KEYS = ["enabled", "session_start_enabled", "session_capture_enabled", "overview_max_chars", "documentation_globs", "overview_references", "excluded_globs"] as const;
@@ -1445,6 +1445,17 @@ export function planProjectInit(input: ProjectInitInput): ProjectInitPlan {
   // flags — inherit it so re-running init re-links instead of minting a second
   // board.
   const resolvedBoardId = input.boardId ?? input.planeProjectId ?? existingBoardId;
+  // A board lives in one workspace. Keeping the board and relabelling its
+  // workspace writes a binding that names nothing (PJAN-263).
+  const requestedWorkspace = (input.boardWorkspace ?? input.planeWorkspace)?.trim();
+  const existingWorkspace = existingProvider?.workspace?.trim();
+  if (existingBoardId && input.boardId === undefined && input.planeProjectId === undefined
+    && requestedWorkspace && existingWorkspace && requestedWorkspace.toLowerCase() !== existingWorkspace.toLowerCase()) {
+    throw new Error(
+      `${slug} is bound to board ${existingBoardId} in workspace "${existingWorkspace}", and a board does not move between workspaces. ` +
+        `To move the project, run \`pj rebind ${slug} <board-uuid> --workspace ${requestedWorkspace}\`, or \`pj rebind ${slug} --create <name> <KEY> --workspace ${requestedWorkspace}\``,
+    );
+  }
   const inheritedProvenance =
     existing?.ticket_provider?.identifier_source === "provider"
       && existing.ticket_provider.identifier?.toUpperCase() === identifier
@@ -2217,7 +2228,8 @@ export function resolvePjanglerRoot(): string {
   return resolve(process.cwd());
 }
 
-function validateNoDuplicateProject(registry: ProjectRegistry, project: ProjectRecord, overwrite: boolean): void {
+/** Refuse a record whose id, repository, board or key another project already holds. */
+export function validateNoDuplicateProject(registry: ProjectRegistry, project: ProjectRecord, overwrite: boolean): void {
   const existingSameSlug = getOwnRecordValue(registry.projects, project.slug);
   if (existingSameSlug && !overwrite && resolve(existingSameSlug.repo_path) !== resolve(project.repo_path)) {
     throw new Error(`Project slug already exists in registry: ${project.slug}`);

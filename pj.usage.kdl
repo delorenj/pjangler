@@ -344,6 +344,21 @@ cmd project hide=#true subcommand_required=#true help="Legacy aliases for projec
 		arg <old-id> help="Current project ID"
 		arg <new-id> help="New project ID; also becomes the board identifier, upper-cased (1-12 lowercase letters/digits)"
 	}
+	cmd rebind help="Move a project to another Plane board, and every copy of the binding with it" {
+		flag --create help="Create the board instead: its name, then its key" var=#true {
+			arg <CREATE>
+		}
+		flag --workspace help="Plane workspace of the new board (default: the project's current one)" {
+			arg <WORKSPACE>
+		}
+		flag --apply help="Write the move (default is a dry run)"
+		flag --registry help="Registry service URL or fixture path (default: http://localhost:8764)" {
+			arg <REGISTRY>
+		}
+		flag --json help="Output machine-parseable JSON"
+		arg "[project-or-board]" help="Project ID; with no second argument and no --create, the new board's UUID" required=#false
+		arg "[board-id]" help="UUID of the board to move the project to" required=#false
+	}
 	cmd identity help="Read board identifiers back from the provider and repair the registries" {
 		flag --all help="Reconcile every agent in the Hermes fleet registry"
 		flag --apply help="Write the repairs (default is a dry-run diff)"
@@ -410,6 +425,21 @@ cmd rename help="Rename a project: one key becomes the project ID and the board 
 	flag --json help="Output machine-parseable JSON"
 	arg <old-id> help="Current project ID"
 	arg <new-id> help="New project ID; also becomes the board identifier, upper-cased (1-12 lowercase letters/digits)"
+}
+cmd rebind help="Move a project to another Plane board, and every copy of the binding with it" {
+	flag --create help="Create the board instead: its name, then its key" var=#true {
+		arg <CREATE>
+	}
+	flag --workspace help="Plane workspace of the new board (default: the project's current one)" {
+		arg <WORKSPACE>
+	}
+	flag --apply help="Write the move (default is a dry run)"
+	flag --registry help="Registry service URL or fixture path (default: http://localhost:8764)" {
+		arg <REGISTRY>
+	}
+	flag --json help="Output machine-parseable JSON"
+	arg "[project-or-board]" help="Project ID; with no second argument and no --create, the new board's UUID" required=#false
+	arg "[board-id]" help="UUID of the board to move the project to" required=#false
 }
 cmd identity help="Read board identifiers back from the provider and repair the registries" {
 	flag --all help="Reconcile every agent in the Hermes fleet registry"

@@ -14,9 +14,8 @@
 // converges: Plane already showing `NEW` is success, not an error.
 
 import { assertOperationActive, rethrowOperationStopped } from "../lifecycle/operation";
-import { spawnSync } from "node:child_process";
 import type { Dirent } from "node:fs";
-import { existsSync, readdirSync, readFileSync, realpathSync, statSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { isAbsolute, join, relative } from "node:path";
 import YAML from "yaml";
@@ -43,6 +42,7 @@ import {
   type ProjectRegistry,
 } from "./index";
 import { registryRequest } from "./registryClient";
+import { projectAgentsMd, spliceYamlScalars, syncCandystoreProjects, type ProjectionOutcome, type ProjectionStatus } from "./repoProjections";
 
 /** Plane identifiers are alphanumeric and at most 12 characters. */
 const KEY_PATTERN = /^[a-z0-9]{1,12}$/;
@@ -66,7 +66,7 @@ export class RenameError extends Error {
   }
 }
 
-export type RenameStepStatus = "planned" | "done" | "already" | "skipped" | "blocked" | "failed";
+export type RenameStepStatus = ProjectionStatus;
 
 export interface RenameStep {
   step: string;
@@ -112,11 +112,7 @@ export interface RenameOptions {
   fetchTrello?: (boardId: string) => Promise<TrelloBoardFacts | null>;
 }
 
-interface Outcome {
-  status: RenameStepStatus;
-  detail: string;
-  files?: string[];
-}
+type Outcome = ProjectionOutcome;
 
 type Json = Record<string, unknown>;
 
@@ -137,20 +133,6 @@ function readJsonObject(path: string): Json {
   }
   if (!isRecord(parsed)) throw new RenameError("manifest_invalid", `${path} must hold a JSON object`);
   return parsed;
-}
-
-function escapeRegExp(value: string): string {
-  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-}
-
-/** Words a plain YAML scalar must not be, whatever the schema's mood. */
-const YAML_WORDS = new Set(["Y", "N", "YES", "NO", "ON", "OFF", "NULL", "TRUE", "FALSE"]);
-
-function yamlScalarFor(identifier: string, originalSlice: string): string {
-  const plainSafe = /^[A-Z][A-Z0-9]*$/.test(identifier) && !YAML_WORDS.has(identifier);
-  if (originalSlice.startsWith("'") && !originalSlice.startsWith("''")) return `'${identifier}'`;
-  if (originalSlice.startsWith('"')) return `"${identifier}"`;
-  return plainSafe ? identifier : `"${identifier}"`;
 }
 
 /**
@@ -434,13 +416,7 @@ export async function renameProject(options: RenameOptions): Promise<RenameResul
         touched += 1;
         files.push(path);
         if (!doApply) continue;
-        // Splice the one scalar: a document round-trip would reflow comments.
-        const [start, end] = node.range;
-        const text = `${original.slice(0, start)}${yamlScalarFor(NEW, original.slice(start, end))}${original.slice(end)}`;
-        const before = document.toJS() as Json;
-        const after = YAML.parse(text) as Json;
-        if (isRecord(before.plane)) before.plane.identifier = NEW;
-        if (JSON.stringify(after) !== JSON.stringify(before)) throw new Error("the edit changed more than plane.identifier");
+        const text = spliceYamlScalars(original, [{ path: ["plane", "identifier"], value: NEW }]);
         atomicWrite(path, text);
       } catch (error) {
         rethrowOperationStopped(error);
@@ -485,44 +461,8 @@ export async function renameProject(options: RenameOptions): Promise<RenameResul
     }
   };
 
-  const agentsMdStep = async (doApply: boolean): Promise<Outcome> => {
-    const link = join(repoPath, "AGENTS.md");
-    if (!existsSync(link)) return { status: "skipped", detail: "no AGENTS.md" };
-    try {
-      const path = realpathSync(link);
-      const inside = relative(realpathSync(repoPath), path);
-      if (inside.startsWith("..") || isAbsolute(inside)) {
-        return { status: "skipped", detail: `AGENTS.md resolves outside the repo (${path}); left untouched` };
-      }
-      const original = readFileSync(path, "utf8");
-      const lines = original.split("\n");
-      let boardLines = 0;
-      let replaced = 0;
-      let current = 0;
-      const out = lines.map((line) => {
-        if (!/^\s*Board:/.test(line)) return line;
-        boardLines += 1;
-        if (line.includes(`(${NEW})`)) current += 1;
-        let next = line;
-        for (const old of oldIdentifiers) {
-          const swapped = next.replace(new RegExp(`\\(${escapeRegExp(old)}\\)`, "g"), `(${NEW})`);
-          if (swapped !== next) { replaced += 1; next = swapped; }
-        }
-        return next;
-      });
-      if (!boardLines) return { status: "skipped", detail: "AGENTS.md has no Board: line" };
-      if (!replaced) {
-        return current
-          ? { status: "already", detail: `Board: line already reads (${NEW})` }
-          : { status: "skipped", detail: `no (${oldIdentifier || "OLD"}) on the Board: line` };
-      }
-      if (doApply) atomicWrite(path, out.join("\n"));
-      return { status: doApply ? "done" : "planned", detail: `Board: (${oldIdentifier}) -> (${NEW})`, files: [path] };
-    } catch (error) {
-      rethrowOperationStopped(error);
-      return { status: "failed", detail: message(error) };
-    }
-  };
+  const agentsMdStep = async (doApply: boolean): Promise<Outcome> =>
+    projectAgentsMd(repoPath, { identifier: NEW, oldIdentifiers }, doApply);
 
   const hintsStep = async (doApply: boolean): Promise<Outcome> => {
     const configDir = env.PILOT_CONFIG_DIR?.trim() || join(env.XDG_CONFIG_HOME?.trim() || join(home, ".config"), "pilot");
@@ -567,24 +507,7 @@ export async function renameProject(options: RenameOptions): Promise<RenameResul
     if (oldInput === newId && steps.every((step) => step.status === "already" || step.status === "skipped")) {
       return { status: "already", detail: "nothing changed; projection not re-synced" };
     }
-    const cwd = join(home, "code", "33GOD", "candystore");
-    try {
-      if (!statSync(cwd).isDirectory()) throw new Error("not a directory");
-    } catch {
-      return { status: "skipped", detail: `no candystore checkout at ${cwd}` };
-    }
-    if (!doApply) return { status: "planned", detail: `mise run project:sync in ${cwd}` };
-    const run = spawnSync("mise", ["run", "project:sync"], { cwd, env, shell: false, encoding: "utf8", timeout: 180_000, maxBuffer: 8 * 1024 * 1024 });
-    if (run.error) {
-      return (run.error as NodeJS.ErrnoException).code === "ENOENT"
-        ? { status: "skipped", detail: "mise is not installed; run `mise run project:sync` in candystore" }
-        : { status: "failed", detail: `mise run project:sync: ${run.error.message}` };
-    }
-    if (run.status !== 0) {
-      const tail = `${run.stderr ?? ""}${run.stdout ?? ""}`.trim().split("\n").slice(-3).join(" | ").slice(0, 300);
-      return { status: "failed", detail: `mise run project:sync exited ${run.status}${tail ? `: ${tail}` : ""}` };
-    }
-    return { status: "done", detail: "candystore project projection re-synced" };
+    return syncCandystoreProjects(home, env, doApply);
   };
 
   // ---- run -----------------------------------------------------------------

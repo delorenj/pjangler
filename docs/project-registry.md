@@ -46,6 +46,7 @@ else. A repo with no employees has an empty map.
 | `pj init --id px` | Initialize/register a project; use `--apply` to apply |
 | `pj link px <board-id>` | Bind an existing provider board |
 | `pj rename px px2` | Rename a project: one key becomes the project ID and the board identifier (dry run; `--apply` writes) |
+| `pj rebind px <board-id>` | Move a project to another Plane board, or `--create <name> <KEY>` a new one (dry run; `--apply` writes) |
 | `pj identity` | Read board identifiers back from the provider and repair the registries |
 | `pj identity --all` | Every registered agent, not just the current project |
 | `pj board [ref]` | Open the bound board, or one work item |
@@ -207,6 +208,47 @@ Things the command can only warn about: notebook state is keyed by the project
 hash and restarts fresh under the new id; old ticket refs (`OLD-n`) stop
 resolving once the prefix changes; and the repo files it edited must be
 committed and pushed.
+
+## Moving a project to another board
+
+`pj rebind <project> <board-id>` (also `pj project rebind`) points a project at
+another Plane board and brings every copy of the binding along. `--create <name>
+<KEY>` makes the board instead of naming one, `--workspace` says where it lives
+(default: the project's current workspace), and with a single argument the
+project is the repository you stand in. It is also how a project without a board
+gets its first. Trello projects are refused.
+
+`pj link` still refuses a second board, and `pj init --workspace <other>` on a
+bound project is refused unless it names a board too: it used to keep the old
+board and relabel its workspace, a binding that names nothing.
+
+It is a dry run unless `--apply` is passed. Every refusal (an unknown or archived
+board, a board or key another project holds, an unreachable Plane) comes before
+the first write. Every step first checks whether it is already true, so repeating
+the command finishes an interrupted move:
+
+1. **board**: read from Plane, or created through the ticket-provider adapter and
+   read back. A board that already has this name and key is reused, so a repeated
+   `--create` never makes a second one.
+2. **manifest**: `ticket_provider` gets the new board, key and workspace; other
+   fields are kept, except a `board_url` (it named the old board) and the
+   `scope_label`/`scope_default` of a shared board the project leaves. It records
+   `rebound_from: {board_id, workspace, identifier, at}`, by which a repeated run
+   recognises the old board's id in the files that still carry it.
+3. **registry**: the service re-indexes the manifest; a YAML `--registry` fixture
+   has its record updated.
+4. **downstream**, each reported on its own line: the standard board schema
+   (`px schema import`; the default state is set only on a board this run
+   created), the Agent Session and operator memberships, the membership of the
+   repo's own employees that work on this board (`px identity enroll`), the fleet
+   registry, `role.yaml` with `.scripts/.plane-project-id`, the `Board:` and
+   `Plane:` lines of `AGENTS.md`, and the Candystore projection.
+
+The fleet registry waits for the employees' memberships: tickets are not routed to
+a PM that cannot read the board. An agent or role bound to some other board is
+left alone and named in a warning. Tickets stay on the old board, which is not
+touched; `company_identity.bindings.plane.instance` in `role.yaml` belongs to
+Flume and is reported when it names another workspace.
 
 ## Service and ownership
 

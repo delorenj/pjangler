@@ -5465,7 +5465,7 @@ function boardSchemaApplyArgs(board: { boardId: string; workspace: string }, ado
 }
 
 
-export interface NewBoardSchemaOutcome {
+export interface BoardSchemaOutcome {
   status: "applied" | "noop" | "skipped" | "partial";
   summary: string;
   details: string[];
@@ -5473,20 +5473,25 @@ export interface NewBoardSchemaOutcome {
 
 
 /**
- * PJAN-172: `pj init` applies the standard schema to a board IT JUST CREATED.
+ * Apply the standard schema to a board a command just bound: `pj init` to one IT
+ * JUST CREATED (PJAN-172), `pj rebind` to the board a project moved to (PJAN-263).
  *
  * Same Pilot seam as the `board.schema` migration (px owns the schema; nothing
- * here writes to Plane), with one difference the caller must have earned: the
- * board is verified new and empty, so the default state may be aligned
- * (`--adopt-default`). Nothing else changes from the migration: no `--prune`,
- * and every path that cannot tell (px missing, Plane unreachable, a partial
- * apply) is reported and never thrown, because init must not be gated on, or
- * rolled back by, a remote service. The operator's fallback is
+ * here writes to Plane), with one difference the caller must have earned:
+ * `isNew` says the board is verified new and empty, so the default state may be
+ * aligned (`--adopt-default`). Nothing else changes from the migration: no
+ * `--prune`, and every path that cannot tell (px missing, Plane unreachable, a
+ * partial apply) is reported and never thrown, because the binding must not be
+ * gated on, or rolled back by, a remote service. The operator's fallback is
  * `pj migrate board.schema`, which stays correct on any board.
  */
-export async function applyStandardSchemaToNewBoard(repoRoot: string, board: { boardId: string; workspace: string }): Promise<NewBoardSchemaOutcome> {
+export async function applyStandardBoardSchema(
+  repoRoot: string,
+  board: { boardId: string; workspace: string },
+  isNew: boolean,
+): Promise<BoardSchemaOutcome> {
   const fallback = "run `pj migrate board.schema` once px and Plane are reachable";
-  const { plan, error, exit } = await runPx(boardSchemaApplyArgs(board, true), { repoRoot });
+  const { plan, error, exit } = await runPx(boardSchemaApplyArgs(board, isNew), { repoRoot });
   if (error) return { status: "skipped", summary: `board schema not applied (${error}); ${fallback}`, details: [] };
   // A non-zero exit whose JSON does not itself say `ok: true` is not an apply.
   if (!plan || plan.ok === false || (exit !== 0 && plan.ok !== true)) {
@@ -5497,11 +5502,12 @@ export async function applyStandardSchemaToNewBoard(repoRoot: string, board: { b
       details: failures,
     };
   }
-  const { changes } = planChanges(plan);
+  const { changes, suppressed } = planChanges(plan);
+  const which = isNew ? "new board" : "board";
   return {
     status: changes.length ? "applied" : "noop",
-    summary: changes.length ? `applied ${changes.length} board schema change(s) to the new board` : "new board already matched the standard schema",
-    details: changes,
+    summary: changes.length ? `applied ${changes.length} board schema change(s) to the ${which}` : `${which} already matched the standard schema`,
+    details: suppressed.length ? [...changes, `left alone (board has work): ${suppressed.join("; ")}`] : changes,
   };
 }
 

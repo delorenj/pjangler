@@ -168,43 +168,84 @@ export async function ensureBoardMembership(kind: BoardMembership, ctx: Pick<Con
   }
 }
 
-async function enrol(kind: BoardMembership, ctx: Pick<Context, "repoRoot" | "dryRun">): Promise<BoardMembershipOutcome> {
-  const board = binding(kind, ctx.repoRoot);
-  if (typeof board === "string") return outcome("skipped", board);
-  const bin = process.env.PX_BIN?.trim() || "px";
-  // Address the board by its UUID, never the mutable identifier: a renamed or
-  // reassigned identifier would otherwise enrol the user on a different board
-  // before pj could notice (review finding on d1e47dc).
-  const args = [...kind.px, "--workspace", board.workspace, "--board", board.board_id, "--apply", "--json"];
-  if (ctx.dryRun) return outcome("applied", `would run ${bin} ${args.join(" ")}`, ["dry run: nothing was run"]);
+type PxAnswer = { membership: { role: unknown; action: string; userId: unknown } } | { outcome: BoardMembershipOutcome };
 
-  const run = await runChild(bin, args, { cwd: ctx.repoRoot, timeoutMs: PX_TIMEOUT_MS, maxBuffer: 4 * 1024 * 1024 });
+/** Run one px enrollment for exactly this board and read its answer. */
+async function askPx(args: string[], board: Binding, who: string, repoRoot: string): Promise<PxAnswer> {
+  const run = await runChild(pxBinary(), args, { cwd: repoRoot, timeoutMs: PX_TIMEOUT_MS, maxBuffer: 4 * 1024 * 1024 });
   const tail = [run.error?.message, run.stderr, run.stdout].filter(Boolean).join("\n").slice(-1200);
   if (run.error || run.status !== 0) {
     let refusal: any;
     try { refusal = JSON.parse(run.stdout); } catch { refusal = undefined; }
     // An archived Plane board is nothing to enrol on: the repo's link is stale,
     // which is the link's finding, not a failed permission grant.
-    if (refusal?.code === "board_archived") return outcome("skipped", `Plane board ${board.identifier} is archived; nothing to enrol`);
+    if (refusal?.code === "board_archived") return { outcome: outcome("skipped", `Plane board ${board.identifier} is archived; nothing to enrol`) };
     const reason = typeof refusal?.error === "string" && refusal.error.trim() ? `: ${refusal.error.trim()}` : "";
-    return outcome("blocked", `px enrollment failed (exit ${run.status ?? "?"})${reason}`, [tail]);
+    return { outcome: outcome("blocked", `px enrollment failed (exit ${run.status ?? "?"})${reason}`, [tail]) };
   }
   let result: any;
   try {
     result = JSON.parse(run.stdout);
   } catch {
-    return outcome("blocked", "px enrollment returned invalid JSON", [tail]);
+    return { outcome: outcome("blocked", "px enrollment returned invalid JSON", [tail]) };
   }
   if (result?.ok === true && result.applicable === false) {
-    return { ...outcome("skipped", `${kind.who} not enrolled on ${board.identifier}: ${String(result.reason || `px reports no ${kind.who} identity for this workspace`)}`), notApplicable: true };
+    return { outcome: { ...outcome("skipped", `${who} not enrolled on ${board.identifier}: ${String(result.reason || `px reports no ${who} identity for this workspace`)}`), notApplicable: true } };
   }
-
   const membership = confirmed(result, board);
-  if (!membership) return outcome("blocked", `px did not confirm ${kind.who} membership`, [tail]);
-  const failure = writeRecord(kind, board, result.user?.id, membership.role, membership.action);
-  if (failure) return outcome("blocked", `Could not save enrollment record: ${failure}`);
-  return outcome(membership.action === "unchanged" ? "noop" : "applied", `${kind.who} membership ${membership.action} for ${board.identifier}`);
+  if (!membership) return { outcome: outcome("blocked", `px did not confirm ${who} membership`, [tail]) };
+  return { membership: { ...membership, userId: result.user?.id } };
 }
+
+const pxBinary = (): string => process.env.PX_BIN?.trim() || "px";
+
+async function enrol(kind: BoardMembership, ctx: Pick<Context, "repoRoot" | "dryRun">): Promise<BoardMembershipOutcome> {
+  const board = binding(kind, ctx.repoRoot);
+  if (typeof board === "string") return outcome("skipped", board);
+  // Address the board by its UUID, never the mutable identifier: a renamed or
+  // reassigned identifier would otherwise enrol the user on a different board
+  // before pj could notice (review finding on d1e47dc).
+  const args = [...kind.px, "--workspace", board.workspace, "--board", board.board_id, "--apply", "--json"];
+  if (ctx.dryRun) return outcome("applied", `would run ${pxBinary()} ${args.join(" ")}`, ["dry run: nothing was run"]);
+
+  const answer = await askPx(args, board, kind.who, ctx.repoRoot);
+  if ("outcome" in answer) return answer.outcome;
+  const { role, action, userId } = answer.membership;
+  const failure = writeRecord(kind, board, userId, role, action);
+  if (failure) return outcome("blocked", `Could not save enrollment record: ${failure}`);
+  return outcome(action === "unchanged" ? "noop" : "applied", `${kind.who} membership ${action} for ${board.identifier}`);
+}
+
+/**
+ * Put a project's own employee on a board its project moved to (PJAN-263).
+ *
+ * The employee already exists in Plane and keeps its name and its own key, so px
+ * is given only the mailbox, the board and where that key lives. Board admin is
+ * what an employee's first enrolment gives a PM. No record is kept: Flume owns
+ * the employee.
+ */
+export async function enrolEmployeeOnBoard(
+  employee: { email: string; credentialRef: string },
+  board: { boardId: string; workspace: string; identifier: string },
+  repoRoot: string,
+): Promise<BoardMembershipOutcome> {
+  if (agentEnrollmentDisabled()) return outcome("skipped", `employee enrollment disabled by ${AGENT_ENROLLMENT_SKIP_ENV}`);
+  const args = [
+    "identity", "enroll", "--email", employee.email, "--workspace", board.workspace,
+    "--admin-board", board.boardId, "--key-ref", employee.credentialRef, "--apply", "--json",
+  ];
+  try {
+    const answer = await askPx(args, { board_id: board.boardId, workspace: board.workspace, identifier: board.identifier }, employee.email, repoRoot);
+    if ("outcome" in answer) return answer.outcome;
+    const { action } = answer.membership;
+    return outcome(action === "unchanged" ? "noop" : "applied", `${employee.email} membership ${action} for ${board.identifier}`);
+  } catch (error) {
+    rethrowOperationStopped(error);
+    return outcome("blocked", `employee enrollment failed: ${message(error)}`);
+  }
+}
+
+const message = (error: unknown): string => (error instanceof Error ? error.message : String(error));
 
 export function createBoardMembershipChecks(): RecipeOwnedCheck[] {
   return BOARD_MEMBERSHIPS.map(membershipCheck);
