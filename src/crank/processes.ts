@@ -257,7 +257,7 @@ export function macSource(shell: Shell): ProcessSource {
           comm: comm as string, state: (flags as string)[0] as string, ppid: Number(ppid), pgrp: Number(pgrp), ttyNr: named, tpgid: Number(tpgid), startTime: startTime as string,
         });
       }
-      if (!states.size) throw new ProcessesUnreadable(`cannot read this machine's processes: ${PS} printed no line this version of pj understands`);
+      if (!states.size) throw new ProcessesUnreadable(`cannot read this machine's processes: ${PS} printed no line in a known form`);
       return [...states.keys()];
     },
     stat: (pid) => states.get(pid) ?? null,
@@ -287,5 +287,5 @@ export function macSource(shell: Shell): ProcessSource {
 export function processSource(shell: Shell, platform: NodeJS.Platform = process.platform): ProcessSource {
   if (platform === "darwin") return macSource(shell);
   if (platform === "linux") return procSource;
-  return { ...procSource, pids: () => { throw new ProcessesUnreadable(`cannot read this machine's processes: pj knows how on Linux and macOS, not on ${platform}`); } };
+  return { ...procSource, pids: () => { throw new ProcessesUnreadable(`cannot read this machine's processes: only Linux and macOS are supported, not ${platform}`); } };
 }

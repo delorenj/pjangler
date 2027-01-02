@@ -164,10 +164,10 @@ try {
     assert.match(denied.error, /cannot read this machine's processes: \/bin\/ps failed \(exit 1\): ps: Operation not permitted/);
     assert.match(inventory(mac([])).error, /\/bin\/ps failed/, "no process at all is not an answer");
     const strange = mac([server]);
-    assert.throws(() => processSource(() => ({ ...EMPTY, stdout: "something else entirely\n" }), "darwin").pids(), /printed no line this version of pj understands/);
+    assert.throws(() => processSource(() => ({ ...EMPTY, stdout: "something else entirely\n" }), "darwin").pids(), /printed no line in a known form/);
     const other = inventoryPanes({ session: SESSION, shell: strange.shell, sessionsDir, scanner: new ProcScanner({ source: processSource(strange.shell, "freebsd") }) });
     assert.deepEqual([other.zellijReadable, other.panes], [false, []]);
-    assert.match(other.error, /on Linux and macOS, not on freebsd/);
+    assert.match(other.error, /only Linux and macOS are supported, not freebsd/);
     assert.throws(() => processSource(strange.shell, "win32").pids(), ProcessesUnreadable);
   }
 
