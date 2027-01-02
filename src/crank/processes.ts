@@ -266,9 +266,10 @@ export function macSource(shell: Shell): ProcessSource {
     cwd(pid) {
       if (!cwds) {
         // One lsof for every tagged process. It exits 1 when any of them is gone and still prints the rest.
+        // Without a UTF-8 locale (a launchd job has none) it writes an accented letter as `\xc3\xa9`.
         cwds = new Map();
         const tagged = [...states.keys()].filter((each) => tag(each));
-        const listed = tagged.length ? shell(LSOF, ["-a", "-d", "cwd", "-Fpn", "-p", tagged.join(",")]).stdout : "";
+        const listed = tagged.length ? shell(LSOF, ["-a", "-d", "cwd", "-Fpn", "-p", tagged.join(",")], { env: { ...process.env, LC_ALL: "en_US.UTF-8" } }).stdout : "";
         let current = 0;
         for (const line of listed.split("\n")) {
           if (line.startsWith("p")) current = Number(line.slice(1));

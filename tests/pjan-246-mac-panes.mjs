@@ -90,6 +90,7 @@ try {
     const lsof = box.calls.filter((call) => call.command === "/usr/sbin/lsof");
     assert.equal(lsof.length, 1, "one lsof for every working directory");
     assert.equal(lsof[0].args.at(-1), "36451,36698,500", "only processes in a pane are looked up");
+    assert.equal(lsof[0].env.LC_ALL, "en_US.UTF-8", "else an accented folder comes back as \\xc3\\xa9");
 
     sessionFile(36451, { kind: "interactive", sessionId: "11111111-1111-4111-8111-111111111111", procStart: "Sat Jan  2 00:45:55 2027", status: "idle" });
     assert.equal(inventory(box).panes[0].sessionReason, "stale-session-file", "one second apart is another process");
