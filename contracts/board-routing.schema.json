@@ -96,7 +96,7 @@
               "type": "string",
               "minLength": 1,
               "maxLength": 128,
-              "pattern": "^(?!.*(?:^|[^A-Za-z0-9])[/~])\\S[^\\r\\n]*$"
+              "pattern": "^(?!.*(?:^|[^A-Za-z0-9])[/~]|.*\\\\)\\S[^\\r\\n]*$"
             },
             "description": "Lowercase, each once, sorted. A ticket carrying one of them belongs to this project."
           },

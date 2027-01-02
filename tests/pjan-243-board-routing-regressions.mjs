@@ -175,6 +175,7 @@ const broken = {
     "a vault reference where the workspace belongs": { workspace: `op://${SECRET}/x` },
     "an address where the identifier belongs": { identifier: `a@${SECRET}.test` },
     "a vault reference as a scope label": { scope_label: `op://${SECRET}/x` },
+    "a Windows path as a scope label": { scope_label: `C:\\Users\\${SECRET}` },
     "a path inside a scope label": { scope_label: `see /home/${SECRET}` },
     "a home path inside a scope label": { scope_label: `dir=~/${SECRET}` },
     "a scope label that is no text": { scope_label: [7] },

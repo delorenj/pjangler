@@ -36,7 +36,7 @@ async function boardRoutingShape() {
   const { z } = await import("zod");
   const projectId = z.string().max(128).regex(PROJECT_ID);
   const slug = z.string().regex(/^[A-Za-z0-9](?:[A-Za-z0-9._-]{0,126}[A-Za-z0-9])?$/);
-  const label = z.string().min(1).max(128).regex(/^(?!.*(?:^|[^A-Za-z0-9])[/~])\S[^\r\n]*$/);
+  const label = z.string().min(1).max(128).regex(/^(?!.*(?:^|[^A-Za-z0-9])[/~]|.*\\)\S[^\r\n]*$/);
   return z.strictObject({
     contract: z.literal(BOARD_ROUTING_CONTRACT),
     provenance: z.strictObject({
