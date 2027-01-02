@@ -1,8 +1,8 @@
-import { spawnSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
+import { rethrowOperationStopped, runChild } from "../lifecycle/operation";
 import type { Context, RecipeOwnedCheck } from "./rules";
 
 /**
@@ -156,17 +156,19 @@ function writeRecord(kind: BoardMembership, board: Binding, userId: unknown, rol
 }
 
 /**
- * Put one account on the linked board through px, and record it once px confirms. Never throws. A dry run runs nothing.
+ * Put one account on the linked board through px, and record it once px confirms. A dry run runs nothing.
+ * Throws only when the MCP request it serves was stopped.
  */
-export function ensureBoardMembership(kind: BoardMembership, ctx: Pick<Context, "repoRoot" | "dryRun">): BoardMembershipOutcome {
+export async function ensureBoardMembership(kind: BoardMembership, ctx: Pick<Context, "repoRoot" | "dryRun">): Promise<BoardMembershipOutcome> {
   try {
-    return enrol(kind, ctx);
+    return await enrol(kind, ctx);
   } catch (error) {
+    rethrowOperationStopped(error);
     return outcome("blocked", `${kind.what} failed: ${error instanceof Error ? error.message : String(error)}`);
   }
 }
 
-function enrol(kind: BoardMembership, ctx: Pick<Context, "repoRoot" | "dryRun">): BoardMembershipOutcome {
+async function enrol(kind: BoardMembership, ctx: Pick<Context, "repoRoot" | "dryRun">): Promise<BoardMembershipOutcome> {
   const board = binding(kind, ctx.repoRoot);
   if (typeof board === "string") return outcome("skipped", board);
   const bin = process.env.PX_BIN?.trim() || "px";
@@ -176,7 +178,7 @@ function enrol(kind: BoardMembership, ctx: Pick<Context, "repoRoot" | "dryRun">)
   const args = [...kind.px, "--workspace", board.workspace, "--board", board.board_id, "--apply", "--json"];
   if (ctx.dryRun) return outcome("applied", `would run ${bin} ${args.join(" ")}`, ["dry run: nothing was run"]);
 
-  const run = spawnSync(bin, args, { cwd: ctx.repoRoot, encoding: "utf8", shell: false, timeout: PX_TIMEOUT_MS, maxBuffer: 4 * 1024 * 1024 });
+  const run = await runChild(bin, args, { cwd: ctx.repoRoot, timeoutMs: PX_TIMEOUT_MS, maxBuffer: 4 * 1024 * 1024 });
   const tail = [run.error?.message, run.stderr, run.stdout].filter(Boolean).join("\n").slice(-1200);
   if (run.error || run.status !== 0) {
     let refusal: any;
@@ -237,8 +239,8 @@ function membershipCheck(kind: BoardMembership): RecipeOwnedCheck {
         fixable: true,
       };
     },
-    migrate(ctx) {
-      const { notApplicable: _notApplicable, ...result } = ensureBoardMembership(kind, ctx);
+    async migrate(ctx) {
+      const { notApplicable: _notApplicable, ...result } = await ensureBoardMembership(kind, ctx);
       return { ...base, ...result };
     },
   };

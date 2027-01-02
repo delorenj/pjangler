@@ -235,7 +235,7 @@ function blocksOf(plan) {
   return plan.blocks;
 }
 
-test("a leftover quarantine blocks the plan and the reason says what state the earlier run left", () => {
+test("a leftover quarantine blocks the plan and the reason says what state the earlier run left", async () => {
   const repo = plainRepo("quarantine");
   put(join(repo.alias(".claude"), "a", "SKILL.md"), SKILL_MD);
   const run = (name, files) => {
@@ -245,7 +245,7 @@ test("a leftover quarantine blocks the plan and the reason says what state the e
 
   // Empty quarantine directory: nothing to restore, remove it.
   mkdirSync(repo.quarantine, { recursive: true });
-  const emptyBlocks = blocksOf(planSkillRoots(repo.project));
+  const emptyBlocks = blocksOf(await planSkillRoots(repo.project));
   assert.equal(emptyBlocks.length, 1);
   assert.match(emptyBlocks[0], /\.agents\/\.pjangler-quarantine is an empty leftover of an earlier conversion; remove it: rmdir '[^']+\.pjangler-quarantine'/);
 
@@ -256,7 +256,7 @@ test("a leftover quarantine blocks the plan and the reason says what state the e
   run("400-interrupted", { "progress.log": "mkdir\nrename\n", "restore.sh": "#!/bin/sh\n", "journal.json": "[]" });
   run("500-log-without-restore", { "progress.log": "mkdir\n" });
   rmSync(join(repo.quarantine, "400-interrupted", "items"), { recursive: true, force: true });
-  const found = blocksOf(planSkillRoots(repo.project));
+  const found = blocksOf(await planSkillRoots(repo.project));
   assert.equal(found.length, 5, "one reason per leftover run, in run-name order");
   const [committed, rolledBack, noJournal, interrupted, noRestore] = found;
   assert.match(committed, /^an earlier conversion completed and was verified, but its quarantine of proven duplicates remains at \.agents\/\.pjangler-quarantine\/100-committed; remove it: rm -rf '/);
@@ -265,29 +265,29 @@ test("a leftover quarantine blocks the plan and the reason says what state the e
   assert.match(interrupted, /^an interrupted CLI skills-root conversion left \.agents\/\.pjangler-quarantine\/400-interrupted; restore the repository exactly with: sh '[^']+400-interrupted\/restore\.sh' /);
   assert.match(noRestore, /^an interrupted conversion left \.agents\/\.pjangler-quarantine\/500-log-without-restore before its first step/);
   // The alias plans carry the same reasons, so no per-alias path can proceed.
-  const plan = planSkillRoots(repo.project);
+  const plan = await planSkillRoots(repo.project);
   assert.ok(plan.aliases.length > 0);
   for (const alias of plan.aliases) assert.deepEqual(alias.blocks, plan.blocks);
   // And apply refuses without touching the alias copy it would have moved.
-  const applied = applySkillRoots(repo.project, { dryRun: false });
+  const applied = await applySkillRoots(repo.project, { dryRun: false });
   assert.equal(applied.ok, false);
   assert.equal(readFileSync(join(repo.alias(".claude"), "a", "SKILL.md"), "utf8"), SKILL_MD);
 });
 
-test("a quarantine that cannot be listed is reported as unreadable, not as empty", { skip: process.getuid?.() === 0 && "root reads every directory" }, () => {
+test("a quarantine that cannot be listed is reported as unreadable, not as empty", { skip: process.getuid?.() === 0 && "root reads every directory" }, async () => {
   const repo = plainRepo("quarantine-unreadable");
   mkdirSync(repo.quarantine, { recursive: true });
   chmodSync(repo.quarantine, 0o000);
   try {
-    const blocks = blocksOf(planSkillRoots(repo.project));
+    const blocks = blocksOf(await planSkillRoots(repo.project));
     assert.equal(blocks.length, 1);
     assert.match(blocks[0], /^\.agents\/\.pjangler-quarantine exists but cannot be read; inspect it before converting any CLI skills root$/);
   } finally { chmodSync(repo.quarantine, 0o755); }
 });
 
-test("a repository that does not resolve, or whose .agents is a link, plans nothing and says why", () => {
+test("a repository that does not resolve, or whose .agents is a link, plans nothing and says why", async () => {
   const missing = join(scratch, "no-such-repo");
-  const plan = planSkillRoots(missing);
+  const plan = await planSkillRoots(missing);
   assert.equal(plan.rootState, "unsafe");
   assert.equal(plan.clean, false);
   assert.deepEqual(plan.operations, []);
@@ -298,10 +298,10 @@ test("a repository that does not resolve, or whose .agents is a link, plans noth
   mkdirSync(join(repo.project, "elsewhere"), { recursive: true });
   symlinkSync("elsewhere", join(repo.project, ".agents"));
   put(join(repo.alias(".claude"), "a", "SKILL.md"), SKILL_MD);
-  const linked = planSkillRoots(repo.project);
+  const linked = await planSkillRoots(repo.project);
   assert.equal(linked.rootState, "unsafe");
   assert.match(linked.blocks[0], /^\.agents is a symlink \(to elsewhere\); the activation root must be a real \.agents\/skills directory/);
-  const applied = applySkillRoots(repo.project, { dryRun: false });
+  const applied = await applySkillRoots(repo.project, { dryRun: false });
   assert.equal(applied.ok, false);
   assert.equal(existsSync(join(repo.project, "elsewhere", "skills")), false, "nothing is created through the link");
 });
@@ -485,14 +485,14 @@ function snapshot(project) {
 }
 const notRoot = process.getuid?.() === 0 ? "root ignores directory permissions" : false;
 
-test("apply that cannot create its quarantine reports why and leaves the repository exactly as it was", { skip: notRoot }, () => {
+test("apply that cannot create its quarantine reports why and leaves the repository exactly as it was", { skip: notRoot }, async () => {
   const repo = plainRepo("apply-no-quarantine");
   put(join(repo.alias(".claude"), "a", "SKILL.md"), SKILL_MD);
   mkdirSync(join(repo.project, ".agents"), { recursive: true });
   chmodSync(join(repo.project, ".agents"), 0o555);
   try {
     const before = snapshot(repo.project);
-    const result = applySkillRoots(repo.project, { dryRun: false, aliases: [".claude/skills"] });
+    const result = await applySkillRoots(repo.project, { dryRun: false, aliases: [".claude/skills"] });
     assert.equal(result.ok, false);
     assert.deepEqual(result.changedFiles, []);
     assert.match(result.blocks.join("\n"), /could not create the quarantine .*\.agents\/\.pjangler-quarantine: EACCES/);
@@ -500,7 +500,7 @@ test("apply that cannot create its quarantine reports why and leaves the reposit
   } finally { chmodSync(join(repo.project, ".agents"), 0o755); }
 });
 
-test("a step that fails part way is undone in reverse order, whatever kind of step it was", { skip: notRoot }, () => {
+test("a step that fails part way is undone in reverse order, whatever kind of step it was", { skip: notRoot }, async () => {
   const repo = plainRepo("apply-rollback");
   // a, b move into .agents/skills; the read-only b cannot be renamed (its ".." must change), after a already moved.
   put(join(repo.alias(".claude"), "a", "SKILL.md"), SKILL_MD);
@@ -508,7 +508,7 @@ test("a step that fails part way is undone in reverse order, whatever kind of st
   chmodSync(join(repo.alias(".claude"), "b"), 0o555);
   try {
     const before = snapshot(repo.project);
-    const result = applySkillRoots(repo.project, { dryRun: false, aliases: [".claude/skills"] });
+    const result = await applySkillRoots(repo.project, { dryRun: false, aliases: [".claude/skills"] });
     assert.equal(result.ok, false);
     assert.match(result.blocks.join("\n"), /^rolled back: step \d+ \(rename .*\/b -> .*\) failed: /m);
     assert.deepEqual(snapshot(repo.project), before, "the earlier moves and the created directories are all undone");
@@ -516,14 +516,14 @@ test("a step that fails part way is undone in reverse order, whatever kind of st
   } finally { chmodSync(join(repo.alias(".claude"), "b"), 0o755); }
 });
 
-test("a post-apply mismatch reverses a converted alias, its link and its moved entries, and names the mismatch", () => {
+test("a post-apply mismatch reverses a converted alias, its link and its moved entries, and names the mismatch", async () => {
   const repo = plainRepo("apply-mismatch");
   put(join(repo.alias(".claude"), "a", "run.sh"), "#!/bin/sh\n");
   chmodSync(join(repo.alias(".claude"), "a", "run.sh"), 0o644);
   put(join(repo.alias(".codex"), "a", "run.sh"), "#!/bin/sh\n");
   chmodSync(join(repo.alias(".codex"), "a", "run.sh"), 0o644);
   const before = snapshot(repo.project);
-  const result = applySkillRoots(repo.project, { dryRun: false, aliases: [".claude/skills", ".codex/skills"],
+  const result = await applySkillRoots(repo.project, { dryRun: false, aliases: [".claude/skills", ".codex/skills"],
     hooks: { beforeVerify: () => chmodSync(join(repo.project, ".agents", "skills", "a", "run.sh"), 0o755) } });
   assert.equal(result.ok, false);
   assert.match(result.blocks.join("\n"), /\.claude\/skills\/a.*run\.sh.*mode/);
@@ -537,10 +537,10 @@ for (const [style, replace] of [
   ["a real directory", (link) => { rmSync(link, { recursive: true, force: true }); mkdirSync(link, { recursive: true }); }],
   ["a different link", (link) => { rmSync(link, { recursive: true, force: true }); symlinkSync("../elsewhere", link); }],
 ]) {
-  test(`when an undo itself cannot run (the created link became ${style}), the result names the step and the exact restore command`, { skip: notRoot }, () => {
+  test(`when an undo itself cannot run (the created link became ${style}), the result names the step and the exact restore command`, { skip: notRoot }, async () => {
     const repo = plainRepo(`apply-rollback-stuck-${style.replace(/\W+/g, "-")}`);
     put(join(repo.alias(".claude"), "a", "SKILL.md"), SKILL_MD);
-    const result = applySkillRoots(repo.project, { dryRun: false, aliases: [".claude/skills"],
+    const result = await applySkillRoots(repo.project, { dryRun: false, aliases: [".claude/skills"],
       // Verification no longer finds the alias resolving to .agents/skills, so the rollback starts; undoing
       // the link step then refuses to unlink something this run did not create.
       hooks: { beforeVerify: () => replace(repo.alias(".claude")) } });
@@ -621,11 +621,11 @@ test("handOffInstallerSkills explains why it did nothing instead of rewriting a 
 // skill-roots: links that point into a CLI skills root being converted
 // ---------------------------------------------------------------------------
 
-test("a link spelled through its own CLI skills root is recreated with the text that works from .agents/skills", () => {
+test("a link spelled through its own CLI skills root is recreated with the text that works from .agents/skills", async () => {
   const repo = plainRepo("plan-recreate");
   put(join(repo.alias(".claude"), "y", "SKILL.md"), SKILL_MD);
   symlinkSync("../skills/y", join(repo.alias(".claude"), "x"));
-  const plan = planSkillRoots(repo.project, { aliases: [".claude/skills"] });
+  const plan = await planSkillRoots(repo.project, { aliases: [".claude/skills"] });
   assert.deepEqual(plan.blocks, []);
   const kinds = Object.fromEntries(plan.operations.filter((operation) => operation.kind !== "create-root" && operation.kind !== "convert-alias").map((operation) => [operation.path.split("/").pop(), operation]));
   assert.equal(kinds.y.kind, "move-entry");
@@ -633,27 +633,27 @@ test("a link spelled through its own CLI skills root is recreated with the text 
   assert.equal(kinds.x.target, "y", "../skills/y named the alias directory; from .agents/skills the sibling is plain y");
   assert.match(kinds.x.detail, /^recreate link \.claude\/skills\/x -> \.\.\/skills\/y as \.agents\/skills\/x -> y$/);
 
-  const applied = applySkillRoots(repo.project, { dryRun: false, aliases: [".claude/skills"] });
+  const applied = await applySkillRoots(repo.project, { dryRun: false, aliases: [".claude/skills"] });
   assert.equal(applied.ok, true, JSON.stringify(applied.blocks));
   const moved = join(repo.project, ".agents", "skills", "x");
   assert.equal(readlinkSync(moved), "y");
   assert.equal(readFileSync(join(moved, "SKILL.md"), "utf8"), SKILL_MD, "the recreated link resolves to the moved skill");
 });
 
-test("a link that resolves into another CLI skills root being converted is never a duplicate of the counterpart", () => {
+test("a link that resolves into another CLI skills root being converted is never a duplicate of the counterpart", async () => {
   const repo = plainRepo("plan-hazard");
   put(join(repo.alias(".codex"), "y", "SKILL.md"), SKILL_MD);
   mkdirSync(repo.alias(".claude"), { recursive: true });
   symlinkSync("../../.codex/skills/y", join(repo.alias(".claude"), "x"));
   put(join(repo.project, ".agents", "skills", "x", "SKILL.md"), SKILL_MD);
   const before = snapshot(repo.project);
-  const plan = planSkillRoots(repo.project, { aliases: [".claude/skills", ".codex/skills"] });
+  const plan = await planSkillRoots(repo.project, { aliases: [".claude/skills", ".codex/skills"] });
   const claude = plan.aliases.find((alias) => alias.alias === ".claude/skills");
   assert.match(claude.blocks.join("\n"), /^\.claude\/skills\/x -> \.\.\/\.\.\/\.codex\/skills\/y resolves into \.codex\/skills\/y, a CLI skills root being converted; it is not an independent copy$/m);
   assert.deepEqual(snapshot(repo.project), before, "planning never writes");
 });
 
-test("tracked skills convert only when BMAD's own file manifest attests every tracked file, and are then untracked", () => {
+test("tracked skills convert only when BMAD's own file manifest attests every tracked file, and are then untracked", async () => {
   const repo = plainRepo("plan-tracked");
   const attested = { "bmad-attested/SKILL.md": SKILL_MD, "bmad-attested/data/table.csv": "a,b\n" };
   for (const [rel, content] of Object.entries(attested)) put(join(repo.alias(".claude"), rel), content);
@@ -666,14 +666,14 @@ test("tracked skills convert only when BMAD's own file manifest attests every tr
   put(join(repo.alias(".claude"), "hand-authored", "SKILL.md"), SKILL_MD.replace("alpha", "hand"));
   repo.git("add", "-f", ".claude/skills", "_bmad");
 
-  const blocked = planSkillRoots(repo.project, { aliases: [".claude/skills"] });
+  const blocked = await planSkillRoots(repo.project, { aliases: [".claude/skills"] });
   assert.equal(blocked.clean, false);
   assert.match(blocked.blocks.join("\n"), /^\.claude\/skills\/hand-authored is tracked in git and not attested BMAD installer output: \.claude\/skills\/hand-authored\/SKILL\.md is outside the BMAD generated inventory/m);
   assert.deepEqual(blocked.operations, [], "one unattested tracked skill blocks the whole root");
 
   repo.git("rm", "-r", "-q", "--cached", ".claude/skills/hand-authored");
   rmSync(join(repo.alias(".claude"), "hand-authored"), { recursive: true });
-  const converted = applySkillRoots(repo.project, { dryRun: false, aliases: [".claude/skills"] });
+  const converted = await applySkillRoots(repo.project, { dryRun: false, aliases: [".claude/skills"] });
   assert.equal(converted.ok, true, JSON.stringify(converted.blocks));
   assert.match(converted.details.join("\n"), /untrack 2 paths under \.claude\/skills/);
   assert.equal(repo.git("ls-files", "--", ".claude"), "", "generated output no longer tracked");

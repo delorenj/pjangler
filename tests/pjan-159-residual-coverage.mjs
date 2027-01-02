@@ -167,8 +167,8 @@ test("skill-roots skillContentIdentical: vendor provenance and bytecode never de
   } finally { rmSync(base, { recursive: true, force: true }); }
 });
 
-test("skill-roots empty: an unresolvable repo or a symlinked .agents blocks every alias up front", () => {
-  const gone = planSkillRoots(join(HERMETIC_TMP_BASE, `pjan-159-gone-${process.pid}`));
+test("skill-roots empty: an unresolvable repo or a symlinked .agents blocks every alias up front", async () => {
+  const gone = await planSkillRoots(join(HERMETIC_TMP_BASE, `pjan-159-gone-${process.pid}`));
   assert.equal(gone.rootState, "unsafe");
   assert.equal(gone.clean, false);
   assert.match(gone.blocks[0], /does not resolve; refusing to plan any CLI skills root/);
@@ -180,41 +180,41 @@ test("skill-roots empty: an unresolvable repo or a symlinked .agents blocks ever
     mkdirSync(join(base, "elsewhere"), { recursive: true });
     mkdirSync(repo, { recursive: true });
     symlinkSync(join(base, "elsewhere"), join(repo, ".agents"));
-    const plan = planSkillRoots(repo);
+    const plan = await planSkillRoots(repo);
     assert.equal(plan.rootState, "unsafe");
     assert.match(plan.blocks[0], /\.agents is a symlink .*the activation root must be a real \.agents\/skills directory/);
     assert.equal(plan.operations.length, 0, "nothing is planned through a symlinked .agents");
   } finally { rmSync(base, { recursive: true, force: true }); }
 });
 
-test("skill-roots describeQuarantine: every quarantine leftover blocks with its own repair", () => {
+test("skill-roots describeQuarantine: every quarantine leftover blocks with its own repair", async () => {
   const base = hermeticScratch("pjan-159-quarantine-");
   try {
     const repo = join(base, "repo");
     const quarantine = join(repo, ".agents", ".pjangler-quarantine");
     mkdirSync(quarantine, { recursive: true });
-    const blocked = () => {
-      const plan = planSkillRoots(repo);
+    const blocked = async () => {
+      const plan = await planSkillRoots(repo);
       assert.equal(plan.clean, false);
       assert.equal(plan.operations.length, 0, "a quarantine leftover blocks every plan");
       return plan.blocks.join("\n");
     };
-    assert.match(blocked(), /is an empty leftover of an earlier conversion; remove it: rmdir /);
+    assert.match(await blocked(), /is an empty leftover of an earlier conversion; remove it: rmdir /);
 
     const run = join(quarantine, "1700000000000-1");
     mkdirSync(run, { recursive: true });
     writeFileSync(join(run, "progress.log"), "done 0\ncommitted\n");
-    assert.match(blocked(), /completed and was verified, but its quarantine of proven duplicates remains .*remove it: rm -rf /);
+    assert.match(await blocked(), /completed and was verified, but its quarantine of proven duplicates remains .*remove it: rm -rf /);
 
     writeFileSync(join(run, "progress.log"), "done 0\nrolled-back\n");
-    assert.match(blocked(), /was rolled back, but .* still holds entries nothing planned to put there/);
+    assert.match(await blocked(), /was rolled back, but .* still holds entries nothing planned to put there/);
 
     rmSync(join(run, "progress.log"));
-    assert.match(blocked(), /left .* before its first step \(no journal\), so nothing was changed; remove it: rm -rf /);
+    assert.match(await blocked(), /left .* before its first step \(no journal\), so nothing was changed; remove it: rm -rf /);
 
     writeFileSync(join(run, "progress.log"), "done 0\ndone 1\n");
     writeFileSync(join(run, "restore.sh"), "#!/bin/sh\n");
-    assert.match(blocked(), /an interrupted CLI skills-root conversion left .* restore the repository exactly with: sh .*restore\.sh/);
+    assert.match(await blocked(), /an interrupted CLI skills-root conversion left .* restore the repository exactly with: sh .*restore\.sh/);
   } finally { rmSync(base, { recursive: true, force: true }); }
 });
 
@@ -227,14 +227,14 @@ function skillsRepo(prefix, { gitInit = true } = {}) {
   return { base, repo };
 }
 
-test("skill-roots inventoryOf: tracked CLI-root entries are attested against the BMAD inventory before any move", () => {
+test("skill-roots inventoryOf: tracked CLI-root entries are attested against the BMAD inventory before any move", async () => {
   const { base, repo } = skillsRepo("pjan-159-attest-");
   try {
     put(join(repo, ".claude", "skills", "handmade", "SKILL.md"), skill("handmade"));
     const run = git(repo, base);
     run("add", ".");
     run("commit", "-q", "-m", "tracked skill");
-    const plan = planSkillRoots(repo);
+    const plan = await planSkillRoots(repo);
     const claude = plan.aliases.find((alias) => alias.alias === ".claude/skills");
     assert.ok(claude.blocks.some((block) => /is tracked in git and not attested BMAD installer output/.test(block)),
       `unattested tracked content blocks the conversion: ${claude.blocks.join("; ")}`);
@@ -243,12 +243,12 @@ test("skill-roots inventoryOf: tracked CLI-root entries are attested against the
   } finally { rmSync(base, { recursive: true, force: true }); }
 });
 
-test("skill-roots firstHazard: a counterpart resolving into a root being converted is never a duplicate", () => {
+test("skill-roots firstHazard: a counterpart resolving into a root being converted is never a duplicate", async () => {
   const { base, repo } = skillsRepo("pjan-159-hazard-");
   try {
     put(join(repo, ".claude", "skills", "tool", "SKILL.md"), skill("tool"));
     symlinkSync("../../.claude/skills/tool", join(repo, ".agents", "skills", "tool"));
-    const plan = planSkillRoots(repo);
+    const plan = await planSkillRoots(repo);
     const blocks = plan.blocks.join("\n");
     assert.match(blocks, /\.agents\/skills\/tool -> \.\.\/\.\.\/\.claude\/skills\/tool resolves into \.claude\/skills\/tool, the entry being converted; it is not an independent copy/);
     assert.equal(plan.clean, false);
@@ -256,16 +256,16 @@ test("skill-roots firstHazard: a counterpart resolving into a root being convert
   } finally { rmSync(base, { recursive: true, force: true }); }
 });
 
-test("skill-roots finalText: a link into another converted root is recreated relative to .agents/skills", () => {
+test("skill-roots finalText: a link into another converted root is recreated relative to .agents/skills", async () => {
   const { base, repo } = skillsRepo("pjan-159-finaltext-");
   try {
     put(join(repo, ".gemini", "skills", "zeta", "SKILL.md"), skill("zeta"));
     mkdirSync(join(repo, ".claude", "skills"), { recursive: true });
     symlinkSync("../../.gemini/skills/zeta", join(repo, ".claude", "skills", "alpha"));
-    const dry = applySkillRoots(repo, { dryRun: true });
+    const dry = await applySkillRoots(repo, { dryRun: true });
     assert.ok(dry.plan.operations.some((operation) => operation.kind === "recreate-link" && operation.target === "zeta"),
       `the plan recreates the cross-root link: ${JSON.stringify(dry.plan.operations.map((o) => o.kind))}`);
-    const applied = applySkillRoots(repo, { dryRun: false });
+    const applied = await applySkillRoots(repo, { dryRun: false });
     assert.equal(applied.ok, true, applied.blocks.join("; "));
     assert.equal(readlinkSync(join(repo, ".agents", "skills", "alpha")), "zeta", "the recreated link is relative to the activation root");
     assert.equal(realpathSync(join(repo, ".agents", "skills", "alpha")), realpathSync(join(repo, ".agents", "skills", "zeta")));
@@ -275,13 +275,13 @@ test("skill-roots finalText: a link into another converted root is recreated rel
   } finally { rmSync(base, { recursive: true, force: true }); }
 });
 
-test("skill-roots rollback/undoStep: a post-step mismatch reverses the journal and restores the repository", () => {
+test("skill-roots rollback/undoStep: a post-step mismatch reverses the journal and restores the repository", async () => {
   const { base, repo } = skillsRepo("pjan-159-rollback-");
   try {
     put(join(repo, ".claude", "skills", "tool", "SKILL.md"), skill("tool"));
     put(join(repo, ".claude", "skills", "notes.txt"), "operator notes\n");
     const before = snapshot(repo);
-    const result = applySkillRoots(repo, {
+    const result = await applySkillRoots(repo, {
       dryRun: false,
       hooks: {
         beforeVerify: () => {
@@ -311,14 +311,14 @@ test("skill-roots rollback/undoStep: a post-step mismatch reverses the journal a
   } finally { rmSync(base, { recursive: true, force: true }); }
 });
 
-test("skill-roots failed: an uncreatable quarantine fails the run before any step", () => {
+test("skill-roots failed: an uncreatable quarantine fails the run before any step", async () => {
   const { base, repo } = skillsRepo("pjan-159-failed-");
   try {
     put(join(repo, ".claude", "skills", "tool", "SKILL.md"), skill("tool"));
     const before = snapshot(repo);
     const agentsMode = lstatSync(join(repo, ".agents")).mode;
     chmodSync(join(repo, ".agents"), 0o555);
-    const result = applySkillRoots(repo, { dryRun: false });
+    const result = await applySkillRoots(repo, { dryRun: false });
     assert.equal(result.ok, false);
     assert.match(result.blocks.join("\n"), /could not create the quarantine .*EACCES/, result.blocks.join("; "));
     chmodSync(join(repo, ".agents"), agentsMode & 0o7777);

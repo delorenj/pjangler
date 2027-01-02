@@ -1,6 +1,6 @@
-import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
+import { runChild } from "../lifecycle/operation";
 import { changedTreePaths, snapshotTree } from "../utils/tree-diff";
 import type { AuditFinding, Context, MigrationRuleResult, RecipeOwnedCheck } from "./rules";
 
@@ -83,14 +83,12 @@ function pending(repoRoot: string): { ask: true } | { ask: false; summary: strin
   return { ask: true };
 }
 
-/** One `krebs coverage --repo <repo> --json` call. Never throws. */
-function askKrebs(repoRoot: string): Coverage {
+/** One `krebs coverage --repo <repo> --json` call. Throws only when the MCP request it serves was stopped. */
+async function askKrebs(repoRoot: string): Promise<Coverage> {
   const bin = krebsBin();
-  const result = spawnSync(bin, ["coverage", "--repo", repoRoot, "--json"], {
+  const result = await runChild(bin, ["coverage", "--repo", repoRoot, "--json"], {
     cwd: repoRoot,
-    encoding: "utf8",
-    shell: false,
-    timeout: KREBS_TIMEOUT_MS,
+    timeoutMs: KREBS_TIMEOUT_MS,
     maxBuffer: 4 * 1024 * 1024,
   });
   if (result.error) {
@@ -128,9 +126,9 @@ function askKrebs(repoRoot: string): Coverage {
   }
 }
 
-function coverage(repoRoot: string): Coverage {
+async function coverage(repoRoot: string): Promise<Coverage> {
   const gate = pending(repoRoot);
-  return gate.ask ? askKrebs(repoRoot) : { kind: "skip", summary: gate.summary };
+  return gate.ask ? await askKrebs(repoRoot) : { kind: "skip", summary: gate.summary };
 }
 
 export interface KrebsScopeOutcome {
@@ -150,12 +148,12 @@ export interface KrebsScopeOutcome {
  * this repo); when coverage does not confirm, the tail of Flume's output says
  * why. A dry run plans and runs nothing.
  */
-export function ensureKrebsScope(ctx: Pick<Context, "repoRoot" | "dryRun">): KrebsScopeOutcome {
+export async function ensureKrebsScope(ctx: Pick<Context, "repoRoot" | "dryRun">): Promise<KrebsScopeOutcome> {
   const repoRoot = resolve(ctx.repoRoot);
   const outcome = (status: KrebsScopeOutcome["status"], summary: string, details: string[] = [], changedFiles: string[] = []): KrebsScopeOutcome =>
     ({ status, summary, details, changedFiles, wroteNothing: changedFiles.length === 0 });
 
-  const before = coverage(repoRoot);
+  const before = await coverage(repoRoot);
   switch (before.kind) {
     case "skip":
       return outcome("skipped", before.summary);
@@ -176,18 +174,16 @@ export function ensureKrebsScope(ctx: Pick<Context, "repoRoot" | "dryRun">): Kre
 
   const roots = ["agents", ".project.json"];
   const snapshot = snapshotTree(repoRoot, { roots, tolerateUnreadable: true });
-  const hire = spawnSync(flumeBin(), [...FLUME_ARGS], {
+  const hire = await runChild(flumeBin(), [...FLUME_ARGS], {
     cwd: repoRoot,
-    encoding: "utf8",
-    shell: false,
-    timeout: FLUME_TIMEOUT_MS,
+    timeoutMs: FLUME_TIMEOUT_MS,
     maxBuffer: 16 * 1024 * 1024,
   });
   let changedFiles: string[] = [];
   try { changedFiles = changedTreePaths(repoRoot, snapshot, snapshotTree(repoRoot, { roots, tolerateUnreadable: true })); }
   catch { /* the inventory is best effort */ }
 
-  const after = askKrebs(repoRoot);
+  const after = await askKrebs(repoRoot);
   if (after.kind === "covered") {
     return outcome("applied", `hired ${after.agent}: board ${after.board} now has a Krebs scope`, [`${command} (exit ${hire.status ?? "?"}; confirmed by krebs coverage)`], changedFiles);
   }
@@ -204,8 +200,8 @@ export function createFleetChecks(): RecipeOwnedCheck[] {
   return [
     {
       ...base,
-      audit: (ctx: Context): AuditFinding => {
-        const found = coverage(resolve(ctx.repoRoot));
+      audit: async (ctx: Context): Promise<AuditFinding> => {
+        const found = await coverage(resolve(ctx.repoRoot));
         switch (found.kind) {
           case "skip":
             return { ...base, status: "skip", summary: found.summary, details: [], fixable: false };
@@ -231,8 +227,8 @@ export function createFleetChecks(): RecipeOwnedCheck[] {
             };
         }
       },
-      migrate: (ctx: Context, _finding: AuditFinding): MigrationRuleResult => {
-        const result = ensureKrebsScope(ctx);
+      migrate: async (ctx: Context, _finding: AuditFinding): Promise<MigrationRuleResult> => {
+        const result = await ensureKrebsScope(ctx);
         return { ...base, ...result };
       },
     },

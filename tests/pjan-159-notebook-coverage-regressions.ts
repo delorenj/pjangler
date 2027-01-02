@@ -277,7 +277,7 @@ try {
     const f = fixture("overview");
     const created = await f.module.create(f.repo, true);
     const config = created.config;
-    const compiled = compileOverviewArtifact({ config, projectName: "Alpha", purpose: "PJAN-159 fixture" });
+    const compiled = await compileOverviewArtifact({ config, projectName: "Alpha", purpose: "PJAN-159 fixture" });
     const exact = renderOverviewContent({ config, descriptor: compiled.descriptor, referenceContents: compiled.reference_contents });
     const notes = f.server.notesOf(created.data.notebook_id);
     const overviewIndex = notes.findIndex((item) => item.id === created.data.overview_note_id);
@@ -311,7 +311,7 @@ try {
     const linked = { state: "linked" as const, notebook_id: "nb-sync", notebook_name: "Alpha", overview_note_id: "ov-sync" };
     const f = fixture("sync", { binding: linked });
     const config = f.module.context(f.repo, false).config;
-    const compiled = compileOverviewArtifact({ config, projectName: "Alpha", purpose: "PJAN-159 fixture" });
+    const compiled = await compileOverviewArtifact({ config, projectName: "Alpha", purpose: "PJAN-159 fixture" });
     const exactOverview = renderOverviewContent({ config, descriptor: compiled.descriptor, referenceContents: compiled.reference_contents });
     const documentEnvelope = (path: string) => ({ schema_version: 1 as const, project_slug: "alpha", kind: "document" as const, logical_id: `${path.length}`.padStart(64, "d"), source_path: path, source_revision: "b".repeat(40), content_sha256: "c".repeat(64), session_key: "d".repeat(64), captured_at: "2026-08-19T00:00:00.000Z", policy_version: NOTEBOOK_POLICY_VERSION });
     const seeded: OpenNotebookNoteV1[] = [

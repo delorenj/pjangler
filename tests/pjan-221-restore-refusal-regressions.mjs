@@ -57,7 +57,7 @@ const { resolveBmadInstallerPackage, BMAD_INSTALLER_VERSION } = await import(exp
 // The REAL pinned package: the restore copies its bytes and only its verified
 // installer fingerprint passes. An exact version resolves offline from a warm
 // npx cache; a cold one is the bounded network contract this suite declares.
-const pkg = resolveBmadInstallerPackage(BMAD_INSTALLER_VERSION);
+const pkg = await resolveBmadInstallerPackage(BMAD_INSTALLER_VERSION);
 assert.equal(pkg.version, BMAD_INSTALLER_VERSION, `real pinned package unavailable: ${pkg.reason}`);
 const pkgScripts = readdirSync(join(pkg.root, "src", "scripts")).filter((name) => name.endsWith(".py")).sort();
 const hash = (path) => createHash("sha256").update(readFileSync(path)).digest("hex");

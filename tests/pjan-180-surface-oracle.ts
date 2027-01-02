@@ -75,8 +75,8 @@ function fail(message: string): never {
 // The installer under test
 // ---------------------------------------------------------------------------
 
-function resolvePackage(version: string): Required<Pick<BmadInstallerPackage, "root" | "entry" | "version">> {
-  const pkg = resolveBmadInstallerPackage(version);
+async function resolvePackage(version: string): Promise<Required<Pick<BmadInstallerPackage, "root" | "entry" | "version">>> {
+  const pkg = await resolveBmadInstallerPackage(version);
   if (!pkg.root || !pkg.entry || !pkg.version) fail(`bmad-method@${version} did not resolve: ${pkg.reason}`);
   return { root: pkg.root, entry: pkg.entry, version: pkg.version };
 }
@@ -87,10 +87,10 @@ try {
   const versions = only ? [only] : [...new Set([BMAD_INSTALLER_VERSION, ...listed.map(([, version]) => version)])];
   if (!only) {
     for (const [fingerprint, version] of listed) {
-      const actual = installerFingerprint(resolvePackage(version).root);
+      const actual = installerFingerprint((await resolvePackage(version)).root);
       if (actual !== fingerprint) fail(`bmad-method ${version} fingerprint ${actual} does not reproduce the listed ${fingerprint}`);
     }
-    const pin = installerFingerprint(resolvePackage(BMAD_INSTALLER_VERSION).root);
+    const pin = installerFingerprint((await resolvePackage(BMAD_INSTALLER_VERSION)).root);
     if (!Object.hasOwn(VERIFIED_BMAD_INSTALLERS, pin)) {
       fail(`the production pin bmad-method ${BMAD_INSTALLER_VERSION} (installer ${pin}) is not in VERIFIED_BMAD_INSTALLERS; run mise run bmad:verify-surface ${BMAD_INSTALLER_VERSION}`);
     }
@@ -98,7 +98,7 @@ try {
   }
 
   for (const version of versions) {
-    const pkg = resolvePackage(version);
+    const pkg = await resolvePackage(version);
     const fingerprint = installerFingerprint(pkg.root);
     console.log(`-- bmad-method ${pkg.version} installer ${fingerprint.slice(0, 12)} (${pkg.root})`);
 
@@ -108,11 +108,11 @@ try {
       put(fake, "#!/usr/bin/env node\nprocess.exit(0);\n");
       process.env.PJ_BMAD_INSTALLER = fake;
       try {
-        const resolved = resolveBmadInstallerPackage(version);
+        const resolved = await resolveBmadInstallerPackage(version);
         // PJAN-166 (9b89ef7) classifies the decline: an unverifiable package, not a resolution miss.
         assert.deepEqual(resolved, { reason: "PJ_BMAD_INSTALLER is not a bmad-method package", failure: "unverified" });
         process.env.PJ_BMAD_INSTALLER = pkg.entry;
-        assert.deepEqual(resolveBmadInstallerPackage(version), { root: pkg.root, entry: pkg.entry, version: pkg.version });
+        assert.deepEqual(await resolveBmadInstallerPackage(version), { root: pkg.root, entry: pkg.entry, version: pkg.version });
       } finally { delete process.env.PJ_BMAD_INSTALLER; }
     }
     pass(`${version} E7 PJ_BMAD_INSTALLER fake script is declined; the real entry resolves to its package`);

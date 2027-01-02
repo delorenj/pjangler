@@ -16,6 +16,7 @@ import {
   loadProjectRegistry,
   normalizeAgentRole,
   planProjectInit,
+  planProjectInitAsync,
   PROJECT_TYPES,
   projectRegistryPath,
   proposeProjectIdentifier,
@@ -26,6 +27,8 @@ import {
 import type { ProjectRecipeInput, ProjectRecipeResult } from "./recipes/ProjectRecipe";
 import type { LifecycleContext } from "./recipes/types";
 import { preflightMcpLifecycle, type TrustedCopierIdentity, type TrustedCopierSkippedEntry } from "./lifecycle/preflight";
+import { createOperation, withOperation, assertOperationActive, OperationStopped, currentOperation } from "./lifecycle/operation";
+import { primeRegistrySnapshot, withRegistrySnapshots } from "./project/registryClient";
 import { BoundedCapture, boundedPayload, MCP_CAPTURE_BYTES, MCP_OUTPUT_BYTES, MCP_PAGE_SIZE, MCP_MAX_PAGE_SIZE, paginate } from "./mcp-bounds";
 
 const server = new McpServer({
@@ -302,7 +305,56 @@ const EXTERNAL_READ = { readOnlyHint: true, destructiveHint: false, idempotentHi
 const LOCAL_WRITE = { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: false } as const;
 const EXTERNAL_WRITE = { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: true } as const;
 
+const OPERATION_INPUT = {
+  timeoutMs: z.number().int().min(1).max(600_000).optional()
+    .describe("Whole-request deadline in milliseconds (default 120000, maximum 600000); nested work shares the original deadline."),
+};
+
+function readHandler<T>(handler: (input: T) => Promise<any>) {
+  return async (input: T, extra: { signal: AbortSignal }) => {
+    const operation = createOperation(extra.signal);
+    try {
+      return await withOperation(operation, () => withRegistrySnapshots(async () => {
+        assertOperationActive();
+        const result = await handler(input);
+        assertOperationActive();
+        return result;
+      }));
+    } catch (error) { return boundedError(error); }
+    finally { operation.close(); }
+  };
+}
+
+/** Keep stop mapping outside the handler's normal result envelope. */
+function mutationHandler<T extends Record<string, unknown>>(
+  handler: (input: T) => Promise<any>,
+) {
+  return async (input: T, extra: { signal: AbortSignal }): Promise<any> => {
+    const operation = createOperation(extra.signal, typeof input.timeoutMs === "number" ? input.timeoutMs : undefined);
+    try {
+      return await withOperation(operation, () => withRegistrySnapshots(async () => {
+        assertOperationActive();
+        const result = await handler(input);
+        assertOperationActive();
+        return result;
+      }));
+    } catch (error) {
+      return boundedError(error);
+    } finally {
+      operation.close();
+    }
+  };
+}
+
 function boundedError(err: unknown) {
+  const stopped = currentOperation()?.stopReason();
+  if (stopped || err instanceof OperationStopped) {
+    const reason = stopped ?? (err as OperationStopped).reason;
+    const detail = err instanceof OperationStopped ? err.cause instanceof Error ? err.cause.message : "" : err instanceof Error ? err.message : "";
+    const capture = new BoundedCapture(MCP_OUTPUT_BYTES - 128);
+    capture.append(detail);
+    return { isError: true, content: [{ type: "text" as const, text: `MCP operation ${reason}${detail ? `: ${capture.entries.join("")}${capture.omittedCount ? "… [truncated]" : ""}` : ""}` }] };
+  }
   const message = err instanceof Error ? err.message : String(err);
   const marker = "… [truncated to MCP 256 KiB]";
   const capture = new BoundedCapture(MCP_OUTPUT_BYTES - Buffer.byteLength(marker, "utf8"));
@@ -376,10 +428,14 @@ async function executeRegisteredProjectPlan(
     requireTrustedCopier: plan.actions.some((action) => action.kind === "copier.copy.commonproject"),
     quiet: true,
   };
+  const operation = currentOperation();
   return await recipeRegistry.initRecipe(
     "project",
     lifecycleContext(plan.project.repo_path, false, false, {
       ...lifecycleOverrides,
+      signal: operation?.signal,
+      deadlineMs: operation?.deadlineMs,
+      assertActive: assertOperationActive,
       force: lifecycleOverrides.force ?? plan.actions.some((action) => action.kind === "copier.copy.commonproject" && action.overwrite),
       live: lifecycleOverrides.live ?? plan.live,
       quiet: lifecycleOverrides.quiet ?? true,
@@ -564,7 +620,8 @@ async function runRecipeWithCapture(recipeName: string, context: CommandContext,
     return { success: false, logs, errors };
   }
   try {
-    const ctx = lifecycleContext(context.targetDir, Boolean(context.dryRun), false, { ...context, quiet: true, mcpCapture: { logs, errors } });
+    const operation = currentOperation();
+    const ctx = lifecycleContext(context.targetDir, Boolean(context.dryRun), false, { ...context, signal: operation?.signal, deadlineMs: operation?.deadlineMs, assertActive: assertOperationActive, quiet: true, mcpCapture: { logs, errors } });
     const result = await recipeRegistry.initRecipe(recipeName, ctx, {});
     return { success: result.ok, logs, errors };
   } catch (err) {
@@ -632,9 +689,10 @@ server.registerTool(
     outputSchema: AUDIT_OUTPUT,
     annotations: EXTERNAL_READ,
   },
-  async ({ targetDir, json, limit, cursor }) => {
+  readHandler(async ({ targetDir, json, limit, cursor }) => {
     try {
       const resolvedTarget = resolveTargetDir(targetDir);
+      await primeRegistrySnapshot(projectRegistryPath());
       const report = await runAudit(resolvedTarget);
       const sorted = report.rules.map((rule, index) => ({ rule, index }))
         .sort((a, b) => a.rule.id < b.rule.id ? -1 : a.rule.id > b.rule.id ? 1 : a.index - b.index);
@@ -647,7 +705,7 @@ server.registerTool(
     } catch (err) {
       return boundedError(err);
     }
-  }
+  })
 );
 
 server.registerTool(
@@ -661,16 +719,18 @@ server.registerTool(
       all: z.boolean().optional(),
       dryRun: z.boolean().optional(),
       acceptRegistryMatches: z.boolean().optional(),
+      ...OPERATION_INPUT,
     }),
     outputSchema: MIGRATION_OUTPUT,
     annotations: EXTERNAL_WRITE,
   },
-  async ({ targetDir, ruleId, all, dryRun, acceptRegistryMatches }) => {
+  mutationHandler(async ({ targetDir, ruleId, all, dryRun, acceptRegistryMatches }) => {
     try {
       const runAll = all ?? false;
       if (!runAll && !ruleId) throw new Error("Either ruleId or all=true is required");
       if (runAll && ruleId) throw new Error("Pass either ruleId or all=true, not both");
       const resolvedTarget = resolveTargetDir(targetDir);
+      await primeRegistrySnapshot(projectRegistryPath());
       const report = await runMigration(ruleId, resolvedTarget, dryRun ?? true, runAll, acceptRegistryMatches ?? false);
       return {
         isError: !report.ok,
@@ -687,7 +747,7 @@ server.registerTool(
     } catch (err) {
       return boundedError(err);
     }
-  }
+  })
 );
 
 server.registerTool(
@@ -720,11 +780,12 @@ server.registerTool(
       registryPath: z.string().optional(),
       sourceSkill: z.string().optional(),
       live: z.boolean().optional(),
+      ...OPERATION_INPUT,
     }),
     outputSchema: PROJECT_LIFECYCLE_OUTPUT,
     annotations: EXTERNAL_WRITE,
   },
-  async (input) => {
+  mutationHandler(async (input) => {
     try {
       const externalEffects = validateExternalEffectConsent(
         { ...input, skipPlane: input.skipPlane ?? true },
@@ -751,7 +812,7 @@ server.registerTool(
       }
       if (!dryRun && existsSync(targetDir) && !overwrite) throw new Error(`Target already exists: ${targetDir} (set force/overwrite=true to re-render)`);
 
-      const plan = planProjectInit({
+      const plan = await planProjectInitAsync({
         name: input.projectName,
         description: input.projectDescription,
         targetDir,
@@ -815,7 +876,7 @@ server.registerTool(
     } catch (err) {
       return boundedError(err);
     }
-  }
+  })
 );
 
 server.registerTool(
@@ -842,14 +903,15 @@ server.registerTool(
       workspace: z.string().optional(),
       registryPath: z.string().optional(),
       force: z.boolean().optional(),
+      ...OPERATION_INPUT,
     }),
     outputSchema: PROJECT_LIFECYCLE_OUTPUT,
     annotations: EXTERNAL_WRITE,
   },
-  async (input) => {
+  mutationHandler(async (input) => {
     try {
       const externalEffects = validateExternalEffectConsent(input, { requireNonLocal: false });
-      const plan = planProjectInit({
+      const plan = await planProjectInitAsync({
         name: input.name,
         description: input.description,
         targetDir: input.targetDir,
@@ -898,7 +960,7 @@ server.registerTool(
     } catch (err) {
       return boundedError(err);
     }
-  }
+  })
 );
 
 server.registerTool(
@@ -910,10 +972,12 @@ server.registerTool(
     outputSchema: INFO_OUTPUT,
     annotations: EXTERNAL_READ,
   },
-  async ({ project_id, targetDir, registryPath }) => {
-    try { return asResult(readProjectInfo({ projectId: project_id, cwd: targetDir ?? process.cwd(), registryPath })); }
-    catch (err) { return boundedError(err); }
-  }
+  readHandler(async ({ project_id, targetDir, registryPath }) => {
+    try {
+      await primeRegistrySnapshot(registryPath ?? projectRegistryPath());
+      return asResult(readProjectInfo({ projectId: project_id, cwd: targetDir ?? process.cwd(), registryPath }));
+    } catch (err) { return boundedError(err); }
+  })
 );
 
 server.registerTool(
@@ -928,8 +992,9 @@ server.registerTool(
     outputSchema: PROJECT_LIST_OUTPUT,
     annotations: EXTERNAL_READ,
   },
-  async ({ registryPath, limit, cursor }) => {
+  readHandler(async ({ registryPath, limit, cursor }) => {
     try {
+      await primeRegistrySnapshot(registryPath ?? projectRegistryPath());
       const registry = loadProjectRegistry(registryPath ?? projectRegistryPath());
       const entries = Object.entries(registry.projects).sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0);
       const result = paginate(entries, ([slug, record]) => JSON.stringify([slug, record]), limit, cursor,
@@ -939,7 +1004,7 @@ server.registerTool(
     } catch (err) {
       return boundedError(err);
     }
-  }
+  })
 );
 
 server.registerTool(
@@ -954,13 +1019,14 @@ server.registerTool(
     outputSchema: PROJECT_SHOW_OUTPUT,
     annotations: EXTERNAL_READ,
   },
-  async ({ slug, registryPath }) => {
+  readHandler(async ({ slug, registryPath }) => {
     try {
+      await primeRegistrySnapshot(registryPath ?? projectRegistryPath());
       return asResult(getProject(loadProjectRegistry(registryPath ?? projectRegistryPath()), slug));
     } catch (err) {
       return boundedError(err);
     }
-  }
+  })
 );
 
 server.registerTool(
@@ -977,8 +1043,9 @@ server.registerTool(
     outputSchema: DESCRIBE_OUTPUT,
     annotations: EXTERNAL_READ,
   },
-  async ({ targetDir, registryPath, json }) => {
+  readHandler(async ({ targetDir, registryPath, json }) => {
     try {
+      await primeRegistrySnapshot(registryPath ?? projectRegistryPath());
       const description = await describeProject({
         repoArg: resolveTargetDir(targetDir),
         registryPath: registryPath ?? projectRegistryPath(),
@@ -987,7 +1054,7 @@ server.registerTool(
     } catch (err) {
       return boundedError(err);
     }
-  }
+  })
 );
 
 server.registerTool(
@@ -1025,11 +1092,12 @@ server.registerTool(
       targetDir: EXPLICIT_TARGET_DIR_SCHEMA,
       force: z.boolean().optional(),
       apply: z.boolean().optional(),
+      ...OPERATION_INPUT,
     }),
     outputSchema: RECIPE_RUN_OUTPUT,
     annotations: EXTERNAL_WRITE,
   },
-  async ({ recipe, targetDir, force, apply }) => {
+  mutationHandler(async ({ recipe, targetDir, force, apply }) => {
     try {
       const resolvedTarget = resolveTargetDir(targetDir);
       const shouldApply = apply === true;
@@ -1049,7 +1117,7 @@ server.registerTool(
     } catch (err) {
       return boundedError(err);
     }
-  }
+  })
 );
 
 const transport = new StdioServerTransport();

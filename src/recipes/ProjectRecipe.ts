@@ -1,3 +1,4 @@
+import { assertOperationActive, currentOperation, runChild, OperationStopped } from "../lifecycle/operation";
 import { spawnSync } from "node:child_process";
 import { existsSync, lstatSync, readFileSync, rmSync } from "node:fs";
 import { dirname, isAbsolute, join, relative as relativePath, resolve } from "node:path";
@@ -73,12 +74,12 @@ export interface ProjectRecipeResult extends RecipeInitResult {
 
 export interface ProjectRecipeRuntime {
   executePlan(plan: ProjectInitPlan, options?: ProjectInitExecutionOptions): Promise<ProjectInitExecutionResult>;
-  preflightBmad(ctx: LifecycleContext): BmadLifecyclePreflightResult;
+  preflightBmad(ctx: LifecycleContext): BmadLifecyclePreflightResult | Promise<BmadLifecyclePreflightResult>;
   runGit(
     cwd: string,
     args: readonly string[],
     options?: { env?: NodeJS.ProcessEnv },
-  ): { status: number | null; stdout: string; stderr: string; error?: Error };
+  ): { status: number | null; stdout: string; stderr: string; error?: Error } | Promise<{ status: number | null; stdout: string; stderr: string; error?: Error }>;
 }
 
 const BOOTSTRAP_GIT_IDENTITY: NodeJS.ProcessEnv = {
@@ -91,7 +92,8 @@ const BOOTSTRAP_GIT_IDENTITY: NodeJS.ProcessEnv = {
 const PRODUCTION_RUNTIME: ProjectRecipeRuntime = {
   executePlan: executeProjectInitPlan,
   preflightBmad: preflightBmadLifecycle,
-  runGit(cwd, args, options) {
+  async runGit(cwd, args, options) {
+    if (currentOperation()) return await runChild("git", args, { cwd, env: options?.env ? { ...process.env, ...options.env } : process.env });
     const result = spawnSync("git", [...args], {
       cwd,
       encoding: "utf8",
@@ -179,9 +181,9 @@ function publicMigration(report: Awaited<ReturnType<RecipeRegistry["migrateRules
   } as MigrationReport;
 }
 
-function hasGitRepository(runtime: ProjectRecipeRuntime, targetDir: string): boolean {
+async function hasGitRepository(runtime: ProjectRecipeRuntime, targetDir: string): Promise<boolean> {
   if (!existsSync(join(targetDir, ".git"))) return false;
-  return runtime.runGit(targetDir, ["rev-parse", "--is-inside-work-tree"]).status === 0;
+  return (await runtime.runGit(targetDir, ["rev-parse", "--is-inside-work-tree"])).status === 0;
 }
 
 /**
@@ -326,16 +328,16 @@ export class ProjectRecipe extends Recipe<ProjectRecipeInput | ProjectInitPlan> 
    *  - any failure is an advisory, never an init failure. The link is already
    *    confirmed and on disk; an uncommitted manifest is the pre-PJAN-172 state.
    */
-  private commitBoardLink(
+  private async commitBoardLink(
     targetDir: string,
     provider: string | undefined,
     baseHead: string,
-  ): { status: "committed" | "unchanged" | "skipped"; message: string } {
-    const head = this.runtime.runGit(targetDir, ["rev-parse", "HEAD"]);
+  ): Promise<{ status: "committed" | "unchanged" | "skipped"; message: string }> {
+    const head = await this.runtime.runGit(targetDir, ["rev-parse", "HEAD"]);
     if (head.status !== 0 || head.stdout.trim() !== baseHead) {
       return { status: "skipped", message: "board link left uncommitted: HEAD moved since init recorded it" };
     }
-    const status = this.runtime.runGit(targetDir, ["status", "--porcelain=v1", "-z", "--untracked-files=all"]);
+    const status = await this.runtime.runGit(targetDir, ["status", "--porcelain=v1", "-z", "--untracked-files=all"]);
     if (status.status !== 0) return { status: "skipped", message: "board link left uncommitted: git status failed" };
     const entries = status.stdout.split("\0").filter(Boolean);
     if (entries.length === 0) return { status: "unchanged", message: "the board link is already part of the initial commit" };
@@ -351,10 +353,10 @@ export class ProjectRecipe extends Recipe<ProjectRecipeInput | ProjectInitPlan> 
       ["add", "--", ".project.json"],
       ["commit", "--no-gpg-sign", "-m", `chore: link ${label} board`, "--", ".project.json"],
     ]) {
-      const result = this.runtime.runGit(targetDir, args, { env: BOOTSTRAP_GIT_IDENTITY });
+      const result = await this.runtime.runGit(targetDir, args, { env: BOOTSTRAP_GIT_IDENTITY });
       if (result.status !== 0) {
         // A staged-but-uncommitted manifest would read as operator work.
-        if (args[0] === "commit") this.runtime.runGit(targetDir, ["reset", "-q", "--", ".project.json"]);
+        if (args[0] === "commit") await this.runtime.runGit(targetDir, ["reset", "-q", "--", ".project.json"]);
         return {
           status: "skipped",
           message: `board link left uncommitted: git ${args[0]} failed: ${(result.stderr || result.stdout || result.error?.message || "unknown error").trim()}`,
@@ -414,7 +416,7 @@ export class ProjectRecipe extends Recipe<ProjectRecipeInput | ProjectInitPlan> 
 
     try {
       if (mode === "create") {
-        const preflight = this.runtime.preflightBmad(transactionContext);
+        const preflight = await this.runtime.preflightBmad(transactionContext);
         phases.push({
           id: "project.preflight:bmad",
           status: preflight.ok ? "unchanged" : "failed",
@@ -437,6 +439,8 @@ export class ProjectRecipe extends Recipe<ProjectRecipeInput | ProjectInitPlan> 
         ? await this.runtime.executePlan(filesystemPlan, {
             trustedCopier: normalized.trustedCopier,
             requireTrustedCopier: normalized.requireTrustedCopier,
+            signal: ctx.signal,
+            deadlineMs: ctx.deadlineMs,
           })
         : { ok: !planBlocked, plan: filesystemPlan, logs: [], errors: [], changedFiles: [] };
       logs.push(...executed.logs);
@@ -587,7 +591,7 @@ export class ProjectRecipe extends Recipe<ProjectRecipeInput | ProjectInitPlan> 
       // The optional Krebs scope can write before the finalizer; its failure
       // never changes rollback latches or fails required init.
       if (errors.length === 0 && mode === "create") {
-        if (hasGitRepository(this.runtime, targetDir)) {
+        if (await hasGitRepository(this.runtime, targetDir)) {
           phases.push({ id: "project.git", status: "unchanged", changedFiles: [], message: "Git repository already initialized" });
         } else {
           const gitPath = join(targetDir, ".git");
@@ -600,7 +604,9 @@ export class ProjectRecipe extends Recipe<ProjectRecipeInput | ProjectInitPlan> 
               options: { env: BOOTSTRAP_GIT_IDENTITY },
             },
           ] as const) {
-            const result = this.runtime.runGit(targetDir, args, options);
+            assertOperationActive();
+            const result = await this.runtime.runGit(targetDir, args, options);
+            assertOperationActive();
             if (result.status !== 0) {
               errors.push(`${label} failed: ${(result.stderr || result.stdout || result.error?.message || "unknown error").trim()}`);
               phases.push({ id: `project.git:${label}`, status: "failed", changedFiles: changedFiles.includes(gitPath) ? [gitPath] : [], message: errors.at(-1) });
@@ -610,8 +616,8 @@ export class ProjectRecipe extends Recipe<ProjectRecipeInput | ProjectInitPlan> 
             logs.push(`${label}: ok`);
           }
           if (errors.length === 0) {
-            const repositoryReady = hasGitRepository(this.runtime, targetDir);
-            const headReady = repositoryReady && this.runtime.runGit(targetDir, ["rev-parse", "--verify", "HEAD"]).status === 0;
+            const repositoryReady = await hasGitRepository(this.runtime, targetDir);
+            const headReady = repositoryReady && (await this.runtime.runGit(targetDir, ["rev-parse", "--verify", "HEAD"])).status === 0;
             if (!headReady) {
               errors.push("git postcondition failed: repository or initial commit is missing");
               phases.push({ id: "project.git:postcondition", status: "failed", changedFiles: existsSync(gitPath) ? [gitPath] : [], message: errors.at(-1) });
@@ -619,7 +625,7 @@ export class ProjectRecipe extends Recipe<ProjectRecipeInput | ProjectInitPlan> 
               if (!changedFiles.includes(gitPath)) changedFiles.push(gitPath);
               // PJAN-172: remember the one commit that is ours, so the
               // post-link follow-up can prove history is still exactly that.
-              linkBaseHead = this.runtime.runGit(targetDir, ["rev-parse", "HEAD"]).stdout.trim() || undefined;
+              linkBaseHead = (await this.runtime.runGit(targetDir, ["rev-parse", "HEAD"])).stdout.trim() || undefined;
               phases.push({ id: "project.git", status: "changed", changedFiles: [gitPath], message: "Git repository initialized and committed" });
             }
           }
@@ -653,6 +659,7 @@ export class ProjectRecipe extends Recipe<ProjectRecipeInput | ProjectInitPlan> 
         || (adoptionRecoverable && errors.every((error) => migrationErrors.has(error)));
 
       if (errors.length === 0 && externalPlanActions.length) {
+        assertOperationActive();
         // Any enabled provider action crosses an adapter boundary, including a
         // link/reconcile of an already-known board. Latch before handing the
         // action to the adapter so fresh-target rollback can never delete local
@@ -665,8 +672,8 @@ export class ProjectRecipe extends Recipe<ProjectRecipeInput | ProjectInitPlan> 
           // sync) may still take the link commit when it was FULLY clean going
           // into the tail, so the only change can be our manifest write.
           if (!linkBaseHead && !ctx.dryRun) {
-            const pre = this.runtime.runGit(targetDir, ["status", "--porcelain=v1", "-z", "--untracked-files=all"]);
-            const head = this.runtime.runGit(targetDir, ["rev-parse", "HEAD"]);
+            const pre = await this.runtime.runGit(targetDir, ["status", "--porcelain=v1", "-z", "--untracked-files=all"]);
+            const head = await this.runtime.runGit(targetDir, ["rev-parse", "HEAD"]);
             if (pre.status === 0 && pre.stdout === "" && head.status === 0) linkBaseHead = head.stdout.trim() || undefined;
           }
         }
@@ -688,7 +695,7 @@ export class ProjectRecipe extends Recipe<ProjectRecipeInput | ProjectInitPlan> 
         // so it gets the standard schema now instead of a manual
         // `pj migrate board.schema`. Advisory only: never an init failure.
         if (external.ok && external.createdBoard?.provider === "plane") {
-          const applied = applyStandardSchemaToNewBoard(targetDir, external.createdBoard);
+          const applied = await applyStandardSchemaToNewBoard(targetDir, external.createdBoard);
           logs.push(`board.schema (new board): ${applied.summary}`, ...applied.details.map((detail) => `  ${detail}`));
           if (applied.status === "skipped" || applied.status === "partial") warnings.push(`board.schema: ${applied.summary}`);
           phases.push({
@@ -702,6 +709,7 @@ export class ProjectRecipe extends Recipe<ProjectRecipeInput | ProjectInitPlan> 
 
 
       if (errors.length === 0 && notebookPlan?.remote_effect === "reconcile") {
+        assertOperationActive();
         if (!ctx.live) {
           phases.push({ id: "project.external:notebook", status: "skipped", changedFiles: [], message: "Notebook remote reconciliation requires --live" });
         } else {
@@ -763,7 +771,7 @@ export class ProjectRecipe extends Recipe<ProjectRecipeInput | ProjectInitPlan> 
             phases.push({ id, status: "skipped", changedFiles: [], message: `${kind.what} disabled by ${AGENT_ENROLLMENT_SKIP_ENV}` });
             continue;
           }
-          const enrollment = ensureBoardMembership(kind, { repoRoot: targetDir, dryRun: false });
+          const enrollment = await ensureBoardMembership(kind, { repoRoot: targetDir, dryRun: false });
           logs.push(`${kind.what} (${enrollment.status}): ${enrollment.summary}`, ...enrollment.details);
           // Blocked, or a workspace px has no such account for: the board stays
           // without it, so say so instead of passing it off as a quiet skip.
@@ -780,7 +788,7 @@ export class ProjectRecipe extends Recipe<ProjectRecipeInput | ProjectInitPlan> 
       // PM into .project.json agents, which the finalizer persists.
       if (errors.length === 0 && registryFinalizerEligible && mode === "create" && !ctx.dryRun && !krebsScopeDisabled()
         && plan.project.ticket_provider.state === "linked") {
-        const scope = ensureKrebsScope({ repoRoot: targetDir, dryRun: false });
+        const scope = await ensureKrebsScope({ repoRoot: targetDir, dryRun: false });
         logs.push(`krebs scope (${scope.status}): ${scope.summary}`, ...scope.details);
         changedFiles.push(...scope.changedFiles);
         if (scope.status === "blocked" || scope.status === "partial") warnings.push(`${KREBS_SCOPE_RULE_ID}: ${scope.summary}`);
@@ -801,7 +809,7 @@ export class ProjectRecipe extends Recipe<ProjectRecipeInput | ProjectInitPlan> 
       // (never an amend), under the rules in commitBoardLink().
       if (errors.length === 0 && registryFinalizerEligible && !ctx.dryRun
         && linkBaseHead && plan.project.ticket_provider.state === "linked") {
-        const linked = this.commitBoardLink(targetDir, plan.project.ticket_provider.type, linkBaseHead);
+        const linked = await this.commitBoardLink(targetDir, plan.project.ticket_provider.type, linkBaseHead);
         logs.push(`git: ${linked.message}`);
         if (linked.status === "skipped") warnings.push(`project.git:link-commit: ${linked.message}`);
         phases.push({
@@ -816,6 +824,7 @@ export class ProjectRecipe extends Recipe<ProjectRecipeInput | ProjectInitPlan> 
       // successes and planned/blocked recovery even when an external effect
       // failed, then no lifecycle writer runs again in this transaction.
       if (registryFinalizerEligible && registryActions.length) {
+        assertOperationActive();
         rollbackEligible = false;
         const registryPlan: ProjectInitPlan = { ...plan, actions: registryActions };
         const persisted = await this.runtime.executePlan(registryPlan);
@@ -862,6 +871,11 @@ export class ProjectRecipe extends Recipe<ProjectRecipeInput | ProjectInitPlan> 
       });
 
     } catch (error) {
+      if (error instanceof OperationStopped || currentOperation()?.stopReason()) {
+        rollbackEligible = false;
+        registryFinalizerEligible = false;
+        throw error instanceof OperationStopped ? error : new OperationStopped(currentOperation()!.stopReason()!);
+      }
       errors.push(`project transaction failed: ${error instanceof Error ? error.message : String(error)}`);
       phases.push({
         id: "project.transaction",

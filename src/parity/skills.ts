@@ -452,7 +452,7 @@ function realEntryCollision(label: string, name: string, directory: boolean): Ro
 /** A colliding link, by what it resolves to (`real`, a path that exists now; undefined when it dangles). */
 async function classifyCollidingLink(ctx: Context, name: string, label: string, text: string, real: string | undefined): Promise<RootCollisionDecision> {
   if (real === undefined) return { action: "unlink", detail: `replaced legacy link ${label} -> ${text} (dangling)` };
-  if (!repoOwnsPath(ctx.repoRoot, real)) return { action: "unlink", detail: `replaced legacy link ${label} -> ${text}` };
+  if (!await repoOwnsPath(ctx.repoRoot, real)) return { action: "unlink", detail: `replaced legacy link ${label} -> ${text}` };
   const canonical = await canonicalSkillPath(ctx, name);
   if (canonical && skillContentIdentical(real, canonical)) {
     return { action: "unlink", detail: `replaced link ${label} -> ${text}: its repo-owned content is identical to the catalog skill` };
@@ -564,7 +564,7 @@ export async function auditProjectSkills(ctx: Context): Promise<ProjectSkillsAud
   const pendingChanges = (result.data?.changes ?? []).length;
   // status stops at the first conflict, so the CLI skills roots are planned
   // independently: every alias, every block, whatever skillex happened to hit.
-  const plan = planSkillRoots(ctx.repoRoot);
+  const plan = await planSkillRoots(ctx.repoRoot);
   const rootLines = skillRootsSummary(plan);
   details.push(...rootLines);
   findings += rootLines.length;

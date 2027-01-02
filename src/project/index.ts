@@ -1,5 +1,6 @@
 import { validateGlobalNotebookConfig } from "./notebookSettingsValidation";
 import { recordFromManifest, validateManifestShape } from "./manifestIndex";
+import { assertOperationActive, currentOperation, runChild } from "../lifecycle/operation";
 import { spawnSync } from "node:child_process";
 import { isIP } from "node:net";
 import { chmodSync, closeSync, copyFileSync, existsSync, fchmodSync, fsyncSync, lstatSync, mkdirSync, mkdtempSync, openSync, readFileSync, realpathSync, renameSync, rmSync, statSync, unlinkSync, writeFileSync } from "node:fs";
@@ -15,7 +16,7 @@ import {
   type TrustedCopierIdentity,
 } from "../lifecycle/preflight";
 import { dotenvValue, workspaceEnvKey } from "./boardQuery";
-import { isRegistryServiceLocation, resolveRegistryLocation, registryRequest, normalizeProjectId, manifestProjectId, slugifyProjectId } from "./registryClient";
+import { isRegistryServiceLocation, resolveRegistryLocation, registryRequest, registryRequestAsync, primeRegistrySnapshot, normalizeProjectId, manifestProjectId, slugifyProjectId } from "./registryClient";
 import { sharedBoardConflict } from "./ticketScope";
 import { domainDoctorIssues, isDomainManifest, type DomainRecord } from "./domain";
 export type { DomainBlock, DomainRecord } from "./domain";
@@ -303,6 +304,8 @@ export interface ProjectInitInput {
   agentHooksLayer?: boolean;
   force?: boolean;
   overwrite?: boolean;
+  /** Pre-resolved by async callers; CLI planning resolves locally. */
+  pluginAuthor?: string;
   now?: Date;
 }
 
@@ -376,6 +379,8 @@ export interface ProjectInitExecutionOptions {
   /** Required by MCP create paths; interactive CLI callers may omit it. */
   trustedCopier?: TrustedCopierIdentity;
   requireTrustedCopier?: boolean;
+  signal?: AbortSignal;
+  deadlineMs?: number;
 }
 
 export interface ProjectDoctorResult {
@@ -974,10 +979,10 @@ export function providerBoardName(provider: string, name: string): string {
  * without creds must still get a working init, exactly as 42-ticket-provider.sh
  * behaves.
  */
-export function provisionTicketProviderBoard(
+export async function provisionTicketProviderBoard(
   action: Extract<ProjectInitAction, { kind: "ticket-provider.create-or-link" }>,
   env: NodeJS.ProcessEnv = process.env
-): TicketProviderBoardResult {
+): Promise<TicketProviderBoardResult> {
   const provider = action.provider;
   if (provider !== "plane" && provider !== "trello") {
     return { ok: false, skipped: false, logs: [], error: `Unsupported ticket provider: ${provider}. Supported providers: plane, trello` };
@@ -1065,9 +1070,8 @@ export function provisionTicketProviderBoard(
     const childEnv: NodeJS.ProcessEnv = { ...env, ...values, TICKET_PROVIDER: provider };
     if (provider === "plane" && action.workspace) childEnv.PLANE_WORKSPACE = action.workspace;
 
-    const result = spawnSync("sh", [staged, "create_board", action.boardName, action.identifier, action.description], {
+    const result = await runChild("sh", [staged, "create_board", action.boardName, action.identifier, action.description], {
       cwd: existsSync(action.repoPath) ? action.repoPath : staging,
-      encoding: "utf8",
       env: childEnv,
     });
 
@@ -1360,6 +1364,14 @@ export function normalizeLegacyManifest(manifest: Record<string, unknown>): Mani
   return notes.length ? { manifest: { ...manifest, source_artifacts: normalized }, notes } : { manifest, notes };
 }
 
+export async function planProjectInitAsync(input: ProjectInitInput): Promise<ProjectInitPlan> {
+  await primeRegistrySnapshot(input.registryPath ?? projectRegistryPath());
+  const result = input.projectType === "obsidian-plugin"
+    ? await runChild("git", ["config", "--get", "user.name"], { cwd: input.cwd, timeoutMs: 5_000 }) : undefined;
+  assertOperationActive();
+  return planProjectInit({ ...input, pluginAuthor: result?.status === 0 ? result.stdout.trim() : "" });
+}
+
 export function planProjectInit(input: ProjectInitInput): ProjectInitPlan {
   if (!input.name.trim()) throw new Error("Project name is required");
   const targetDir = resolve(input.targetDir ?? defaultProjectTargetDir(input.name, input.cwd));
@@ -1599,7 +1611,7 @@ export function planProjectInit(input: ProjectInitInput): ProjectInitPlan {
       projectIdentifier: identifier,
       primaryLanguage: project.template.commonproject.primary_language,
       projectType,
-      ...(projectType === "obsidian-plugin" ? { pluginAuthor: operatorDisplayName(input.cwd ?? process.cwd()) } : {}),
+      ...(projectType === "obsidian-plugin" ? { pluginAuthor: input.pluginAuthor ?? operatorDisplayName(input.cwd ?? process.cwd()) } : {}),
       agentHooksLayer: resolveAgentHooksLayer(input.agentHooksLayer),
       overwrite,
     }));
@@ -1725,6 +1737,7 @@ export async function executeProjectInitPlan(
   const registry = loadProjectRegistry(plan.registryPath);
   let pendingRegistryAction: Extract<ProjectInitAction, { kind: "registry.upsert" }> | undefined;
   for (const action of plan.actions) {
+    assertOperationActive();
     if (action.kind === "copier.copy.commonproject") {
       if (options.requireTrustedCopier && !options.trustedCopier) {
         errors.push("MCP project apply requires a preflight-attested Copier identity");
@@ -1753,11 +1766,8 @@ export async function executeProjectInitPlan(
         copierEnv.PYTHONSAFEPATH = "1";
       }
       copierEnv.MISE_YES = "1";
-      const result = spawnSync(copierExecutable, action.command.slice(1), {
-        encoding: "utf8",
-        cwd: action.cwd,
-        env: copierEnv,
-      });
+      const result = await runChild(copierExecutable, action.command.slice(1), { cwd: action.cwd, env: copierEnv, timeoutMs: 180_000 });
+      assertOperationActive();
       const copierChanges = changedTreePaths(action.targetDir, before, snapshotTree(action.targetDir));
       changedFiles.push(...copierChanges);
       if (result.stdout?.trim()) logs.push(result.stdout.trim());
@@ -1831,7 +1841,8 @@ export async function executeProjectInitPlan(
       } else if (action.boardId) {
         logs.push(`ticket-provider: ${action.provider} board already linked (${action.identifier} → ${action.boardId}); nothing to create`);
       } else {
-        const outcome = provisionTicketProviderBoard(action);
+        const outcome = await provisionTicketProviderBoard(action);
+        assertOperationActive();
         logs.push(...outcome.logs);
         if (!outcome.ok) {
           errors.push(outcome.error ?? `ticket-provider: ${action.provider} board provisioning failed`);
@@ -1851,10 +1862,13 @@ export async function executeProjectInitPlan(
     }
   }
 
+  assertOperationActive();
   if (pendingRegistryAction && errors.length === 0) {
     if (!projectRecordEquivalent(getOwnRecordValue(registry.projects, pendingRegistryAction.slug), pendingRegistryAction.project)) {
       registry.projects[pendingRegistryAction.slug] = pendingRegistryAction.project;
-      saveProjectRegistry(registry, pendingRegistryAction.registryPath);
+      if (currentOperation() && isRegistryServiceLocation(pendingRegistryAction.registryPath)) {
+        await registryRequestAsync(pendingRegistryAction.registryPath, "PUT", "/v1/registry", registry);
+      } else saveProjectRegistry(registry, pendingRegistryAction.registryPath);
       if (!isRegistryServiceLocation(pendingRegistryAction.registryPath)) changedFiles.push(pendingRegistryAction.registryPath);
       logs.push("registry: manifest indexed");
     }

@@ -3,6 +3,7 @@ import { changedTreePaths, snapshotTree } from "../utils/tree-diff";
 import { VERIFIED_BMAD_INSTALLERS, type BmadInstallerPackage } from "../bmad/verified-installers";
 import { existsSync, lstatSync, mkdirSync, readFileSync, readlinkSync, readdirSync, realpathSync, renameSync, symlinkSync, unlinkSync, writeFileSync, chmodSync, copyFileSync, rmSync } from "node:fs";
 import { planBmadSetupScripts, applyBmadSetupScripts, describeDeclined, inspectBmadSetupScripts, REQUIRED_BMAD_SETUP_SCRIPTS, type DeclinedScript } from "../bmad/setup-scripts";
+import { assertOperationActive, currentOperation, runChild } from "../lifecycle/operation";
 import { basename, dirname, isAbsolute, join, parse, relative, resolve, sep } from "node:path";
 import { spawnSync } from "node:child_process";
 import YAML from "yaml";
@@ -335,7 +336,9 @@ function ensureParent(path: string): void {
 
 
 function writeText(path: string, content: string): void {
+  assertOperationActive();
   ensureParent(path);
+  assertOperationActive();
   writeFileSync(path, content);
 }
 
@@ -1916,8 +1919,8 @@ const BMAD_SCAFFOLD_REMEDY = "pj migrate bmad.scaffold";
  * is, and outside a work tree or without git nothing is, so an audit line says
  * "git-ignored" only when git itself confirms it.
  */
-function gitIgnoresPath(repoRoot: string, rel: string): boolean {
-  return spawnSync("git", ["check-ignore", "-q", "--", rel], { cwd: repoRoot, encoding: "utf8", timeout: 5_000 }).status === 0;
+async function gitIgnoresPath(repoRoot: string, rel: string): Promise<boolean> {
+  return (await runChild("git", ["check-ignore", "-q", "--", rel], { cwd: repoRoot, timeoutMs: 5_000 })).status === 0;
 }
 
 /**
@@ -1932,7 +1935,7 @@ function gitIgnoresPath(repoRoot: string, rel: string): boolean {
  * is different: a fresh clone or a new worktree of a repo that does not track
  * it never has it, and git says so.
  */
-function bmadManifestGapDetail(repoRoot: string): string {
+async function bmadManifestGapDetail(repoRoot: string): Promise<string> {
   const path = "_bmad/_config/manifest.yaml";
   const bmad = join(repoRoot, "_bmad");
   // With no `_bmad/` at all nothing was installed: the bare path, no claim about a cause.
@@ -1946,7 +1949,7 @@ function bmadManifestGapDetail(repoRoot: string): string {
   if (!present("_config") && !present("core") && existsSync(join(bmad, "config.yaml"))) {
     return `${record}. BMB setup's \`--also-remove _config\` cleanup is the likely cause: it deletes all of _bmad/_config. ${remedy}`;
   }
-  if (gitIgnoresPath(repoRoot, path)) return `${record} is git-ignored in this checkout, so a fresh clone or worktree lacks it. ${remedy}`;
+  if (await gitIgnoresPath(repoRoot, path)) return `${record} is git-ignored in this checkout, so a fresh clone or worktree lacks it. ${remedy}`;
   return `${record} is missing. ${remedy}`;
 }
 
@@ -1968,7 +1971,7 @@ function bmadManifestGapDetail(repoRoot: string): string {
  * - `core/config.yaml` is not required: nothing in 6.12.1 reads it, `[core]` in
  *   `config.toml` carries the same values, and BMB's setup deletes it by design.
  */
-function bmadSentinelGaps(repoRoot: string, selection: Extract<ScaffoldModuleSelection, { status: "ok" }>): BmadSentinelGap[] {
+async function bmadSentinelGaps(repoRoot: string, selection: Extract<ScaffoldModuleSelection, { status: "ok" }>): Promise<BmadSentinelGap[]> {
   const bmad = join(repoRoot, "_bmad");
   const gaps: BmadSentinelGap[] = [];
   const absent = (...segments: string[]): boolean => !existsSync(join(bmad, ...segments));
@@ -1981,12 +1984,12 @@ function bmadSentinelGaps(repoRoot: string, selection: Extract<ScaffoldModuleSel
     const remedy = `restore it with: ${BMAD_SCAFFOLD_REMEDY}`;
     // Like the manifest: a never-installed tree gets the bare path; an installed one, the cause git confirms and the repair.
     const detail = !installed ? rel
-      : gitIgnoresPath(repoRoot, rel) ? `${rel} (git-ignored in this checkout, so a fresh clone or worktree lacks it; ${remedy})`
+      : await gitIgnoresPath(repoRoot, rel) ? `${rel} (git-ignored in this checkout, so a fresh clone or worktree lacks it; ${remedy})`
         : `${rel} (${remedy})`;
     gaps.push({ path: join("scripts", script), detail });
   }
   if (manifestMissing) {
-    gaps.push({ path: join("_config", "manifest.yaml"), detail: bmadManifestGapDetail(repoRoot) });
+    gaps.push({ path: join("_config", "manifest.yaml"), detail: await bmadManifestGapDetail(repoRoot) });
   }
   let consolidated: ConsolidatedBmadConfig | undefined;
   for (const module of selection.modules) {
@@ -2002,12 +2005,12 @@ function bmadSentinelGaps(repoRoot: string, selection: Extract<ScaffoldModuleSel
 }
 
 
-function bmadScaffoldIssues(repoRoot: string, selection: Extract<ScaffoldModuleSelection, { status: "ok" }>): {
+async function bmadScaffoldIssues(repoRoot: string, selection: Extract<ScaffoldModuleSelection, { status: "ok" }>): Promise<{
   gaps: BmadSentinelGap[];
   nameIssues: ReturnType<typeof bmadProjectNameIssues>;
   details: string[];
-} {
-  const gaps = bmadSentinelGaps(repoRoot, selection);
+}> {
+  const gaps = await bmadSentinelGaps(repoRoot, selection);
   const nameIssues = bmadProjectNameIssues(repoRoot);
   return { gaps, nameIssues, details: [...gaps.map((gap) => gap.detail), ...nameIssues.details] };
 }
@@ -2254,6 +2257,7 @@ function planRetiredBmadLinks(ctx: Context, activations: SkillActivations): Reti
       continue;
     }
     for (const name of readdirSync(dir)) {
+      assertOperationActive();
       if (!name.startsWith(BMAD_SKILL_NAME_PREFIX)) continue;
       const path = join(dir, name);
       if (!lstatIfPresent(path)?.isSymbolicLink()) continue;
@@ -2341,7 +2345,7 @@ export const BMAD_RESOLVE_DEFAULT_TIMEOUT_MS = 180_000;
  * (the targeted `_bmad/scripts` restore). Anything that is not a real
  * bmad-method package (a fake test installer) resolves no root, with the reason.
  */
-export function resolveBmadInstallerPackage(version = BMAD_INSTALLER_VERSION, options: { timeoutMs?: number } = {}): BmadInstallerPackage {
+export async function resolveBmadInstallerPackage(version = BMAD_INSTALLER_VERSION, options: { timeoutMs?: number } = {}): Promise<BmadInstallerPackage> {
   const timeoutMs = options.timeoutMs ?? BMAD_RESOLVE_DEFAULT_TIMEOUT_MS;
   type PackageRead = { found: string } | { other: true } | { unreadable: string };
   const readPackage = (dir: string): PackageRead => {
@@ -2372,11 +2376,11 @@ export function resolveBmadInstallerPackage(version = BMAD_INSTALLER_VERSION, op
   // revalidating it against the registry only costs a round trip (about 300ms warm
   // against several seconds). A dist-tag moves, so it is never read from a stale cache.
   const exactVersion = EXACT_VERSION.test(version);
-  const probe = spawnSync("npx", [
+  const probe = await runChild("npx", [
     "-y", "-p", `${BMAD_NPM_PACKAGE}@${version}`, "-c",
     `node -e "process.stdout.write(require('fs').realpathSync(process.argv[1]))" "$(command -v ${BMAD_NPM_PACKAGE})"`,
   ], {
-    encoding: "utf8", timeout: timeoutMs,
+    timeoutMs,
     env: { ...process.env, npm_config_update_notifier: "false", npm_config_fund: "false", ...(exactVersion ? { npm_config_prefer_offline: "true" } : {}) },
   });
   const entry = probe.stdout?.trim().split("\n").pop()?.trim();
@@ -2506,7 +2510,7 @@ const declinedNote = (repoRoot: string, declined: readonly DeclinedScript[]): st
  * failure is a hazard in the project's own tree: a symlink or directory where a
  * script or `_config` should be, a malformed manifest.
  */
-function bmadSetupScriptsState(repoRoot: string, options: { timeoutMs?: number } = {}): BmadSetupScriptsState {
+async function bmadSetupScriptsState(repoRoot: string, options: { timeoutMs?: number } = {}): Promise<BmadSetupScriptsState> {
   const inspection = inspectBmadSetupScripts(repoRoot, BMAD_INSTALLER_VERSION);
   const decline = (why: string, missing: string[], remedy: string): BmadSetupScriptsState => ({
     kind: "decline",
@@ -2519,7 +2523,7 @@ function bmadSetupScriptsState(repoRoot: string, options: { timeoutMs?: number }
     case "missing": break;
   }
   const override = Boolean(process.env.PJ_BMAD_INSTALLER?.trim());
-  const pkg = resolveBmadInstallerPackage(BMAD_INSTALLER_VERSION, options);
+  const pkg = await resolveBmadInstallerPackage(BMAD_INSTALLER_VERSION, options);
   if (!pkg.root) return decline(pkg.reason ?? "installer is not a bmad-method package", inspection.missing, packageRemedy(pkg.failure ?? "unresolved", override));
   const plan = planBmadSetupScripts(repoRoot, pkg, BMAD_INSTALLER_VERSION);
   if (plan.error) {
@@ -2608,12 +2612,14 @@ export interface BmadLifecyclePreflightResult {
  * longer exists — and, once the registry dropped that pack, failed every
  * create on any machine without a warm cache.
  */
-export function preflightBmadLifecycle(_ctx: Context): BmadLifecyclePreflightResult {
+export async function preflightBmadLifecycle(_ctx: Context): Promise<BmadLifecyclePreflightResult> {
   const invocation = bmadInstallerInvocation();
-  const probe = spawnSync(invocation.command, [...invocation.prefixArgs, "--version"], {
-    encoding: "utf8",
-    timeout: 30_000,
-  });
+  const probe = currentOperation()
+    ? await runChild(invocation.command, [...invocation.prefixArgs, "--version"], { timeoutMs: 30_000 })
+    : spawnSync(invocation.command, [...invocation.prefixArgs, "--version"], {
+        encoding: "utf8", timeout: 30_000,
+      });
+  assertOperationActive();
   if (probe.status !== 0) {
     const detail = String(probe.stderr || probe.stdout || probe.error?.message || "installer probe failed").trim();
     return {
@@ -2637,19 +2643,19 @@ export function preflightBmadLifecycle(_ctx: Context): BmadLifecyclePreflightRes
 export const BMAD_INSTALL_TIMEOUT_MS = 15 * 60_000;
 
 /** Run the non-interactive BMAD installer/upgrader against `repoRoot`. */
-function runBmadInstall(
+async function runBmadInstall(
   repoRoot: string,
   modules = selectedBmadModules(repoRoot),
   version = BMAD_INSTALLER_VERSION,
   extraArgs: string[] = [],
-): { ok: boolean; error?: string; stdout: string; repairs?: string[]; repairedFiles?: string[] } {
+): Promise<{ ok: boolean; error?: string; stdout: string; repairs?: string[]; repairedFiles?: string[] }> {
   const invocation = bmadInstallerInvocation(version);
-  const result = spawnSync(invocation.command, [...invocation.prefixArgs, ...bmadInstallerArgs(repoRoot, modules, extraArgs)], {
-    encoding: "utf8", maxBuffer: 64 * 1024 * 1024,
+  const result = await runChild(invocation.command, [...invocation.prefixArgs, ...bmadInstallerArgs(repoRoot, modules, extraArgs)], {
+    maxBuffer: 64 * 1024 * 1024,
     env: { ...process.env, FORCE_COLOR: "0", NO_COLOR: "1", GIT_TERMINAL_PROMPT: "0" },
     // The installer clones external modules; a stalled clone or a prompt it
     // cannot answer must end as a named failure, never a silent hang.
-    timeout: BMAD_INSTALL_TIMEOUT_MS,
+    timeoutMs: BMAD_INSTALL_TIMEOUT_MS,
   });
   const stdout = result.stdout ?? "";
   if ((result.error as NodeJS.ErrnoException | undefined)?.code === "ETIMEDOUT") {
@@ -2735,11 +2741,8 @@ function readBmadDistTagsCache(homeDir: string): BmadDistTagsCache | undefined {
 }
 
 
-function fetchBmadDistTags(): Record<string, string> | undefined {
-  const result = spawnSync("npm", ["view", BMAD_NPM_PACKAGE, "dist-tags", "--json"], {
-    encoding: "utf8",
-    timeout: 8000,
-  });
+async function fetchBmadDistTags(): Promise<Record<string, string> | undefined> {
+  const result = await runChild("npm", ["view", BMAD_NPM_PACKAGE, "dist-tags", "--json"], { timeoutMs: 8000 });
   if (result.status !== 0 || !result.stdout.trim()) return undefined;
   try {
     const parsed = JSON.parse(result.stdout) as unknown;
@@ -2764,13 +2767,13 @@ function fetchBmadDistTags(): Record<string, string> | undefined {
  * npm is unreachable it falls back to a stale cache (flagged), else `undefined`
  * so the caller degrades to a `skip` finding rather than failing the audit.
  */
-function resolveBmadDistTags(homeDir: string): { distTags: Record<string, string>; stale: boolean } | undefined {
+async function resolveBmadDistTags(homeDir: string): Promise<{ distTags: Record<string, string>; stale: boolean } | undefined> {
   const cached = readBmadDistTagsCache(homeDir);
   if (cached && Date.now() - cached.fetchedAt < BMAD_DIST_TAGS_TTL_MS) {
     return { distTags: cached.distTags, stale: false };
   }
 
-  const fetched = fetchBmadDistTags();
+  const fetched = await fetchBmadDistTags();
   if (fetched) {
     try {
       const path = bmadCachePath(homeDir);
@@ -2904,16 +2907,16 @@ function firstMomoProvider(repoRoot: string): MomoProviderCandidate | undefined 
 }
 
 
-function checkProviderSyntax(candidate: MomoProviderCandidate): { ok: boolean; detail?: string } {
+async function checkProviderSyntax(candidate: MomoProviderCandidate): Promise<{ ok: boolean; detail?: string }> {
   if (candidate.kind === "python") {
-    const result = spawnSync("python3", ["-m", "py_compile", candidate.path], { encoding: "utf8" });
+    const result = await runChild("python3", ["-m", "py_compile", candidate.path]);
     if (result.status !== 0) {
       return { ok: false, detail: `python3 -m py_compile failed: ${result.stderr.trim() || result.stdout.trim() || "syntax error"}` };
     }
     return { ok: true };
   }
   if (candidate.kind === "shell") {
-    const result = spawnSync("bash", ["-n", candidate.path], { encoding: "utf8" });
+    const result = await runChild("bash", ["-n", candidate.path]);
     if (result.status !== 0) {
       return { ok: false, detail: `bash -n failed: ${result.stderr.trim() || result.stdout.trim() || "syntax error"}` };
     }
@@ -2923,8 +2926,8 @@ function checkProviderSyntax(candidate: MomoProviderCandidate): { ok: boolean; d
 }
 
 
-function runProviderLocalSmoke(repoRoot: string, candidate: MomoProviderCandidate): { ok: boolean; detail?: string } {
-  const result = spawnSync(candidate.path, ["--help"], { cwd: repoRoot, encoding: "utf8" });
+async function runProviderLocalSmoke(repoRoot: string, candidate: MomoProviderCandidate): Promise<{ ok: boolean; detail?: string }> {
+  const result = await runChild(candidate.path, ["--help"], { cwd: repoRoot });
   if (result.status !== 0) {
     return { ok: false, detail: `${relative(repoRoot, candidate.path)} --help exited ${result.status}: ${result.stderr.trim() || result.stdout.trim()}` };
   }
@@ -2944,8 +2947,8 @@ function attemptPlaneStateMapping(repoRoot: string): { ok: boolean; detail?: str
 }
 
 
-function attemptNestedAdapterSmoke(repoRoot: string, candidate: MomoProviderCandidate): { ok: boolean; detail?: string } {
-  const result = spawnSync(candidate.path, ["--smoke", "nested"], { cwd: repoRoot, encoding: "utf8" });
+async function attemptNestedAdapterSmoke(repoRoot: string, candidate: MomoProviderCandidate): Promise<{ ok: boolean; detail?: string }> {
+  const result = await runChild(candidate.path, ["--smoke", "nested"], { cwd: repoRoot });
   if (result.status !== 0) {
     return { ok: false, detail: `${relative(repoRoot, candidate.path)} --smoke nested exited ${result.status}: ${result.stderr.trim() || result.stdout.trim()}` };
   }
@@ -3157,12 +3160,12 @@ function auditExecutableProvider(repoRoot: string): MomoReadinessFinding {
 }
 
 
-function auditProviderSyntax(repoRoot: string): MomoReadinessFinding {
+async function auditProviderSyntax(repoRoot: string): Promise<MomoReadinessFinding> {
   const candidate = firstMomoProvider(repoRoot);
   if (!candidate) {
     return momoLifecycleFinding("provider-syntax", "skip", "no provider dispatcher to validate");
   }
-  const syntax = checkProviderSyntax(candidate);
+  const syntax = await checkProviderSyntax(candidate);
   if (!syntax.ok) {
     return momoLifecycleFinding("provider-syntax", "fail", `${relative(repoRoot, candidate.path)} has syntax errors`, [syntax.detail ?? "syntax check failed"]);
   }
@@ -3202,12 +3205,12 @@ function auditPlaneStateMapping(repoRoot: string, live: boolean): MomoReadinessF
 }
 
 
-function auditRootAdapterSmoke(repoRoot: string): MomoReadinessFinding {
+async function auditRootAdapterSmoke(repoRoot: string): Promise<MomoReadinessFinding> {
   const candidate = firstMomoProvider(repoRoot);
   if (!candidate) {
     return momoLifecycleFinding("root-adapter-smoke", "skip", "no provider dispatcher to smoke-test");
   }
-  const smoke = runProviderLocalSmoke(repoRoot, candidate);
+  const smoke = await runProviderLocalSmoke(repoRoot, candidate);
   if (!smoke.ok) {
     return momoLifecycleFinding("root-adapter-smoke", "fail", "root adapter smoke test failed", [smoke.detail ?? "unknown error"]);
   }
@@ -3215,7 +3218,7 @@ function auditRootAdapterSmoke(repoRoot: string): MomoReadinessFinding {
 }
 
 
-function auditNestedAdapterSmoke(repoRoot: string, live: boolean): MomoReadinessFinding {
+async function auditNestedAdapterSmoke(repoRoot: string, live: boolean): Promise<MomoReadinessFinding> {
   const candidate = firstMomoProvider(repoRoot);
   if (!candidate) {
     return momoLifecycleFinding("nested-adapter-smoke", "skip", "no provider dispatcher to smoke-test");
@@ -3223,7 +3226,7 @@ function auditNestedAdapterSmoke(repoRoot: string, live: boolean): MomoReadiness
   if (!live) {
     return momoLifecycleFinding("nested-adapter-smoke", "skip", "live check skipped (pass --live)", ["requires --live"]);
   }
-  const smoke = attemptNestedAdapterSmoke(repoRoot, candidate);
+  const smoke = await attemptNestedAdapterSmoke(repoRoot, candidate);
   if (!smoke.ok) {
     return momoLifecycleFinding("nested-adapter-smoke", "warn", "nested adapter smoke attempted but incomplete", [smoke.detail ?? "unknown error"]);
   }
@@ -3231,17 +3234,17 @@ function auditNestedAdapterSmoke(repoRoot: string, live: boolean): MomoReadiness
 }
 
 
-function runMomoLifecyclePlaneAudit(repoRoot: string, live = false): MomoReadinessReport {
+async function runMomoLifecyclePlaneAudit(repoRoot: string, live = false): Promise<MomoReadinessReport> {
   const findings: MomoReadinessFinding[] = [
     auditManifestRoleConsistency(repoRoot),
     auditLifecycleScripts(repoRoot),
     auditSentinelScripts(repoRoot),
     auditExecutableProvider(repoRoot),
-    auditProviderSyntax(repoRoot),
+    await auditProviderSyntax(repoRoot),
     auditPlaneBinding(repoRoot),
     auditPlaneStateMapping(repoRoot, live),
-    auditRootAdapterSmoke(repoRoot),
-    auditNestedAdapterSmoke(repoRoot, live),
+    await auditRootAdapterSmoke(repoRoot),
+    await auditNestedAdapterSmoke(repoRoot, live),
   ];
   const ready = findings.every((f) => f.status === "pass" || f.status === "skip");
   return {
@@ -3255,7 +3258,7 @@ function runMomoLifecyclePlaneAudit(repoRoot: string, live = false): MomoReadine
 }
 
 
-export function runMomoReadinessAudit(repoRoot?: string, live = false): MomoReadinessReport {
+export async function runMomoReadinessAudit(repoRoot?: string, live = false): Promise<MomoReadinessReport> {
   return runMomoLifecyclePlaneAudit(resolve(repoRoot ?? process.cwd()), live);
 }
 
@@ -3489,7 +3492,7 @@ return [
   {
     id: "mise.config-root",
     title: "mise config_root + AGENTS link hooks",
-    audit: (ctx) => {
+    audit: async (ctx) => {
       const misePath = join(ctx.repoRoot, "mise.toml");
       if (!existsSync(misePath)) {
         return { id: "mise.config-root", title: "mise config_root + AGENTS link hooks", status: "fail", summary: "mise.toml missing", details: [], fixable: true };
@@ -3619,7 +3622,7 @@ return [
   {
     id: "mise.versioning",
     title: "managed mise versioning block",
-    audit: (ctx) => {
+    audit: async (ctx) => {
       const hub = mobileDeployHubContract(ctx.repoRoot);
       if (hub) return { id: "mise.versioning", title: "managed mise versioning block", status: "skip", summary: hub.summary, details: [], fixable: false };
       const details: string[] = [];
@@ -3914,7 +3917,7 @@ return [
       if (registryField.blocked) details.push(`blocked: ${registryField.blocked}`);
       // (4) Lossless CLI skills-root conversion. A blocked root stays untouched
       // and makes the sync below refuse at that alias, which is reported.
-      const roots = applySkillRoots(ctx.repoRoot, { dryRun: ctx.dryRun });
+      const roots = await applySkillRoots(ctx.repoRoot, { dryRun: ctx.dryRun });
       changedFiles.push(...roots.changedFiles);
       details.push(...roots.details);
       details.push(...roots.blocks.map((reason) => `blocked: ${reason}`).filter((line) => !details.includes(line)));
@@ -3937,7 +3940,7 @@ return [
   {
     id: "sot.agent-symlinks",
     title: "AGENTS/CLAUDE/GEMINI symlink contract",
-    audit: (ctx) => {
+    audit: async (ctx) => {
       const agentsPath = join(ctx.repoRoot, "AGENTS.md");
       if (!existsSync(agentsPath)) {
         const fallbackSources = ["CLAUDE.md", "GEMINI.md", "README.md"].filter((file) => existsSync(join(ctx.repoRoot, file)));
@@ -4076,7 +4079,7 @@ return [
   {
     id: "secrets.env-op",
     title: ".env.op + gitignore secrets contract",
-    audit: (ctx) => {
+    audit: async (ctx) => {
       const details: string[] = [];
       let envOpNeedsHands = false;
       const optedOut = envMaterializationOptedOut(ctx);
@@ -4321,7 +4324,7 @@ return [
   {
     id: "provenance.copier",
     title: ".copier-answers.yml provenance + drift report",
-    audit: (ctx) => {
+    audit: async (ctx) => {
       const providerProblem = projectProviderProblem(ctx);
       if (providerProblem) return { id: "provenance.copier", title: ".copier-answers.yml provenance + drift report", status: "fail", summary: providerProblem, details: [], fixable: false };
       const details: string[] = [];
@@ -4540,14 +4543,14 @@ function ensureSupportedCliGitignore(ctx: Context): string[] {
  * real directory (the BMAD installer recreates one for claude-code whenever the
  * alias is missing, and this rule runs after it). Blocked roots stay untouched.
  */
-function ensureSupportedCliProjections(ctx: Context): { changedFiles: string[]; blockers: string[]; details: string[] } {
+async function ensureSupportedCliProjections(ctx: Context): Promise<{ changedFiles: string[]; blockers: string[]; details: string[] }> {
   // The shared planner checks every component: `.agents` and `.agents/skills`
   // must both be real directories (lstat of the leaf alone follows a symlinked
   // `.agents`).
-  if (planSkillRoots(ctx.repoRoot, { aliases: [] }).rootState !== "directory") {
+  if ((await planSkillRoots(ctx.repoRoot, { aliases: [] })).rootState !== "directory") {
     return { changedFiles: [], details: [], blockers: [".agents/skills must be a real BMAD-generated directory (with a real .agents parent) before CLI projections can be created"] };
   }
-  const applied = applySkillRoots(ctx.repoRoot, { dryRun: ctx.dryRun });
+  const applied = await applySkillRoots(ctx.repoRoot, { dryRun: ctx.dryRun });
   return { changedFiles: applied.changedFiles, blockers: applied.blocks, details: applied.details };
 }
 
@@ -4636,7 +4639,7 @@ function withScaffoldScriptRestore(check: RecipeOwnedCheck): RecipeOwnedCheck {
       // A named installer version (bmad.integrity) always has installer work left: the
       // scripts alone are never that repair (PJAN-39).
       const named = Boolean(ctx.bmadInstallerVersion?.trim());
-      const planned = restoreScaffoldScripts({ ...ctx, dryRun: true }, finding);
+      const planned = await restoreScaffoldScripts({ ...ctx, dryRun: true }, finding);
       if (planned.kind === "restored" && (planned.rest || named)) {
         const linkPlan = planRetiredBmadLinks(ctx, await skillActivations(ctx));
         if (linkPlan.conflicts.length) return {
@@ -4651,7 +4654,7 @@ function withScaffoldScriptRestore(check: RecipeOwnedCheck): RecipeOwnedCheck {
           summary: target.refused, changedFiles: [], details: [], wroteNothing: true,
         };
       }
-      const restore = ctx.dryRun || planned.kind !== "restored" ? planned : restoreScaffoldScripts(ctx, finding);
+      const restore = ctx.dryRun || planned.kind !== "restored" ? planned : await restoreScaffoldScripts(ctx, finding);
       if (restore.kind === "result") return restore.result;
       if (restore.kind === "restored" && !restore.rest && !named) return restoredScriptsResult(ctx, finding, restore);
       const viaInstaller = await check.migrate(ctx, finding);
@@ -4708,11 +4711,11 @@ function setupScriptsDeclineReason(repoRoot: string, summary: string): string {
   return (remedy ? summary.slice(0, -(remedy.length + 2)) : summary).replace(/^Setup script recovery unavailable: /, "");
 }
 
-function restoreScaffoldScripts(ctx: Context, finding: AuditFinding): ScaffoldScriptRestore {
+async function restoreScaffoldScripts(ctx: Context, finding: AuditFinding): Promise<ScaffoldScriptRestore> {
   const selection = scaffoldModuleSelection(ctx.repoRoot);
   // A never-installed tree is a fresh install's to write; an invalid install record blocks in the base migrate.
   if (selection.status === "invalid" || !isInstalledBmadProject(ctx.repoRoot)) return { kind: "none" };
-  const issues = bmadScaffoldIssues(ctx.repoRoot, selection);
+  const issues = await bmadScaffoldIssues(ctx.repoRoot, selection);
   const missing = issues.gaps.filter((gap) => isScaffoldScriptGap(gap.path)).map((gap) => join(ctx.repoRoot, "_bmad", gap.path));
   if (!missing.length) return { kind: "none" };
   const rest = issues.nameIssues.details.length > 0 || issues.gaps.some((gap) => !isScaffoldScriptGap(gap.path));
@@ -4722,7 +4725,7 @@ function restoreScaffoldScripts(ctx: Context, finding: AuditFinding): ScaffoldSc
       details: [error, "No installer was run: it writes _bmad/scripts through the same path"],
     } }
     : { kind: "declined", reason: error };
-  const state = bmadSetupScriptsState(ctx.repoRoot);
+  const state = await bmadSetupScriptsState(ctx.repoRoot);
   // Present is a race (something restored them since the audit); the installer path re-reads the tree.
   if (state.kind === "present") return { kind: "none" };
   if (state.kind === "refuse") return refused(state.error);
@@ -4785,7 +4788,7 @@ const bmadChecks = ([
   {
     id: "bmad.scaffold",
     title: "BMAD modules/docs scaffold",
-    audit: (ctx) => {
+    audit: async (ctx) => {
       const selection = scaffoldModuleSelection(ctx.repoRoot);
       if (selection.status === "invalid") {
         return {
@@ -4797,7 +4800,7 @@ const bmadChecks = ([
           fixable: false,
         };
       }
-      const { details } = bmadScaffoldIssues(ctx.repoRoot, selection);
+      const { details } = await bmadScaffoldIssues(ctx.repoRoot, selection);
       return {
         id: "bmad.scaffold",
         title: "BMAD modules/docs scaffold",
@@ -4832,7 +4835,7 @@ const bmadChecks = ([
       // PJAN-39: without a requested version (bmad.integrity names one), the installer runs only
       // when there is something to install. It used to rerun, rewrite the tree and report a noop.
       if (!requestedVersion && !linkPlan.paths.length) {
-        const issues = bmadScaffoldIssues(ctx.repoRoot, selection);
+        const issues = await bmadScaffoldIssues(ctx.repoRoot, selection);
         const reservedEntries = installedBmad ? evictReservedModuleEntries(ctx.repoRoot, true).changedFiles : [];
         if (!issues.details.length && !reservedEntries.length) {
           return { id: finding.id, title: finding.title, status: "noop", summary: "No changes required", changedFiles, details: [] };
@@ -4849,7 +4852,7 @@ const bmadChecks = ([
       const versionNote = target.note ? [target.note] : [];
       const channelArgs = bmadUpgradeChannelArgs(ctx.repoRoot, installerVersion);
       if (ctx.dryRun) {
-        const issues = bmadScaffoldIssues(ctx.repoRoot, selection);
+        const issues = await bmadScaffoldIssues(ctx.repoRoot, selection);
         changedFiles.push(...issues.gaps.map((gap) => join(ctx.repoRoot, "_bmad", gap.path)));
         changedFiles.push(...issues.nameIssues.paths);
         const previewLinks = evictLegacyBmadPackState(ctx, changedFiles, linkPlan);
@@ -4870,7 +4873,7 @@ const bmadChecks = ([
         };
       }
 
-      const before = bmadScaffoldIssues(ctx.repoRoot, selection);
+      const before = await bmadScaffoldIssues(ctx.repoRoot, selection);
       const expectedChangedPaths = [
         ...before.gaps.map((gap) => join(ctx.repoRoot, "_bmad", gap.path)),
         ...before.nameIssues.paths,
@@ -4882,7 +4885,8 @@ const bmadChecks = ([
       // No backup is taken, so the manifest edit carries its own undo.
       const reserved = installedBmad ? evictReservedModuleEntries(ctx.repoRoot, false) : undefined;
       if (reserved) evicted.unshift(...reserved.details);
-      const install = runBmadInstall(ctx.repoRoot, selectedModules, installerVersion, channelArgs);
+      const install = await runBmadInstall(ctx.repoRoot, selectedModules, installerVersion, channelArgs);
+      assertOperationActive();
       if (!install.ok && reserved?.original !== undefined) {
         writeFileSync(reserved.changedFiles[0]!, reserved.original, "utf8");
         evicted.push("restored _bmad/_config/manifest.yaml after the failed install");
@@ -4917,11 +4921,11 @@ const bmadChecks = ([
   {
     id: "bmad.setup-scripts",
     title: "BMAD ignored installer setup scripts",
-    audit: (ctx) => {
+    audit: async (ctx) => {
       const id = "bmad.setup-scripts", title = "BMAD ignored installer setup scripts";
       if (!isInstalledBmadProject(ctx.repoRoot)) return { id, title, status: "skip", summary: NO_INSTALLED_BMAD, details: [], fixable: false };
       // The audit never waits long on the network; the migrate below does.
-      const state = bmadSetupScriptsState(ctx.repoRoot, { timeoutMs: BMAD_SETUP_SCRIPTS_PROBE_TIMEOUT_MS });
+      const state = await bmadSetupScriptsState(ctx.repoRoot, { timeoutMs: BMAD_SETUP_SCRIPTS_PROBE_TIMEOUT_MS });
       switch (state.kind) {
         case "present": return { id, title, status: "pass", summary: "BMAD installer scripts are present", details: [], fixable: false };
         case "decline": return { id, title, status: "skip", summary: state.summary, details: [], fixable: false };
@@ -4939,10 +4943,11 @@ const bmadChecks = ([
     // A passed finding is never trusted, whatever its status: the disk is read again
     // and the pinned package resolved with no audit cap, since a migrate is an explicit
     // request to repair (an audit that gave up on a slow npx is retried here).
-    migrate: (ctx, _finding) => {
+    migrate: async (ctx, _finding) => {
       const id = "bmad.setup-scripts", title = "BMAD ignored installer setup scripts";
       if (!isInstalledBmadProject(ctx.repoRoot)) return { id, title, status: "skipped", summary: NO_INSTALLED_BMAD, details: [], changedFiles: [] };
-      const state = bmadSetupScriptsState(ctx.repoRoot);
+      const state = await bmadSetupScriptsState(ctx.repoRoot);
+      assertOperationActive();
       if (state.kind === "decline") return { id, title, status: "skipped", summary: state.summary, details: [], changedFiles: [] };
       if (state.kind === "refuse") return { id, title, status: "blocked", summary: state.error, details: [state.error], changedFiles: [] };
       if (state.kind === "present") return { id, title, status: "noop", summary: "BMAD installer scripts already present", details: [], changedFiles: [] };
@@ -4964,7 +4969,7 @@ const bmadChecks = ([
   {
     id: "bmad.version",
     title: "BMAD version currency",
-    audit: (ctx) => {
+    audit: async (ctx) => {
       const installed = readInstalledBmadVersion(ctx.repoRoot);
       if (!installed) {
         // Absence / unreadable manifest is bmad.scaffold's concern, not ours.
@@ -4981,7 +4986,7 @@ const bmadChecks = ([
       }
 
       const pinned = ctx.bmadVersionPin?.trim();
-      const resolved = pinned ? undefined : resolveBmadDistTags(ctx.homeDir);
+      const resolved = pinned ? undefined : (await resolveBmadDistTags(ctx.homeDir));
       const channelTarget = pinned ? undefined : bmadChannelTarget(resolved?.distTags);
       const available = pinned ?? channelTarget?.version;
       const channel = channelTarget?.channel ?? BMAD_TARGET_CHANNEL;
@@ -5112,14 +5117,14 @@ const bmadChecks = ([
       }
       {
         const current = readInstalledBmadVersion(ctx.repoRoot);
-        const target = ctx.bmadVersionPin?.trim() ?? bmadChannelTarget(resolveBmadDistTags(ctx.homeDir)?.distTags)?.version;
+        const target = ctx.bmadVersionPin?.trim() ?? bmadChannelTarget((await resolveBmadDistTags(ctx.homeDir))?.distTags)?.version;
         if (!current || !target || compareBmadVersions(current, target) === 0) {
           return { id: finding.id, title: finding.title, status: "noop", summary: "BMAD already current", changedFiles: [], details: [] };
         }
       }
 
       const installed = readInstalledBmadVersion(ctx.repoRoot);
-      const available = ctx.bmadVersionPin?.trim() ?? bmadChannelTarget(resolveBmadDistTags(ctx.homeDir)?.distTags)?.version;
+      const available = ctx.bmadVersionPin?.trim() ?? bmadChannelTarget((await resolveBmadDistTags(ctx.homeDir))?.distTags)?.version;
       const manifestPath = join(ctx.repoRoot, "_bmad", "_config", "manifest.yaml");
       const manifestSelection = manifestBmadModules(ctx.repoRoot);
       if (manifestSelection.status === "invalid") {
@@ -5169,7 +5174,8 @@ const bmadChecks = ([
       const evictedChanges: string[] = [];
       const evicted = evictLegacyBmadPackState(ctx, evictedChanges, linkPlan);
       const reserved = evictReservedModuleEntries(ctx.repoRoot, false);
-      const install = runBmadInstall(ctx.repoRoot, selectedModules, available ?? BMAD_TARGET_CHANNEL, channelArgs);
+      const install = await runBmadInstall(ctx.repoRoot, selectedModules, available ?? BMAD_TARGET_CHANNEL, channelArgs);
+      assertOperationActive();
       if (!install.ok) {
         if (reserved.original !== undefined) writeFileSync(reserved.changedFiles[0]!, reserved.original, "utf8");
         const damaged = changedTreePaths(ctx.repoRoot, beforeInstall, snapshotTree(ctx.repoRoot, { tolerateUnreadable: true, tolerateVanished: true }))
@@ -5212,11 +5218,11 @@ const bmadChecks = ([
   {
     id: "bmad.cli-roots",
     title: "Supported BMAD CLI projection roots",
-    audit: (ctx) => {
+    audit: async (ctx) => {
       const unsupportedNames = Object.keys(UNSUPPORTED_BMAD_ROOTS) as (keyof typeof UNSUPPORTED_BMAD_ROOTS)[];
       const present = unsupportedNames.filter((name) => existsSync(join(ctx.repoRoot, name)));
       const attestations = present.map((name) => ({ name, ...unsupportedRootAttestation(ctx.repoRoot, name) }));
-      const plan = planSkillRoots(ctx.repoRoot);
+      const plan = await planSkillRoots(ctx.repoRoot);
       const supportedIssues = supportedCliProjectionIssues(ctx.repoRoot, plan);
       const gitignoreIssues = supportedCliGitignoreIssues(ctx.repoRoot);
       const details = [
@@ -5236,7 +5242,7 @@ const bmadChecks = ([
         fixable: attestations.every((entry) => entry.safe) && (!supportedIssues.length || plan.clean),
       };
     },
-    migrate: (ctx, finding) => {
+    migrate: async (ctx, finding) => {
       const unsupportedNames = Object.keys(UNSUPPORTED_BMAD_ROOTS) as (keyof typeof UNSUPPORTED_BMAD_ROOTS)[];
       const present = unsupportedNames.filter((name) => existsSync(join(ctx.repoRoot, name)));
       const attestations = present.map((name) => ({ name, ...unsupportedRootAttestation(ctx.repoRoot, name) }));
@@ -5251,7 +5257,7 @@ const bmadChecks = ([
           details: blocked.map((entry) => `${entry.name}: ${entry.reason}`),
         };
       }
-      const projectionResult = ensureSupportedCliProjections(ctx);
+      const projectionResult = await ensureSupportedCliProjections(ctx);
       if (projectionResult.blockers.length) {
         // Clean roots were still converted; say so instead of claiming nothing changed.
         return {
@@ -5265,7 +5271,7 @@ const bmadChecks = ([
       }
       const gitignoreChanges = ensureSupportedCliGitignore(ctx);
       const removedRoots = attestations.map((entry) => join(ctx.repoRoot, entry.name));
-      if (!ctx.dryRun) for (const path of removedRoots) rmSync(path, { recursive: true, force: true });
+      if (!ctx.dryRun) for (const path of removedRoots) { assertOperationActive(); rmSync(path, { recursive: true, force: true }); }
       const changedFiles = [...new Set([...projectionResult.changedFiles, ...gitignoreChanges, ...removedRoots])].sort();
       return {
         id: finding.id,
@@ -5406,16 +5412,15 @@ function linkedPlaneBoard(ctx: Context): { boardId: string; workspace: string } 
 
 
 /** Run `px schema import` and parse its JSON. Never throws. */
-function runPx(args: string[], ctx: Pick<Context, "repoRoot">): { plan?: PxPlan; error?: string; exit?: number | null } {
-  const probe = spawnSync("which", ["px"], { encoding: "utf8" });
+async function runPx(args: string[], ctx: Pick<Context, "repoRoot">): Promise<{ plan?: PxPlan; error?: string; exit?: number | null }> {
+  const probe = await runChild("which", ["px"]);
   if (probe.status !== 0) {
     return { error: "px not found on PATH — install Pilot to manage board schemas" };
   }
-  const result = spawnSync("px", args, {
+  const result = await runChild("px", args, {
     cwd: ctx.repoRoot,
-    encoding: "utf8",
     shell: false,
-    timeout: 120_000,
+    timeoutMs: 120_000,
     maxBuffer: 4 * 1024 * 1024,
   });
   if (result.error) return { error: `px failed to run: ${result.error.message}` };
@@ -5479,9 +5484,9 @@ export interface NewBoardSchemaOutcome {
  * rolled back by, a remote service. The operator's fallback is
  * `pj migrate board.schema`, which stays correct on any board.
  */
-export function applyStandardSchemaToNewBoard(repoRoot: string, board: { boardId: string; workspace: string }): NewBoardSchemaOutcome {
+export async function applyStandardSchemaToNewBoard(repoRoot: string, board: { boardId: string; workspace: string }): Promise<NewBoardSchemaOutcome> {
   const fallback = "run `pj migrate board.schema` once px and Plane are reachable";
-  const { plan, error, exit } = runPx(boardSchemaApplyArgs(board, true), { repoRoot });
+  const { plan, error, exit } = await runPx(boardSchemaApplyArgs(board, true), { repoRoot });
   if (error) return { status: "skipped", summary: `board schema not applied (${error}); ${fallback}`, details: [] };
   // A non-zero exit whose JSON does not itself say `ok: true` is not an apply.
   if (!plan || plan.ok === false || (exit !== 0 && plan.ok !== true)) {
@@ -5506,11 +5511,11 @@ export function createBoardSchemaChecks(): RecipeOwnedCheck[] {
     {
       id: BOARD_SCHEMA_RULE_ID,
       title: BOARD_SCHEMA_TITLE,
-      audit: (ctx: Context): AuditFinding => {
+      audit: async (ctx: Context): Promise<AuditFinding> => {
         const board = linkedPlaneBoard(ctx);
         if ("skip" in board) return boardSchemaSkip(board.skip);
 
-        const { plan, error } = runPx(
+        const { plan, error } = await runPx(
           ["schema", "import", "--dry-run", "--json", "--board", board.boardId, "--workspace", board.workspace],
           ctx,
         );
@@ -5549,7 +5554,7 @@ export function createBoardSchemaChecks(): RecipeOwnedCheck[] {
           fixable: true,
         };
       },
-      migrate: (ctx: Context, finding: AuditFinding): MigrationRuleResult => {
+      migrate: async (ctx: Context, finding: AuditFinding): Promise<MigrationRuleResult> => {
         const base = { id: BOARD_SCHEMA_RULE_ID, title: BOARD_SCHEMA_TITLE, changedFiles: [] as string[] };
         const board = linkedPlaneBoard(ctx);
         if ("skip" in board) return { ...base, status: "skipped", summary: board.skip, details: [] };
@@ -5565,7 +5570,7 @@ export function createBoardSchemaChecks(): RecipeOwnedCheck[] {
 
         // Deliberately no --prune and no --adopt-default: an automated repair
         // may add and align, never delete a state or move where new tickets land.
-        const { plan, error } = runPx(boardSchemaApplyArgs(board, false), ctx);
+        const { plan, error } = await runPx(boardSchemaApplyArgs(board, false), ctx);
         if (error) return { ...base, status: "blocked", summary: error, details: [] };
         if (!plan || plan.ok === false) {
           const failures = (plan?.failed ?? []).map((f) => `${f.action} ${f.name}: ${f.error}`);

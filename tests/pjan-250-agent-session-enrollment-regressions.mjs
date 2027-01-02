@@ -13,7 +13,7 @@ after(() => rmSync(dir, { recursive: true, force: true }));
 const bundle = join(dir, "rule.mjs");
 bundleSrc({ entryPoints: [join(root, "src/parity/board-enrollment.ts")], outfile: bundle });
 const runner = join(dir, "runner.mjs");
-writeFileSync(runner, `import { ensureBoardMembership, createBoardMembershipChecks, BOARD_MEMBERSHIPS } from ${JSON.stringify(bundle)}; const kind = BOARD_MEMBERSHIPS[process.env.KIND === 'owner' ? 1 : 0]; const ctx = {repoRoot: process.env.REPO, dryRun: process.env.DRY === '1'}; console.log(JSON.stringify(process.env.AUDIT === '1' ? createBoardMembershipChecks().find((check) => check.id === kind.id).audit(ctx) : ensureBoardMembership(kind, ctx)));`);
+writeFileSync(runner, `import { ensureBoardMembership, createBoardMembershipChecks, BOARD_MEMBERSHIPS } from ${JSON.stringify(bundle)}; const kind = BOARD_MEMBERSHIPS[process.env.KIND === 'owner' ? 1 : 0]; const ctx = {repoRoot: process.env.REPO, dryRun: process.env.DRY === '1'}; console.log(JSON.stringify(await (process.env.AUDIT === '1' ? createBoardMembershipChecks().find((check) => check.id === kind.id).audit(ctx) : ensureBoardMembership(kind, ctx))));`);
 const px = join(dir, "px.cjs");
 writeFileSync(px, `#!${process.execPath}\nconst fs=require('node:fs'); fs.appendFileSync(process.env.LOG,JSON.stringify(process.argv.slice(2))+'\\n'); if(process.env.MODE==='exit') process.exit(1); if(process.env.MODE==='archived') { console.log(JSON.stringify({ok:false,error:'archived, so an employee there would read an empty board: TEST',code:'board_archived',boards:['TEST']})); process.exit(1); } if(process.env.MODE==='refused') { console.log(JSON.stringify({ok:false,error:'token rejected',code:'auth'})); process.exit(1); } if(process.env.MODE==='bad') { console.log('bad'); process.exit(0); } if(process.env.MODE==='false') { console.log(JSON.stringify({ok:false})); process.exit(0); } if(process.env.MODE==='inapplicable') { console.log(JSON.stringify({ok:true,applicable:false,reason:'outside workspace'})); process.exit(0); } console.log(JSON.stringify({ok:true,applied:true,user:{id:'user'},boards:[{identifier:'TEST',project_id:'board-1',role:15,action:process.env.MODE==='unchanged'?'unchanged':'created'}],verified:{boards:[{identifier:'TEST',project_id:'board-1'}]}}));`);
 chmodSync(px, 0o755);
@@ -87,7 +87,7 @@ test("synchronous spawn exception is blocked and never records membership", () =
 
 test("unexpected enrollment exceptions are reported as blocked", async () => {
   const { ensureBoardMembership, BOARD_MEMBERSHIPS } = await import(bundle);
-  const result = ensureBoardMembership(BOARD_MEMBERSHIPS[0], { get repoRoot() { throw new Error("fixture failure"); }, dryRun:false });
+  const result = await ensureBoardMembership(BOARD_MEMBERSHIPS[0], { get repoRoot() { throw new Error("fixture failure"); }, dryRun:false });
   assert.equal(result.status, "blocked");
   assert.match(result.summary, /fixture failure/);
   assert.deepEqual(result.changedFiles, []);

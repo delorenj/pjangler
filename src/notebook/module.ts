@@ -44,7 +44,8 @@ import { validateCommittedGitRef } from "./git-evidence";
 import { prepareNotebookObservation } from "./observation";
 import { createNotebookChecks } from "./checks";
 import { homedir } from "node:os";
-import { installProjectNotebookIntegration, repairProjectNotebookSkillProjection, type ProjectNotebookHostBlockV1, type ProjectNotebookSkillRepairV1 } from "./hooks";
+import { assertOperationActive, currentOperation, rethrowOperationStopped } from "../lifecycle/operation";
+import { installProjectNotebookIntegration, installProjectNotebookIntegrationAsync, repairProjectNotebookSkillProjection, type ProjectNotebookHostBlockV1, type ProjectNotebookSkillRepairV1 } from "./hooks";
 import { reconcileNotebookEntropy, type EntropyReconciliationResultV1 } from "./entropy";
 import {
   NOTEBOOK_POLICY_VERSION,
@@ -161,6 +162,18 @@ export class NotebookModule {
     this.registryStore = options.registryStore;
   }
 
+  async installIntegrationAsync(env: NodeJS.ProcessEnv = this.environment): Promise<{ changedFiles: string[]; blocked?: ProjectNotebookHostBlockV1 }> {
+    const installed = currentOperation() ? await installProjectNotebookIntegrationAsync({ env }) : installProjectNotebookIntegration({ env });
+    const home = env.HOME!;
+    return {
+      changedFiles: [
+        ...(installed.skill.installed ? [installed.skill.path] : []),
+        ...(installed.hooksChanged ? [resolve(env.PJ_PROJECT_NOTEBOOK_CLAUDE_SETTINGS ?? `${home}/.claude/settings.json`)] : []),
+      ],
+      ...(installed.blocked ? { blocked: installed.blocked } : {}),
+    };
+  }
+
   installIntegration(env: NodeJS.ProcessEnv = this.environment): { changedFiles: string[]; blocked?: ProjectNotebookHostBlockV1 } {
     const installed = installProjectNotebookIntegration({ env });
     const home = env.HOME!;
@@ -250,8 +263,10 @@ export class NotebookModule {
     if (!live) throw new NotebookError("INVALID_INPUT", "notebook create requires --live");
     const ctx = this.context(repo, true);
     const provisioned = await this.provisionResolved(ctx.resolved, ctx.config);
+    assertOperationActive();
     const changedFiles = persistProjectNotebookBinding(ctx.resolved, provisioned.binding);
     await this.persistRegistryAdapter(ctx.resolved.registry);
+    assertOperationActive();
     for (const journal of provisioned.journals) commitReconciledRemoteMutation(this.stateRoot, journal);
     await this.reconcileOverview(repo);
     const config = loadEffectiveNotebookConfig(repo, this.registryPath);
@@ -337,6 +352,7 @@ export class NotebookModule {
     try {
       await this.registryStore.save(registry);
     } catch (error) {
+      rethrowOperationStopped(error);
       throw new NotebookError("SERVICE_UNAVAILABLE", "Project registry indexing failed after the canonical manifest was durably preserved", true, {}, { cause: error });
     }
   }
@@ -356,7 +372,9 @@ export class NotebookModule {
       description: resolved.project.description,
       client,
     });
-    const compiledOverview = compileOverviewArtifact({ config, projectName: resolved.project.name, purpose: resolved.project.description });
+    assertOperationActive();
+    const compiledOverview = await compileOverviewArtifact({ config, projectName: resolved.project.name, purpose: resolved.project.description });
+    assertOperationActive();
     const overviewContent = renderOverviewContent({ config, descriptor: compiledOverview.descriptor, referenceContents: compiledOverview.reference_contents });
     const overview = await reconcileManagedNote({
       stateRoot: this.stateRoot,
@@ -367,6 +385,7 @@ export class NotebookModule {
       content: overviewContent,
       client,
     });
+    assertOperationActive();
     const binding: ProjectNotebookBindingV1 = {
       ...config.binding,
       state: "linked",
@@ -571,7 +590,7 @@ export class NotebookModule {
     if (!parsed || parsed.envelope.kind !== "overview") throw new NotebookError("DRIFT_DETECTED", "Bound Overview note has no valid Overview envelope");
     if (parsed.envelope.project_slug !== ctx.config.project_slug) throw new NotebookError("CROSS_PROJECT", "Bound Overview envelope belongs to a different project");
     if (parsed.envelope.logical_id !== `overview:v1:${ctx.config.project_slug}`) throw new NotebookError("DRIFT_DETECTED", "Bound Overview logical identity does not match this project");
-    const descriptor = compileOverviewDescriptor({ config: ctx.config, projectName: ctx.resolved.project.name, purpose: ctx.resolved.project.description });
+    const descriptor = await compileOverviewDescriptor({ config: ctx.config, projectName: ctx.resolved.project.name, purpose: ctx.resolved.project.description });
     const drift = overviewDescriptorDrift(parsed.envelope.overview_descriptor, descriptor);
     if (setText === undefined) return { config: ctx.config, data: { note: noteDetail(current, ctx.config.limits.note_max_bytes), updated: false, drift } };
     ensureText(setText, "Overview text", ctx.config.limits.note_max_bytes);
@@ -593,7 +612,7 @@ export class NotebookModule {
     const parsed = parseNoteEnvelope(current.content);
     if (!parsed || parsed.envelope.kind !== "overview") throw new NotebookError("DRIFT_DETECTED", "Bound Overview note has no valid Overview envelope");
     if (parsed.envelope.project_slug !== ctx.config.project_slug) throw new NotebookError("CROSS_PROJECT", "Bound Overview envelope belongs to a different project");
-    const compiledOverview = compileOverviewArtifact({ config: ctx.config, projectName: ctx.resolved.project.name, purpose: ctx.resolved.project.description });
+    const compiledOverview = await compileOverviewArtifact({ config: ctx.config, projectName: ctx.resolved.project.name, purpose: ctx.resolved.project.description });
     const content = renderOverviewContent({ config: ctx.config, descriptor: compiledOverview.descriptor, referenceContents: compiledOverview.reference_contents });
     if (content === current.content) {
       return { config: ctx.config, data: { note: noteDetail(current, ctx.config.limits.note_max_bytes), updated: false } };
