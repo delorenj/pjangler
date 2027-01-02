@@ -1,16 +1,16 @@
 // PJAN-202 — `pj crank panes`: an exact, READ-ONLY inventory of the live agent panes in a zellij
 // session (first slice of 33GOD initiative I-8, the pane-bound crank).
 //
-// Everything here is observation. It reads /proc, ~/.claude/sessions and two zellij listings
-// (list-panes; nothing else). It writes no Redis key, sends no keys to a pane, focuses nothing and
+// Everything here is observation. It reads the process table (./processes: /proc on Linux, ps and
+// lsof on a Mac), ~/.claude/sessions and one zellij listing (list-panes; nothing else). It writes no Redis key, sends no keys to a pane, focuses nothing and
 // starts no timer, so a later slice can bind a crank to a pane plus an agent session without this
 // one having changed what the crank does.
 //
-// ## Why /proc and not a tab name
+// ## Why the processes and not a tab name
 //
 // zellij puts ZELLIJ_PANE_ID and ZELLIJ_SESSION_NAME into the environment of each pane's root
-// process, and every descendant inherits them. /proc/<pid>/environ therefore answers "which pane
-// is this process in?" exactly, with no name matching. zellij's own `list-panes --json --all` then
+// process, and every descendant inherits them. A process's environment therefore answers "which
+// pane is this process in?" exactly, with no name matching. zellij's own `list-panes --json --all` then
 // maps pane id -> tab id / tab name / title (its `pane_cwd` and `terminal_command` are unreliable
 // for agent panes and are NOT used for attribution here).
 //
@@ -22,12 +22,16 @@
 //
 // Like Deckard, nothing here throws for a process that vanishes mid-walk, an entry /proc will not
 // let us read, a malformed stat or a half-written session file: that is one process (or one
-// session id) skipped.
+// session id) skipped. A system whose processes cannot be listed AT ALL is different: that is an
+// unreadable inventory with an error, never "no agents".
 
-import { readFileSync, readdirSync, readlinkSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { homedir } from "node:os";
-import { basename, join } from "node:path";
+import { join } from "node:path";
+import { ProcessesUnreadable, processSource, startOrder, type PaneTag, type ProcStat, type ProcessSource } from "./processes";
 import { ZCRANK_SESSION, defaultShell, parseListPanes, projectIdentity, runListPanes, type IdentityBudget, type IdentityCache, type Shell } from "./zellij";
+
+export { parseProcStat, readProcStat, type ProcStat } from "./processes";
 
 // ---------------------------------------------------------------------------
 // Agent classification (port of deckard-mux/src/proc.rs `AGENT_CLIS` / `agent_cli`)
@@ -143,55 +147,8 @@ const PATH_PASS: ReadonlyArray<readonly [string, RegExp]> = AGENT_CLIS.map((pat)
 });
 
 // ---------------------------------------------------------------------------
-// The /proc walker (port of Deckard's `Scanner`)
+// The process walker (port of Deckard's `Scanner`)
 // ---------------------------------------------------------------------------
-
-/** The fields of /proc/<pid>/stat this module needs. */
-export interface ProcStat {
-  /** The kernel's name for the executable (stat field 2). It changes on `exec`, which is what makes it a cache key. */
-  comm: string;
-  /** R, S, D, Z, T ... Z is the one that matters: a zombie is not a working agent. */
-  state: string;
-  ppid: number;
-  /** Process group of the process. */
-  pgrp: number;
-  /** Field 7: the controlling terminal's device number; 0 when the process has none. */
-  ttyNr: number;
-  /** Foreground process group of the controlling terminal; -1 when there is none. */
-  tpgid: number;
-  /** Field 22: clock ticks since boot at which the process started. A string, as Claude writes `procStart`. */
-  startTime: string;
-}
-
-/**
- * Parse /proc/<pid>/stat text. Everything is read AFTER THE LAST `)`: `comm` may contain spaces
- * and parentheses, and splitting from the left is the classic way to get this wrong (a process
- * named `foo )bar` is enough). After the paren, field 3 (state) is index 0, so field n is n-3.
- */
-export function parseProcStat(text: string): ProcStat | null {
-  const close = text.lastIndexOf(")");
-  const open = text.indexOf("(");
-  if (close < 0 || open < 0 || open > close) return null;
-  const comm = text.slice(open + 1, close);
-  const fields = text.slice(close + 1).trim().split(/\s+/);
-  const state = fields[0];
-  const ppid = Number(fields[1]);
-  const pgrp = Number(fields[2]);
-  const ttyNr = Number(fields[4]);
-  const tpgid = Number(fields[5]);
-  const startTime = fields[19];
-  if (!state || !startTime || ![ppid, pgrp, ttyNr, tpgid].every(Number.isInteger)) return null;
-  return { comm, state, ppid, pgrp, ttyNr, tpgid, startTime };
-}
-
-/** Stat of a live pid, or null when it vanished or cannot be read. */
-export function readProcStat(pid: number): ProcStat | null {
-  try {
-    return parseProcStat(readFileSync(`/proc/${pid}/stat`, "latin1"));
-  } catch {
-    return null;
-  }
-}
 
 /** One process that carries a zellij pane tag. */
 export interface TaggedProc {
@@ -209,56 +166,8 @@ export interface TaggedProc {
   stat: ProcStat;
 }
 
-/** The pane tag a process carries. */
-interface PaneTag {
-  paneId: number;
-  session: string | null;
-}
-
-/** Read the zellij tag from /proc/<pid>/environ. null = this process is not in a zellij pane. */
-function readTag(pid: number): PaneTag | null {
-  let raw: Buffer;
-  try {
-    // environ is NUL-separated and NOT valid UTF-8 in general: read bytes, so one odd variable
-    // elsewhere in the block cannot lose the pane id.
-    raw = readFileSync(`/proc/${pid}/environ`);
-  } catch {
-    return null;
-  }
-  let paneId: number | null = null;
-  let session: string | null = null;
-  let start = 0;
-  while (start <= raw.length) {
-    let end = raw.indexOf(0, start);
-    if (end < 0) end = raw.length;
-    const eq = raw.indexOf(0x3d, start);
-    if (eq >= 0 && eq < end) {
-      const key = raw.toString("latin1", start, eq);
-      if (key === "ZELLIJ_PANE_ID") {
-        const value = raw.toString("utf8", eq + 1, end);
-        paneId = /^\d+$/.test(value) ? Number(value) : null;
-      } else if (key === "ZELLIJ_SESSION_NAME") {
-        session = raw.toString("utf8", eq + 1, end);
-      }
-    }
-    start = end + 1;
-  }
-  // The tag is the whole point. No pane id, nothing to attribute.
-  return paneId === null ? null : { paneId, session };
-}
-
-/** argv (space-joined) and argv[0]'s basename from /proc/<pid>/cmdline; empty when unreadable. */
-function readArgv(pid: number): { argv: string; exe: string } {
-  try {
-    const parts = readFileSync(`/proc/${pid}/cmdline`, "utf8").split("\0").filter(Boolean);
-    return { argv: parts.join(" "), exe: parts[0] ? basename(parts[0]) : "" };
-  } catch {
-    return { argv: "", exe: "" };
-  }
-}
-
 /**
- * A /proc walker with a per-pid cache, INCLUDING the negative result: on a typical box ~96% of
+ * A process walker with a per-pid cache, INCLUDING the negative result: on a typical box ~96% of
  * pids are not in a zellij pane, so remembering that is the optimisation (Deckard measured 21.7 ms
  * cold vs 5.7 ms warm over 2400 pids; without negative caching it is ~70 ms/s of pure syscall
  * churn). `cwd` is re-read every pass, because a pane can `cd`.
@@ -280,16 +189,19 @@ function readArgv(pid: number): { argv: string; exe: string } {
 export class ProcScanner {
   private readonly known = new Map<number, { startTime: string; comm: string; tag: PaneTag | null; argv: string; exe: string }>();
   private readonly enumerate: (() => Iterable<number>) | undefined;
+  /** Where the processes come from: this operating system's source. */
+  readonly source: ProcessSource;
 
   /**
-   * `pids` replaces the enumeration of /proc: the scanner then looks at exactly those pids and no
+   * `pids` replaces the source's enumeration: the scanner then looks at exactly those pids and no
    * others. Production never passes it (the default reads every pid of the box, which is the
    * point). A test that spawns its own processes passes its own pids, so that processes OTHER
    * tests or agents have on the box (session-less tagged ones are visible to every scan by
    * design) cannot change its answer.
    */
-  constructor(options: { pids?: () => Iterable<number> } = {}) {
+  constructor(options: { pids?: () => Iterable<number>; source?: ProcessSource; shell?: Shell } = {}) {
     this.enumerate = options.pids;
+    this.source = options.source ?? processSource(options.shell ?? defaultShell);
   }
 
   /** How many pids the cache holds (negatives included). For the cost report and tests. */
@@ -309,43 +221,35 @@ export class ProcScanner {
    * That also keeps processes some other tool started under `env -u ZELLIJ_SESSION_NAME` (e.g.
    * a `zellij action list-panes` run from a pane): they carry a pane id and no session, and are
    * not agents, so classification discards them.
+   *
+   * Throws ProcessesUnreadable when this system's processes cannot be listed: no evidence is not
+   * evidence of no agents.
    */
   scan(session: string): TaggedProc[] {
-    let pids: number[];
-    if (this.enumerate) {
-      pids = [...this.enumerate()];
-    } else {
-      try {
-        pids = readdirSync("/proc").filter((name) => /^\d+$/.test(name)).map(Number);
-      } catch {
-        // No /proc (not Linux, or a sandbox): zero evidence is a valid answer.
-        return [];
-      }
-    }
+    const source = this.source;
+    const pids = this.enumerate ? [...this.enumerate()] : source.pids();
     const alive = new Set<number>();
     const out: TaggedProc[] = [];
     for (const pid of pids) {
       alive.add(pid);
-      const stat = readProcStat(pid);
+      const stat = source.stat(pid);
       if (!stat) continue;
       let slot = this.known.get(pid);
       if (!slot || slot.startTime !== stat.startTime || slot.comm !== stat.comm) {
-        const tag = readTag(pid);
-        slot = { startTime: stat.startTime, comm: stat.comm, tag, ...(tag ? readArgv(pid) : { argv: "", exe: "" }) };
+        const tag = source.tag(pid);
+        if (tag === undefined) {
+          this.known.delete(pid); // could not tell this time: nothing to remember
+          continue;
+        }
+        slot = { startTime: stat.startTime, comm: stat.comm, tag, ...(tag ? source.argv(pid) : { argv: "", exe: "" }) };
         this.known.set(pid, slot);
       } else if (slot.tag && stat.state !== "Z") {
-        Object.assign(slot, readArgv(pid));
+        Object.assign(slot, source.argv(pid));
       }
       const tag = slot.tag;
       if (!tag) continue;
       if (tag.session !== null && tag.session !== session) continue;
-      let cwd: string | null = null;
-      try {
-        cwd = readlinkSync(`/proc/${pid}/cwd`);
-      } catch {
-        // unreadable: unknown, not empty
-      }
-      out.push({ pid, paneId: tag.paneId, session: tag.session, argv: slot.argv, exe: slot.exe, cwd, stat });
+      out.push({ pid, paneId: tag.paneId, session: tag.session, argv: slot.argv, exe: slot.exe, cwd: source.cwd(pid), stat });
     }
     // Forget the dead, so the cache tracks the box rather than growing for the life of the scanner.
     for (const pid of this.known.keys()) if (!alive.has(pid)) this.known.delete(pid);
@@ -385,7 +289,7 @@ export function claudeSessionsDir(env: NodeJS.ProcessEnv = process.env): string 
 
 /**
  * What Claude Code says about the process `pid`. The file is trusted only when its `procStart`
- * equals the live process's starttime (stat field 22): a mismatch means the pid was reused by a
+ * equals the live process's start time, which both write the same way: a mismatch means the pid was reused by a
  * different process since Claude wrote it, and a stale session id must never be attributed.
  */
 export function readClaudeSession(pid: number, stat: ProcStat | null, dir: string = claudeSessionsDir()): ClaudeSessionInfo {
@@ -488,11 +392,11 @@ export interface AgentPane {
   paneTitle: string | null;
   /** The chosen agent process; null only for a pane with no agent (`--all`). */
   pid: number | null;
-  /** Clock ticks since boot, observed in the chosen pid's scan; unique only with pid within one boot, not a liveness guarantee. */
+  /** When the chosen pid started, as its scan saw it: clock ticks since boot on Linux, a UTC date on a Mac. Compare for equality, with the pid and within one boot; not a liveness guarantee. */
   processStart: string | null;
   /** claude, codex, ...; null for a pane with no agent (`--all`). */
   agent: string | null;
-  /** /proc/<pid>/cwd of the chosen agent. */
+  /** The working directory of the chosen agent process; null when unreadable. */
   cwd: string | null;
   /** projectIdentity(cwd): the main worktree of the repo holding cwd. */
   project: string | null;
@@ -510,19 +414,21 @@ export type SessionSource = "option" | "ZELLIJ_SESSION_NAME" | "default";
 
 /**
  * The inventory, as an envelope so a consumer can tell "unknown" from "none":
- * `zellijReadable: false` means pj could not learn which panes exist (`panes` is then EMPTY and
- * means nothing), while `zellijReadable: true` with `panes: []` is a real "no agent panes".
+ * `zellijReadable: false` means pj could not learn which panes exist or what runs on this machine
+ * (`error` says which; `panes` is then EMPTY and means nothing), while `zellijReadable: true` with `panes: []` is a real "no agent panes".
  */
 export interface PaneInventory {
   session: string;
   sessionSource: SessionSource;
-  /** False when zellij's pane table could not be read; see `error`. `panes` is then empty. */
+  /** False when zellij's pane table, or this machine's processes, could not be read; see `error`. `panes` is then empty. */
   zellijReadable: boolean;
-  /** Why zellij was unreadable; null when it was readable. */
+  /** False when it is the processes that could not be read. `zellijReadable` is then false as well. */
+  processesReadable: boolean;
+  /** Why the inventory could not be read; null when it was. */
   error: string | null;
   /**
    * Pane ids that carry a live agent process tagged with this session but that zellij does not
-   * list: closed panes, or panes opened/closed between the /proc scan and the zellij read.
+   * list: closed panes, or panes opened/closed between the process scan and the zellij read.
    * Measured on the operator box: Claude's background daemon and the sessions it hosts keep the
    * ZELLIJ_* environment of whichever pane first started the daemon, long after that pane closed.
    * Never in `panes`; reported so the discrepancy is visible.
@@ -565,18 +471,33 @@ interface Candidate {
  * foreground group of its own, and must not be mistaken for the pane's.
  *
  * The pane root is the tagged process whose parent is the zellij SERVER (`zellij --server ...`):
- * zellij forks each pane's shell from it and gives it the pane's pty. Failing that (a zellij whose
- * server is not recognisable), the tagged processes with no tagged parent in the pane are the
+ * zellij forks each pane's shell from it and gives it the pane's pty. On a Mac that shell is
+ * usually untagged (the system hides the environment of its own /bin/zsh), so when no tagged
+ * process hangs off the server directly, the roots' ancestors are followed up to the one that does.
+ * Failing that too (a zellij whose server is not recognisable), the tagged processes with no tagged parent in the pane are the
  * roots. Exactly one distinct tty among the roots names the pane; none or several is ambiguous, and
  * ambiguity means "nothing is provably foreground", never a guess.
  */
-function paneTerminal(inPane: TaggedProc[], serverParent: (pid: number) => boolean): number | null {
+function paneTerminal(inPane: TaggedProc[], serverParent: (pid: number) => boolean, statOf: (pid: number) => ProcStat | null): number | null {
   const live = inPane.filter((p) => p.stat.state !== "Z");
   const pidsInPane = new Set(live.map((p) => p.pid));
   const roots = live.filter((p) => !pidsInPane.has(p.stat.ppid));
-  const underServer = roots.filter((p) => serverParent(p.stat.ppid));
-  const ttys = new Set((underServer.length ? underServer : roots).map((p) => p.stat.ttyNr).filter((tty) => tty > 0));
+  let paneRoots = roots.map((p) => p.stat).filter((stat) => serverParent(stat.ppid));
+  if (!paneRoots.length) paneRoots = roots.map((p) => underServer(p.stat, serverParent, statOf)).filter((stat) => stat !== null);
+  const ttys = new Set((paneRoots.length ? paneRoots : roots.map((p) => p.stat)).map((stat) => stat.ttyNr).filter((tty) => tty > 0));
   return ttys.size === 1 ? ([...ttys][0] as number) : null;
+}
+
+/** The ancestor of `stat` that the zellij server started, or null when its line of parents does not reach the server. */
+function underServer(stat: ProcStat, serverParent: (pid: number) => boolean, statOf: (pid: number) => ProcStat | null): ProcStat | null {
+  const seen = new Set<number>();
+  let at: ProcStat | null = stat;
+  while (at && at.ppid > 1 && !seen.has(at.ppid)) {
+    if (serverParent(at.ppid)) return at;
+    seen.add(at.ppid); // a pid reused while the parents are read can close a loop
+    at = statOf(at.ppid);
+  }
+  return null;
 }
 
 /**
@@ -597,7 +518,7 @@ function paneTerminal(inPane: TaggedProc[], serverParent: (pid: number) => boole
  *    no better answer, and the losers are reported as nested, never dropped.
  */
 function chooseCandidate(candidates: Candidate[]): Candidate {
-  const start = (c: Candidate): number => Number(c.proc.stat.startTime);
+  const start = (c: Candidate): number => startOrder(c.proc.stat.startTime);
   const trusted = (c: Candidate): number => (c.claude?.sessionId ? 1 : 0);
   const background = (c: Candidate): number => (c.claude?.kind === "bg" ? 1 : 0);
   return [...candidates].sort(
@@ -618,19 +539,25 @@ export function inventoryPanes(options: DiscoverOptions = {}): PaneInventory {
   const sessionSource: SessionSource = fromOption ? "option" : fromEnv ? "ZELLIJ_SESSION_NAME" : "default";
   const shell = options.shell ?? defaultShell;
   const sessionsDir = options.sessionsDir ?? claudeSessionsDir();
-  const scanner = options.scanner ?? new ProcScanner();
+  const scanner = options.scanner ?? new ProcScanner({ shell });
   const identityCache: IdentityCache = options.identityCache ?? new Map();
   const budget: IdentityBudget = { totalMs: IDENTITY_BUDGET_MS };
 
-  // /proc FIRST, then zellij's pane table (which takes ~4 s). The other order leaves a window in
-  // which a pane opened after the table was read shows up in /proc and is mislabelled unmapped;
+  // The processes FIRST, then zellij's pane table (which takes ~4 s). The other order leaves a window
+  // in which a pane opened after the table was read shows up in the scan and is mislabelled unmapped;
   // this way a pane that is in the scan but not the table was closed in the window, or is a ghost.
-  const procs = scanner.scan(session);
+  let procs: TaggedProc[];
+  try {
+    procs = scanner.scan(session);
+  } catch (error) {
+    if (!(error instanceof ProcessesUnreadable)) throw error;
+    return { session, sessionSource, zellijReadable: false, processesReadable: false, error: error.message, unmappedPaneIds: [], panes: [] };
+  }
   const table = readPaneTable(session, shell);
   if (!table.ok) {
     // pj cannot say which panes exist, so it says nothing about them: an empty list here means
     // "unknown", and `zellijReadable: false` is what tells a consumer so.
-    return { session, sessionSource, zellijReadable: false, error: table.error, unmappedPaneIds: [], panes: [] };
+    return { session, sessionSource, zellijReadable: false, processesReadable: true, error: table.error, unmappedPaneIds: [], panes: [] };
   }
 
   // Live (non-zombie) agent processes, grouped by pane. A zombie is not a working agent.
@@ -644,7 +571,7 @@ export function inventoryPanes(options: DiscoverOptions = {}): PaneInventory {
   const isZellijServer = (pid: number): boolean => {
     let known = serverMemo.get(pid);
     if (known === undefined) {
-      const { exe, argv } = readArgv(pid);
+      const { exe, argv } = scanner.source.argv(pid);
       known = exe === "zellij" && argv.includes(" --server");
       serverMemo.set(pid, known);
     }
@@ -652,7 +579,7 @@ export function inventoryPanes(options: DiscoverOptions = {}): PaneInventory {
   };
   const byPane = new Map<number, Candidate[]>();
   for (const [paneId, inPane] of taggedByPane) {
-    const tty = paneTerminal(inPane, isZellijServer);
+    const tty = paneTerminal(inPane, isZellijServer, scanner.source.stat);
     for (const proc of inPane) {
       if (proc.stat.state === "Z") continue;
       const agent = agentCli(proc.exe, proc.argv);
@@ -722,7 +649,7 @@ export function inventoryPanes(options: DiscoverOptions = {}): PaneInventory {
   // A place zellij does not give sorts last; the pane id only settles a tie.
   const at = (place: number | null): number => place ?? Number.MAX_SAFE_INTEGER;
   rows.sort((a, b) => at(a.tabPosition) - at(b.tabPosition) || at(a.paneX) - at(b.paneX) || at(a.paneY) - at(b.paneY) || a.paneId - b.paneId);
-  return { session, sessionSource, zellijReadable: true, error: null, unmappedPaneIds: unmappedPaneIds.sort((a, b) => a - b), panes: rows };
+  return { session, sessionSource, zellijReadable: true, processesReadable: true, error: null, unmappedPaneIds: unmappedPaneIds.sort((a, b) => a - b), panes: rows };
 }
 
 /** One record per live agent pane in the session (see {@link inventoryPanes}). */

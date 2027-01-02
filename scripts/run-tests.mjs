@@ -222,6 +222,7 @@ const SUITES = [
   "tests/pjan-187-tui-load.mjs",
   "tests/pjan-191-pty-run-regressions.mjs",
   "tests/pjan-202-crank-panes.mjs",
+  "tests/pjan-246-mac-panes.mjs",
 ];
 
 const args = process.argv.slice(2);

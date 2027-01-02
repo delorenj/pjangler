@@ -255,7 +255,7 @@ export function registerCrankCli(program: Command): void {
 
   crankCmd
     .command("panes")
-    .description("Read-only inventory of the live agent panes in this zellij session: pane -> pid -> agent CLI -> session id/status (from /proc, not tab names)")
+    .description("Read-only inventory of the live agent panes in this zellij session: pane -> pid -> agent CLI -> session id/status (from the processes themselves, not tab names)")
     .option("--json", "Emit the inventory as JSON")
     .option("--all", "Also list terminal panes that run no agent")
     .action((options: { json?: boolean; all?: boolean }) => {
@@ -404,7 +404,8 @@ async function runConfig(action: string | undefined, key: string | undefined, va
  *
  * `--json` is an ENVELOPE, not a bare array: `zellijReadable: false` means "unknown" (panes is
  * then empty and means nothing), `zellijReadable: true` with `panes: []` means "none". The exit
- * code says the same: 1 when zellij is unreadable or the session does not exist, in both modes.
+ * code says the same: 1 when zellij or this machine's processes are unreadable, or the session does
+ * not exist, in both modes.
  */
 function runPanes(options: { json?: boolean; all?: boolean }): void {
   try {

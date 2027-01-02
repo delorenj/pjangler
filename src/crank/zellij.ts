@@ -8,11 +8,14 @@ export const ZCRANK_SESSION = "Workspace";
 export type Shell = (
   command: string,
   args: string[],
-  options?: { input?: string },
+  options?: { input?: string; env?: NodeJS.ProcessEnv },
 ) => { stdout: string; status: number; stderr?: string; errorCode?: string };
 
 export const defaultShell: Shell = (command, args, options) => {
-  const result = spawnSync(command, args, { encoding: "utf8", timeout: 10_000, ...(options?.input !== undefined ? { input: options.input } : {}) });
+  const result = spawnSync(command, args, {
+    encoding: "utf8", timeout: 10_000, maxBuffer: 64 * 1024 * 1024, // every process's environment on a Mac passes node's 1 MB
+    ...(options?.env ? { env: options.env } : {}), ...(options?.input !== undefined ? { input: options.input } : {}),
+  });
   if (result.error) {
     // 127 = could not run it (not installed, argument too long, ...); 124 = the 10 s budget ran out (the
     // shell convention `timeout` uses too). The code says which: callers must not guess "not installed".

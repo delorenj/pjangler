@@ -779,7 +779,7 @@ cmd crank subcommand_required=#true help="Crank: one Candybar-clocked crank per 
 		}
 	}
 	cmd tui help="Full-screen crank dashboard: project toggle, interval, live sessions with last/next fire, log"
-	cmd panes help="Read-only inventory of the live agent panes in this zellij session: pane -> pid -> agent CLI -> session id/status (from /proc, not tab names)" {
+	cmd panes help="Read-only inventory of the live agent panes in this zellij session: pane -> pid -> agent CLI -> session id/status (from the processes themselves, not tab names)" {
 		flag --json help="Emit the inventory as JSON"
 		flag --all help="Also list terminal panes that run no agent"
 	}

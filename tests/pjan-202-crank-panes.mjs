@@ -517,7 +517,7 @@ try {
   {
     const proc = { pid: 987654321, paneId: 94, session: SESSION, argv: "opencode", exe: "opencode", cwd: null,
       stat: { comm: "opencode", state: "S", ppid: 0, pgrp: 0, ttyNr: 0, tpgid: -1, startTime: "100" } };
-    const scanner = { scan: () => [proc] };
+    const scanner = { scan: () => [proc], source: new ProcScanner().source };
     const before = rowFor(discover({ scanner }), 94);
     proc.stat.startTime = "200";
     const after = rowFor(discover({ scanner }), 94);

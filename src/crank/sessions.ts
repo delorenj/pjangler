@@ -62,7 +62,9 @@ function rootAt(cwd: string): string | undefined {
  * Claude today) gets its crank at its next start.
  */
 export async function attachLiveProjectSessions(project: ProjectRef, zellijSession: string): Promise<{ attached: string[]; skipped: string[] }> {
-  const mine = inventoryPanes({ session: zellijSession }).panes.filter((pane) => pane.pid && pane.agent && pane.cwd && rootAt(pane.cwd) === project.root);
+  const inventory = inventoryPanes({ session: zellijSession });
+  if (!inventory.processesReadable) return { attached: [], skipped: [`every session already running: ${inventory.error}`] }; // unknown, not none
+  const mine = inventory.panes.filter((pane) => pane.pid && pane.agent && pane.cwd && rootAt(pane.cwd) === project.root);
   const known = mine.filter((pane) => pane.sessionId);
   const unknown = mine.filter((pane) => !pane.sessionId).map((pane) => `terminal_${pane.paneId} (${pane.agent}: session id unknown until its next start)`);
   if (!known.length) return { attached: [], skipped: unknown };
