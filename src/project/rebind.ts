@@ -152,6 +152,9 @@ const same = (a: string, b: string): boolean => a.toLowerCase() === b.toLowerCas
 interface RoleFile {
   name: string;
   path: string;
+  /** `.scripts/.plane-project-id`, and the board id it holds (or ""). */
+  idFile: string;
+  recordedId: string;
   original: string;
   role: Json;
   boardId: string;
@@ -170,12 +173,18 @@ function readRoleFiles(repoPath: string): RoleFile[] {
     let role: unknown;
     try { role = YAML.parse(original); } catch { throw new Error(`${path}: YAML is invalid`); }
     if (!isRecord(role)) continue;
+    const idFile = join(dir, entry.name, ".scripts", ".plane-project-id");
+    const recordedId = existsSync(idFile) ? readFileSync(idFile, "utf8").trim() : "";
     roles.push({
       name: text(role.agent_id) || entry.name,
       path,
+      idFile,
+      recordedId,
       original,
       role,
-      boardId: text(block(role, "plane").project_id) || text(block(role, "ticket_provider").board_id),
+      // Many role files give the board's key alone and leave its id to the
+      // scaffold's own file beside them.
+      boardId: text(block(role, "plane").project_id) || text(block(role, "ticket_provider").board_id) || recordedId,
     });
   }
   return roles;
@@ -502,16 +511,15 @@ export async function rebindProject(options: RebindOptions): Promise<RebindResul
         // Only what the file already records; the new id is unknown while `--create` is a plan.
         .filter(([group, key, value]) => { const has = text(block(role.role, group)[key]); return has !== "" && has !== value && (value !== "" || !apply); })
         .map(([group, key, value]) => ({ path: [group, key], value }));
-      const idFile = join(role.path, "..", ".scripts", ".plane-project-id");
-      const staleIdFile = existsSync(idFile) && oldIds().includes(readFileSync(idFile, "utf8").trim());
+      const staleIdFile = oldIds().includes(role.recordedId);
       if (!edits.length && !staleIdFile) { settled += 1; continue; }
       if (edits.length) {
         files.push(role.path);
         if (apply) atomicWrite(role.path, spliceYamlScalars(role.original, edits));
       }
       if (staleIdFile) {
-        files.push(idFile);
-        if (apply) atomicWrite(idFile, `${boardId}\n`);
+        files.push(role.idFile);
+        if (apply) atomicWrite(role.idFile, `${boardId}\n`);
       }
       if (!resumed && role.role.board_scope && !sharedWith.length) {
         warnings.push(`${role.path}: board_scope still limits ${role.name} to labels of the old board; clear it if the new board is this project's alone`);

@@ -216,6 +216,9 @@ makeRole(acme, "pm", [
 writeFileSync(join(roleDir(acme, "pm"), ".scripts", ".plane-project-id"), `${OLD}\n`);
 const ELSEWHERE_ROLE = `agent_id: "acme-guest"\nplane:\n  identifier: "ELSE"\n  project_id: "${ELSEWHERE}"\n`;
 makeRole(acme, "guest", ELSEWHERE_ROLE);
+// Some role files give the board's key only; its id is in the scaffold's file.
+makeRole(dirs.game, "pm", 'agent_id: "game-pm"\ncompany_identity:\n  email: "game-pm@agents.example.test"\n  bindings:\n    plane:\n      credential_ref: "ref-game-pm"\nplane:\n  workspace: "33god"\n  identifier: "SHAR"\n');
+writeFileSync(join(roleDir(dirs.game, "pm"), ".scripts", ".plane-project-id"), `${SHARED}\n`);
 
 const fleetPath = join(home, ".hermes", "agents-registry.yaml");
 writeFileSync(fleetPath, [
@@ -438,8 +441,14 @@ try {
   });
 
   await check("leaving a shared board drops this project's label there, and only its own", () => {
+    writeFileSync(pxLog, "");
     const result = doc(rebind(["game", LEAVE, "--apply"]));
     assert.equal(result.ok, true, result.error);
+    assert.equal(steps(result).employees, "done", "a role that gives only the key is still this board's");
+    assert.ok(pxCalls().some((call) => call.includes("game-pm@agents.example.test") && call.includes(LEAVE)));
+    const role = YAML.parse(read(join(roleDir(dirs.game, "pm"), "role.yaml"))).plane;
+    assert.deepEqual(role, { workspace: "33god", identifier: result.after.identifier }, "no id is added to a file that kept none");
+    assert.equal(read(join(roleDir(dirs.game, "pm"), ".scripts", ".plane-project-id")), `${LEAVE}\n`);
     assert.equal("scope_label" in manifestOf(dirs.game).ticket_provider, false);
     assert.equal("scope_default" in rowOf("game").ticket_provider, false);
     assert.equal("scope_label" in fleet()["game-pm"].plane, false);
