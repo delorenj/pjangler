@@ -762,7 +762,9 @@ export async function checkProjectNotebookHooksAsync(input: { source?: string; e
   const home = env.HOME;
   if (!home) throw new NotebookError("NOT_CONFIGURED", "HOME is required to check Project Notebook hooks");
   const target = resolve(input.target ?? env.PJ_PROJECT_NOTEBOOK_CLAUDE_SETTINGS ?? join(home, ".claude", "settings.json"));
-  const result = await runChild("/usr/bin/python3", ["-I", ...projectorArguments(source, "check", { target })], { env: projectorEnvironment(env), timeoutMs: 5_000, maxBuffer: 1_048_576 });
+  const result = await runChild("/usr/bin/python3", ["-I", ...projectorArguments(source, "check", { target })], { env: projectorEnvironment(env), timeoutMs: PROJECTOR_TIMEOUT_MS, maxBuffer: 1_048_576 });
+  // Same rule as checkProjectNotebookHooks() below (PJAN-197): unverified, not "failed".
+  if (projectorUnverified(result)) throw new NotebookError("TIMEOUT", `${projectorUnverifiedMessage("Project Notebook projector check", result)}; the hook projection could not be verified`, true);
   if (result.status !== 0 && result.status !== 1) throw new NotebookError("CONFLICT", (result.stderr || "Project Notebook projector check failed").trim().slice(0, 512));
   try {
     const parsed = JSON.parse(result.stdout) as ProjectNotebookHookCheckV1;
@@ -804,14 +806,17 @@ export async function installProjectNotebookIntegrationAsync(input: { source?: s
   if (!home) throw new NotebookError("NOT_CONFIGURED", "HOME is required to install Project Notebook hooks");
   const target = resolve(input.target ?? env.PJ_PROJECT_NOTEBOOK_CLAUDE_SETTINGS ?? join(home, ".claude", "settings.json"));
   const stateHome = resolve(env.XDG_STATE_HOME || join(home, ".local", "state"));
-  const result = await runChild("/usr/bin/python3", ["-I", ...projectorArguments(source, "install", { target, stateHome })], { env: projectorEnvironment(env), timeoutMs: 5_000, maxBuffer: 1_048_576 });
-  if (result.status !== 0) {
+  const result = await runChild("/usr/bin/python3", ["-I", ...projectorArguments(source, "install", { target, stateHome })], { env: projectorEnvironment(env), timeoutMs: PROJECTOR_TIMEOUT_MS, maxBuffer: 1_048_576 });
+  const unverified = projectorUnverified(result);
+  if (unverified || result.status !== 0) {
     if (skill.installed) {
       try {
         const stat = lstatSync(skill.path);
         if (stat.isSymbolicLink() && realpathSync(skill.path) === source) unlinkSync(skill.path);
       } catch { /* Preserve the projector failure. */ }
     }
+    // Same rule as installProjectNotebookIntegration() below (PJAN-197): outcome unknown, not a rejected install.
+    if (unverified) throw new NotebookError("TIMEOUT", `${projectorUnverifiedMessage("Project Notebook hook installation", result)}; the hook projection was not verified and the skill link was rolled back, rerun the install`, true);
     throw new NotebookError("CONFLICT", (result.stderr || "Project Notebook hook installation failed").trim().slice(0, 512));
   }
   assertOperationActive();
